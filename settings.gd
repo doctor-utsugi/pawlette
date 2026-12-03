@@ -1,0 +1,405 @@
+class_name Settings
+extends RefCounted
+
+## The app's preferences, in user://settings.cfg: read at start, written on
+## every change. Keyboard shortcuts, the pen's side button and finger taps
+## are bindings to named actions (see main.gd's ACTIONS).
+
+const PATH := "user://settings.cfg"
+
+const DEFAULTS := {
+	"interface": {
+		"launches": 0,  # how many times the app has started: the desktop asks for support every SUPPORT_EVERY
+		"recent_materials": [],  # [name, path, category] of the materials last used, newest first
+		"theme": "Pearl",  # the app's colours: a name from UiTheme.THEMES
+		"left_handed": false,  # tools on the right, layers and colours on the left
+		"show_hud": false,
+		"ui_scale": 1.0,  # on top of the screen's density and UI_BASE_SCALE: 1 is the interface's normal size
+		"ui_scale_rebased": false,  # ui_scale saved before UI_BASE_SCALE existed has been converted
+		"control_size": "standard",  # buttons and rows: "compact" (31 dp), "standard" (40) or "large" (48); applies on restart
+		"ui_mode": "studio",  # "compact" (CSP's simple mode) or "studio" (docked panels)
+		# CSP's simple mode, tool for tool, and the ruler.
+		"compact_tools": ["pen", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper", "mixer"],
+		"compact_buttons": ["export", "tool_help", "fit", "flip_view"],  # the compact shell's round buttons at the top left
+		"remote": false,  # the phone remote (remote_control.gd), off until turned on
+		"remote_buttons": ["undo", "redo", "pen", "eraser", "select", "fill", "eyedropper", "size_down", "size_up", "swap_colors",
+				"transparent_color", "zoom_in", "zoom_out", "fit", "flip_view", "toggle_panels", "save"],
+		# CSP's command bar, in the studio top bar. Clear layer left it (10 Oct 2026): its eraser
+		# icon read as the eraser tool, and it wipes the layer.
+		"command_bar": ["save", "gallery", "export", "select_all", "deselect", "flip_view"],
+		"quick_access": ["undo", "redo", "add_layer", "duplicate_layer", "merge_down", "clear_layer", "flip_view", "fill"],
+		"auto_actions": {},  # name: the action names it runs, in order (see QuickDock)
+		"animations": true,  # the side docks slide in and out
+		"show_tools": true,  # the tool dock; put away from the top bar for room to draw
+		"show_layers": true,  # the layer and colour dock
+		"color_split": 0.0,  # no longer read: the grip only shows or folds the wheel (color_wheel)
+		"color_wheel": false,  # folded: more brushes show; the grip unfolds it
+		"eraser": "Hard",  # the eraser picked from its list, by name
+		"brush": "",  # the brush in use, by name
+		"tools_width": 0.0,  # the tools side's width as dragged (0: as wide as it needs)
+		"layers_width": 0.0,  # the layer dock's, likewise  # the share of the tools side the colours take, as dragged (0: as the layout fits)
+		"layout": "auto",  # "tablet", "desktop" (menu bar, docked panels) or "auto": desktop off mobile
+		"workspaces": {},  # CSP's workspaces the user kept: name -> the interface keys and folded sections (see main.gd's WORKSPACE_KEYS)
+		"workspace": "",  # the one last brought back or saved, shown picked
+		"key_presets": {},  # the user's own key sets: name -> chord -> action (see ShortcutsPanel)
+	},
+	# CSP's modifier key settings: what a press does with a key held, for
+	# every tool ("none", "eyedropper", "select", "pick_layer", "eraser").
+	"modifiers": {
+		"alt": "eyedropper",
+		"ctrl": "select",
+		"ctrl_shift": "pick_layer",
+		"shift": "none",
+	},
+	"pen": {
+		"layer_color": true,  # each layer keeps the colours and opacity last used on it
+		"layer_brush": true,  # and the brush and its size
+		"colouring_clip": false,  # the colouring brush trimmed at lines (its "Lines:" menu); off, it paints freely
+		"prediction": true,
+		"front_ink": false,  # experimental, Android: the wet stroke drawn in the front buffer
+		"palm_rejection": true,  # fingers leave the page alone while the pen draws
+		"stab_mode_smooth": false,  # the move from the old default ("average") to "smooth" done once
+		"stab_mode": "smooth",  # the stabilizer: "smooth" (follows the pen's speed), "average" or "string" (the ink pulled behind the pen)
+		"finger_gestures": true,  # pan, pinch and turn with two fingers
+		"turn_lock": false,
+		"smart_shape": true,  # CSP 5.0's Smart Shape: a stroke held still at its end becomes a line, ellipse or polygon
+		"eraser_pass_t": false,  # true: the vector eraser "up to crossing" goes past a line that only ends on it (a T); CSP stops there
+		"pressure_curve": "0,0;1,1;",  # the pen's own: reported pressure in, pressure the brushes get out (see PressurePanel)
+		"pressure_floor": 0.0,  # the least pressure that inks: below it the line is as thin as it goes
+		"pressure_smooth": 0.0,  # pressure eased from sample to sample, 0 (off) to 1
+		"speed_stab": false,
+		"mouse_taper": true,  # CSP 4.0: lines from a mouse or finger thin at their start and end
+		"smart_smoothing": 0,  # CSP's smart smoothing once the pen lifts: 0 off, 1 light, 2 medium, 3 strong (corners kept)  # CSP's stabilization adjusted by speed: fast lines steadied less
+		"vector_magnet": false,  # CSP's snap to vector: a line's ends join lines they end near
+	},
+	"canvas": {
+		"page_width": 2480,  # for new documents, in pixels (A4 at 300 dpi)
+		"page_height": 3508,
+		"selection_step": 8,
+		"page_rulers": false,  # CSP's rulers on the canvas edges, to drag guides out of
+		"snap_guides": true,
+		"spread_view": false,  # CSP's two pages side by side: the facing page shown beside the one open
+		"grid_spacing": 100.0,  # View > Grid: px between lines
+		"grid_major": 4,  # a stronger line every this many
+		"snap_grid": false,
+		"snap_objects": true,  # CSP 4.0: a moved selection lines up with the other items, the page and the panels
+		"eyedrop_layer": false,  # the eyedropper reads the current layer's own colour, not what the canvas shows
+		"cursor": "outline_cross",  # the brush cursor: its outline and a cross, the outline, the cross, or a dot
+		"desk_color": "",  # round the page: "" the theme's grey, else a colour (html)
+		"fill_skip_balloons": true,  # the bucket's reference leaves out balloon and text layers (CSP 4.0)
+		"loupe_offset": 60.0,  # how far above the pen the eyedropper's magnifier shows (more for a finger)
+		"zoom_min": 0.05,  # how far out and in the view goes
+		"zoom_max": 16.0,
+		"extract_presets": [],  # line and tone extraction settings kept by name
+		"snap_reach": 1.0,  # how near counts for snapping, as a share of the usual distances
+		"point_size": 6.0,  # control points' size on screen (CSP 4.0's handle size preference)
+		"navigator_frame": true,  # the navigator outlines what the canvas shows
+		"auto_scroll": true,  # a line drawn into the canvas's edge scrolls the page (CSP)
+		"pixel_zoom": true,  # past 100% the page's own pixels show (CSP); off, vector layers are drawn again sharp
+		"eyedrop_hold": false,  # a pen held still while drawing picks the colour under it
+		"eyedrop_skip": 0,  # what the eyedropper leaves out (bits: 1 draft layers, 2 text, 4 the paper, 8 locked layers)
+		"eyedrop_area": 1,  # px a side the eyedropper averages (CSP's 1, 3, 5 or 9)
+		"transform_interpolation": 1,
+		"mesh_cells": 3,  # the mesh transform's grid, a side (CSP: up to 20)
+		"liquify_aa": true,  # liquify blends pixels smoothly; off, it moves them whole (pixel art)
+		"proof_intent": 1,  # the CMYK proof's ICC rendering intent: 0 perceptual, 1 relative, 2 saturation, 3 absolute
+		"mask_color": "#8c40e699",  # how a shown mask area is tinted (CSP's mask area colour and opacity)
+		"frame_gutter": 40.0,  # the gap a panel cut leaves, kept between sessions
+		"grid_offset": Vector2.ZERO,  # where the grid starts, in page px  # how transformed pixels are resampled: 0 nearest, 1 bilinear, 2 bicubic
+		"unit": "px",  # what lengths are shown in: "px", "mm", "cm", "in", "pt" or "Q" (CSP's unit of length)
+		"tone_density": 0.3,  # a new tone from the selection: how dark (CSP's density), 0.1 to 0.8
+		"onion_colors": "red_blue",  # the frames before / after, tinted (see main.gd's ONION_PAIRS)
+		"onion_opacity": 0.3,  # the nearest frame's; those further fade from it
+		"onion_range": 1,  # what the onion button last set either side, 1 to 3
+		"stack_cache": true,  # the layers under and over the one drawn on composited into one picture each
+		"play_all": false,  # CSP's play all frames (none skipped, slower if need be) rather than in real time
+		"onion_before": 1,  # CSP's onion skin settings: cels shown before and after, apart
+		"onion_after": 1,
+		"onion_step": 0.6,  # each cel further away this much fainter than the one nearer
+		"onion_mode": "color",  # CSP's colour mode: "color" (tinted), "half" (its own colours half tinted) or "mono" (grey)
+	},
+	"files": {
+		"gif_plays": 0,  # CSP's GIF loop count: how many times an exported GIF plays (0: forever)
+		"autosave_delay": 2.0,
+		"undo_steps": 100,  # how many steps back history goes (CSP's number of undo levels)
+		"backup_every": 120.0,
+		"timelapse_small": false,  # CSP's "prioritize file size": 720 px high, a lower bitrate
+		"timelapse_seconds": 10,  # how long a timelapse video runs (CSP's timelapse length)
+		"export_scale": 100,  # pictures and PDF pages exported at this % of the page's pixels
+		"export_area": "trim",  # a comic page exported: "trim" (finished size), "bleed", or "marks" (with crop marks)  # seconds between recovery copies while the drawing changes
+		"embed_icc": true,  # PNG and JPG exports carry an sRGB profile (CSP's embed colour profile)
+		"watermark": "",
+		"export_presets": [],  # CSP's export presets: {name, format, scale, area, watermark}
+		"last_export": "png",  # the format a new preset keeps  # text stamped in a corner of exported pictures; "" for none
+		"sync": false,  # two-way with sync_folder, see Sync
+		"sync_folder": "",  # "" is Documents/DigiCanva (the app's name before Pawlette: drawings already synced there)
+	},
+	"pose": {
+		"library": {},  # the user's 3D poses: name -> {joint: Quaternion}
+		"favorites": [],  # the 3D galleries' starred entries, "kind:id" (body, hand, anim, props, models, mine)
+		"mine": [],  # the user's own poses for PoseForge's figures: {id, name, set, bones, png (base64 thumbnail)}
+	},
+	# The user's own brushes, as Brush.to_dict() writes them.
+	"brushes": {
+		"custom": [],
+		"erasers": [],  # the user's own erasers
+		"eraser_tweaks": {},  # title -> {min_size, curve}: the built-in erasers' pressure as the user set it
+		"edits": {},  # a built-in brush's title -> the settings the user changed in it (the rest follows the preset)
+	},
+	"text": {
+		"favourite_fonts": [],  # font ids starred in the font list (FontPanel)
+		"recent_fonts": [],  # the last five fonts chosen, newest first
+	},
+	"gradient": {
+		"sets": {},  # name: [[0..1, Color], ...], the user's own gradient sets (GradientSetPanel)
+	},
+	"brush": {
+		"sizes": [1, 2, 3, 5, 8, 12, 16, 24, 32, 48, 64, 96, 128, 200],  # the brush size palette (QuickDock)
+	},
+	# The user's own colours, kept across documents.
+	"colors": {
+		"custom": [],  # of Color
+		"quick": [],  # the quick swatches, of Color; empty: the default twelve
+		"sets": {},  # name: Array of Color, read from .gpl, .aco and .cls files
+		"set": "",  # the set showing under the wheel: "" is the user's own (custom)
+	},
+	# Key chord (as Godot writes it, "Ctrl+Z") -> action.
+	"keys": {
+		# As Clip Studio Paint's defaults, where the action is the same.
+		# Edit.
+		"Ctrl+Z": "undo",
+		"Ctrl+Shift+Z": "redo",
+		"Ctrl+Y": "redo",
+		"Ctrl+C": "copy",
+		"Ctrl+X": "cut",
+		"Ctrl+V": "paste",
+		"Ctrl+J": "duplicate",
+		"Delete": "delete",
+		"Backspace": "clear_pixels",
+		"Ctrl+T": "transform_pixels",
+		# Selection.
+		"Ctrl+A": "select_all",
+		"Ctrl+D": "deselect",
+		"Ctrl+Shift+D": "reselect",
+		"Ctrl+Shift+I": "invert_selection",
+		# Tools.
+		"P": "pen",
+		"B": "brush_tool",
+		"J": "airbrush_tool",
+		"V": "select",
+		"O": "select",
+		"E": "eraser",
+		"G": "fill",
+		"U": "shape",
+		"Shift+U": "ruler",
+		"T": "text",
+		"F": "frame",
+		"M": "marquee",
+		"I": "eyedropper",
+		"Q": "palette",
+		# Colour and brush.
+		"X": "swap_colors",
+		"C": "transparent_color",
+		"BracketRight": "size_up",
+		"BracketLeft": "size_down",
+		# View.
+		"Ctrl+Equal": "zoom_in",
+		"Ctrl+Minus": "zoom_out",
+		"Ctrl+0": "fit",
+		"Ctrl+Alt+0": "actual",
+		"Ctrl+1": "actual",
+		"Ctrl+2": "zoom_200",
+		"H": "flip_view",
+		"R": "rotate_right",
+		"Shift+R": "rotate_left",
+		"Tab": "toggle_panels",
+		"Ctrl+R": "page_rulers",
+		"Ctrl+Apostrophe": "grid",
+		"F11": "fullscreen",
+		# Layers.
+		"Ctrl+Shift+N": "add_layer",
+		"Ctrl+Shift+Alt+N": "add_raster_layer",
+		"Ctrl+G": "new_folder",
+		"Ctrl+E": "merge_down",
+		"Ctrl+Shift+E": "merge_visible_new",
+		# Pages and animation.
+		"PageDown": "next_page",
+		"PageUp": "prev_page",
+		"Period": "next_frame",
+		"Comma": "prev_frame",
+		"Ctrl+Alt+F": "add_frame",
+		"Ctrl+Enter": "play",
+		# Files and the app.
+		"Ctrl+S": "save",
+		"Ctrl+O": "gallery",
+		"Ctrl+N": "new_page",
+		"Ctrl+Tab": "tab_next",  # CSP's: the open drawings' tabs in turn
+		"Ctrl+Shift+Tab": "tab_prev",
+		"Ctrl+W": "tab_close",
+		"Ctrl+Alt+E": "export",
+		"Ctrl+Shift+S": "sync",
+		"Ctrl+Comma": "settings",
+		"Ctrl+Q": "quit",
+	},
+	# What the pen's side button and finger taps do.
+	"gestures": {
+		"side_button": "palette",
+		"side_button_2": "eyedropper",  # the pen's other button
+		"two_finger_tap": "undo",
+		"three_finger_tap": "redo",
+		"four_finger_tap": "fit",
+	},
+}
+
+signal changed(section: String, key: String)
+
+var _cfg := ConfigFile.new()
+var _path: String
+
+
+func _init(path := PATH) -> void:
+	_path = path
+	_cfg.load(_path)  # a missing file just means defaults
+	_migrate()
+
+
+## Values kept in the file that were only ever the defaults of their day,
+## brought up to today's, in the file itself and in the workspaces kept: the
+## compact tools (Text out on 4 Oct 2026, CSP's simple mode on 10 Oct, the ruler out on 11 Oct, the mixer
+## out and back on 27 Nov) and buttons.
+func _migrate() -> void:
+	var old := {
+		"compact_tools": [["pen", "eraser", "select", "fill", "shape", "ruler", "text", "eyedropper"],
+				["pen", "eraser", "select", "fill", "shape", "ruler", "eyedropper"],
+				["pen", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper", "mixer", "ruler"],
+				["pen", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper"]],  # the mixer back, 27 Nov
+		"compact_buttons": [["gallery", "export", "fit", "flip_view"]],  # the gallery moved to the top right, 10 Oct 2026
+		"command_bar": [["save", "gallery", "export", "select_all", "deselect", "clear_layer"]],
+	}
+	var spaces: Dictionary = _cfg.get_value("interface", "workspaces", {})
+	for key: String in old:
+		var now: Array = DEFAULTS["interface"][key]
+		if _cfg.get_value("interface", key, []) in old[key]:
+			_cfg.set_value("interface", key, now.duplicate())
+		for name in spaces:
+			if spaces[name] is Dictionary and spaces[name].get(key, []) in old[key]:
+				spaces[name][key] = now.duplicate()
+	if not spaces.is_empty():
+		_cfg.set_value("interface", "workspaces", spaces)
+
+
+func get_value(section: String, key: String) -> Variant:
+	return _cfg.get_value(section, key, DEFAULTS.get(section, {}).get(key))
+
+
+func set_value(section: String, key: String, value: Variant) -> void:
+	_cfg.set_value(section, key, value)
+	_cfg.save(_path)
+	changed.emit(section, key)
+
+
+## Key chord -> action, defaults overlaid with what the user changed. An
+## action bound to "" in the file is unbound.
+func key_bindings() -> Dictionary:
+	var out: Dictionary = DEFAULTS["keys"].duplicate()
+	if _cfg.has_section("keys"):
+		for chord in _cfg.get_section_keys("keys"):
+			var action: String = _cfg.get_value("keys", chord)
+			if action == "":
+				out.erase(chord)
+			else:
+				out[chord] = action
+	return out
+
+
+## Binds `chord` to `action`, dropping whatever chord the action had before.
+func bind_key(action: String, chord: String) -> void:
+	var bound := key_bindings()
+	for old in bound:
+		if bound[old] == action:
+			_cfg.set_value("keys", old, "")
+	if chord != "":
+		_cfg.set_value("keys", chord, action)
+	_cfg.save(_path)
+	changed.emit("keys", chord)
+
+
+func chord_for(action: String) -> String:
+	var keys := key_bindings()
+	for chord in keys:
+		if keys[chord] == action:
+			return chord
+	return ""
+
+
+## Where drawings sync to: the chosen folder, or Documents/DigiCanva.
+static func sync_folder(s: Settings) -> String:
+	var chosen: String = s.get_value("files", "sync_folder")
+	if chosen != "":
+		return chosen
+	return OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).path_join("DigiCanva")
+
+
+## The chord an action has out of the box ("" for none).
+func default_chord_for(action: String) -> String:
+	var keys: Dictionary = DEFAULTS["keys"]
+	for chord in keys:
+		if keys[chord] == action:
+			return chord
+	return ""
+
+
+## The action a chord runs now, or "".
+func action_for(chord: String) -> String:
+	return key_bindings().get(chord, "")
+
+
+## Key sets to start from, by the app their keys come from (each its
+## default keys, onto the actions Pawlette has; Clip Studio's are the
+## defaults themselves). Keys a set does not name are left with no action.
+const KEY_PRESETS := {
+	"SAI": {
+		"Ctrl+Z": "undo", "Ctrl+Y": "redo", "Ctrl+C": "copy", "Ctrl+X": "cut", "Ctrl+V": "paste",
+		"Delete": "clear_layer", "Ctrl+T": "transform_pixels", "Ctrl+A": "select_all", "Ctrl+D": "deselect",
+		"Ctrl+I": "invert_selection", "N": "pen", "B": "brush_tool", "V": "airbrush_tool", "E": "eraser",
+		"M": "marquee", "A": "select", "X": "swap_colors", "BracketRight": "size_up", "BracketLeft": "size_down",
+		"Ctrl+Equal": "zoom_in", "Ctrl+Minus": "zoom_out", "Home": "fit", "Ctrl+0": "actual", "H": "flip_view",
+		"End": "rotate_right", "Insert": "rotate_left", "Tab": "toggle_panels",
+		"Ctrl+N": "new_page", "Ctrl+S": "save", "Ctrl+E": "merge_down", "Ctrl+Shift+N": "add_layer",
+		"Alt+Ctrl+N": "add_raster_layer", "Ctrl+J": "duplicate_layer",
+	},
+	"Krita": {
+		"Ctrl+Z": "undo", "Ctrl+Shift+Z": "redo", "Ctrl+C": "copy", "Ctrl+X": "cut", "Ctrl+V": "paste",
+		"Delete": "clear_pixels", "Ctrl+T": "transform_pixels", "Ctrl+A": "select_all", "Ctrl+Shift+A": "deselect",
+		"Ctrl+Shift+D": "reselect", "Ctrl+I": "invert_selection", "B": "brush_tool", "E": "eraser", "F": "fill",
+		"Ctrl+R": "marquee", "T": "select", "P": "eyedropper", "X": "swap_colors", "BracketRight": "size_up",
+		"BracketLeft": "size_down", "Equal": "zoom_in", "Minus": "zoom_out", "1": "actual", "2": "fit",
+		"M": "flip_view", "6": "rotate_right", "4": "rotate_left", "Tab": "toggle_panels", "Ctrl+N": "new_page",
+		"Ctrl+S": "save", "Ctrl+E": "merge_down", "Insert": "add_layer", "Ctrl+J": "duplicate_layer",
+		"Ctrl+G": "new_folder", "Shift+Delete": "delete_layer", "PageDown": "layer_down", "PageUp": "layer_up",
+		"Ctrl+Shift+E": "flatten",
+	},
+}
+
+
+## The bindings as `preset` has them, every other key left free; "" or
+## "Clip Studio Paint" for the defaults.
+func use_key_preset(preset: Dictionary) -> void:
+	if _cfg.has_section("keys"):
+		_cfg.erase_section("keys")
+	if not preset.is_empty():
+		for chord in DEFAULTS["keys"]:
+			if not preset.has(chord):
+				_cfg.set_value("keys", chord, "")
+		for chord in preset:
+			if preset[chord] != "" and DEFAULTS["keys"].get(chord, "") != preset[chord]:
+				_cfg.set_value("keys", chord, preset[chord])
+	_cfg.save(_path)
+	changed.emit("keys", "")
+
+
+func reset_keys() -> void:
+	if _cfg.has_section("keys"):
+		_cfg.erase_section("keys")
+	_cfg.save(_path)
+	changed.emit("keys", "")

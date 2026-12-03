@@ -1,0 +1,49 @@
+[package]
+name = "digicanva-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+godot = { version = "0.5", features = ["api-4-7"] }
+gif = "0.13"
+rusqlite = { version = "0.32", features = ["bundled"] }
+flate2 = "1"
+crc32fast = "1"
+jpeg-encoder = "0.6"
+png = "0.17"
+qrcode = { version = "0.14", default-features = false }
+tract-onnx = "0.23"
+
+[profile.release]
+lto = "thin"
+
+[profile.release.package.tract-core]
+opt-level = "s"
+
+[profile.release.package.tract-data]
+opt-level = "s"
+
+[profile.release.package.tract-extra]
+opt-level = "s"
+
+[profile.release.package.tract-hir]
+opt-level = "s"
+
+[profile.release.package.tract-linalg]
+opt-level = "s"
+
+[profile.release.package.tract-nnef]
+opt-level = "s"
+
+[profile.release.package.tract-onnx]
+opt-level = "s"
+
+[profile.release.package.tract-onnx-opl]
+opt-level = "s"
+
+[profile.release.package.tract-transformers]
+opt-level = "s"

@@ -1,0 +1,22 @@
+.godot/
+/build/
+# The Gradle build is Godot's template, installed by the editor; only our own
+# files in it are kept (the pen channel, its Activity, the test gesture
+# receiver, the predictor dependency, the splash theme).
+android/build/**
+!android/build/**/
+!android/build/build.gradle
+!android/build/src/main/java/com/godot/game/*.java
+!android/build/src/debug/AndroidManifest.xml
+!android/build/res/values-v31/themes.xml
+native/target/
+bin/
+__pycache__/
+pose3d/models/*.glb
+pose3d/models/*.glb.import
+pose3d/thumbs.bin
+pose3d/props.bin
+pose3d/props_thumbs.bin
+pose3d/scan/
+pose3d/anims.bin
+pose3d/anims_thumbs.bin

@@ -1,0 +1,87 @@
+Pawlette End User License Agreement
+
+Copyright (c) 2026 Doctor Utsugi. All rights reserved.
+
+This agreement covers Pawlette's source code, the programs built from it
+and everything that comes with them (the "Software"). By using, building or
+copying the Software you accept it. If you don't accept it, don't use it.
+
+1. Ownership
+
+The Software is licensed to you, not sold. Doctor Utsugi keeps all rights,
+title and interest in it that this agreement doesn't grant to you.
+
+2. If you bought Pawlette
+
+You may install and use the copy you bought on any devices you own or use
+yourself, for any purpose, commercial work included. The licence is
+personal: you may not share, resell or transfer your copy or its key.
+
+3. The source code
+
+The source code is public so you can read it, learn from it and build
+Pawlette yourself. You may:
+
+  a) download the source code and compile it, and use the program you built
+     on your own devices, for any purpose, commercial work included;
+  b) change the source code for your own use;
+  c) keep a public fork of the repository on the site that hosts it, only
+     to prepare contributions to the official project.
+
+You may not:
+
+  d) distribute programs built from the source code, changed or not, to
+     anyone else, in any form, for free or for money, including through app
+     stores, download sites or package repositories;
+  e) distribute the source code, or a changed version of it, except as
+     allowed in (c);
+  f) sell, rent, lend or sublicense the Software or any part of it;
+  g) remove or change copyright notices, or this agreement.
+
+Building it yourself comes with no support and no promise that it builds on
+your system. Help with building is only offered for the desktop versions.
+
+4. Contributions
+
+If you send a contribution (code, text, art or anything else) to the
+project, you confirm it is your own work and you grant Doctor Utsugi a
+perpetual, worldwide, royalty-free, irrevocable licence to use, change,
+relicense and distribute it as part of the Software or otherwise.
+
+5. Your drawings
+
+Everything you draw, paint or write with Pawlette belongs to you. This
+agreement claims no rights over it.
+
+6. Third-party components
+
+Pawlette includes components made by others under their own licences (the
+Godot engine, fonts, icons and libraries). They are listed in
+THIRD_PARTY_NOTICES.md, and their own licences apply to them, not this
+agreement.
+
+7. No warranty
+
+The Software is provided "as is", without warranty of any kind, express or
+implied, including the warranties of merchantability, fitness for a
+particular purpose and non-infringement.
+
+8. Limitation of liability
+
+In no event shall Doctor Utsugi be liable for any claim, damages or other
+liability, including loss of data or of work, whether in contract, tort or
+otherwise, arising from, out of or in connection with the Software or its
+use. Where the law doesn't allow this limitation, liability is limited to
+the amount you paid for the Software.
+
+9. Ending this agreement
+
+This agreement ends automatically if you break it. You must then stop using
+the Software and delete every copy you built or received.
+
+10. Changes
+
+Later versions of the Software may come with a different agreement. The
+agreement that came with a version applies to that version.
+
+Contact: doctor.utsugi@protonmail.com

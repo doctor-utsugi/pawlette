@@ -1,0 +1,82 @@
+[
+ {
+  "id": "free_man",
+  "name": "Man",
+  "category": "realistic"
+ },
+ {
+  "id": "free_woman",
+  "name": "Woman",
+  "category": "realistic"
+ },
+ {
+  "id": "free_man_athletic",
+  "name": "Athletic man",
+  "category": "realistic"
+ },
+ {
+  "id": "free_woman_athletic",
+  "name": "Athletic woman",
+  "category": "realistic"
+ },
+ {
+  "id": "free_man_slim",
+  "name": "Slim man",
+  "category": "realistic"
+ },
+ {
+  "id": "free_woman_slim",
+  "name": "Slim woman",
+  "category": "realistic"
+ },
+ {
+  "id": "free_man_heavy",
+  "name": "Heavy man",
+  "category": "realistic"
+ },
+ {
+  "id": "free_woman_curvy",
+  "name": "Curvy woman",
+  "category": "realistic"
+ },
+ {
+  "id": "free_man_old",
+  "name": "Old man",
+  "category": "realistic"
+ },
+ {
+  "id": "free_woman_old",
+  "name": "Old woman",
+  "category": "realistic"
+ },
+ {
+  "id": "free_man_hero",
+  "name": "Hero",
+  "category": "intermediate"
+ },
+ {
+  "id": "free_man_semi",
+  "name": "Semi-anime man",
+  "category": "intermediate"
+ },
+ {
+  "id": "free_woman_semi",
+  "name": "Semi-anime woman",
+  "category": "intermediate"
+ },
+ {
+  "id": "free_anime_man",
+  "name": "Anime man",
+  "category": "anime"
+ },
+ {
+  "id": "free_anime_woman",
+  "name": "Anime woman",
+  "category": "anime"
+ },
+ {
+  "id": "free_chibi",
+  "name": "Chibi",
+  "category": "chibi"
+ }
+]

@@ -1,0 +1,14 @@
+{
+  "id": "upscale-anime",
+  "version": 1,
+  "name": "Upscale and clean",
+  "summary": "Removes noise and enlarges drawings",
+  "licence": "BSD-3-Clause",
+  "engine": "tiled_image",
+  "model": {"file": "model.onnx", "scale": 4, "tile": 192, "overlap": 8},
+  "files": ["plugin.json", "model.onnx", "LICENSE"],
+  "actions": [
+    {"id": "clean", "name": "Clean the picture", "icon": "sparkles", "input": "layer", "params": {"out_scale": 1}, "slots": ["menu", "toolbar"]},
+    {"id": "upscale", "name": "Upscale 2x", "icon": "scaling", "input": "page", "params": {"out_scale": 2}, "slots": ["menu", "toolbar"]}
+  ]
+}

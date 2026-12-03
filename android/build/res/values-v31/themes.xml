@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<!-- Android 12+ draws its own splash from this theme before the app runs.
+		 Godot's export points its background at the launcher icon's background
+		 image, which the system ignores (it takes a colour) and falls back to
+		 the device theme's; this one, for API 31 and up, takes precedence and
+		 gives it the logo's navy, as Godot's boot splash after it has. -->
+	<style name="GodotAppSplashTheme" parent="Theme.SplashScreen">
+		<item name="android:windowSplashScreenBackground">#0c1060</item>
+		<item name="windowSplashScreenBackground">#0c1060</item>
+		<item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+		<item name="postSplashScreenTheme">@style/GodotAppMainTheme</item>
+		<item name="android:windowIsTranslucent">false</item>
+	</style>
+</resources>

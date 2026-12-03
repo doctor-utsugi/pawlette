@@ -1,0 +1,246 @@
+//! `tiled_image` engine: tract runs an RGB 0..1 NCHW square model over overlapping tiles, threaded.
+//! Alpha is scaled apart, never through the model.
+
+use godot::prelude::*;
+use std::collections::HashMap;
+use std::io::Cursor;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use tract_onnx::prelude::*;
+
+#[derive(Clone, Copy)]
+pub struct Layout {
+    pub w: usize,
+    pub h: usize,
+    pub tile: usize,    // the model's input side
+    pub overlap: usize, // of it, context thrown away on each side
+    pub scale: usize,   // what the model enlarges by
+    pub out: usize,     // what the result is enlarged by: it divides `scale`
+}
+
+impl Layout {
+    fn valid(&self, bytes: usize) -> bool {
+        self.w > 0 && self.h > 0 && bytes == self.w * self.h * 4 && self.tile > 2 * self.overlap
+            && self.scale > 0 && self.out > 0 && self.scale % self.out == 0
+    }
+}
+
+#[derive(Default)]
+struct Shared {
+    next: AtomicUsize,
+    done: AtomicUsize,
+    total: AtomicUsize,
+    stop: AtomicBool,
+    failed: AtomicBool,
+}
+
+/// One tile's input: the colours around cell (`cx`, `cy`), the edges repeated, clear pixels
+/// given their neighbours' colour (white where none is near) so no fringe is invented.
+fn tile_input(px: &[u8], l: &Layout, cx: usize, cy: usize) -> Vec<f32> {
+    let t = l.tile;
+    let core = t - 2 * l.overlap;
+    let mut rgb = vec![[1f32; 3]; t * t];
+    let mut known = vec![false; t * t];
+    for j in 0..t {
+        let y = (cy * core + j).saturating_sub(l.overlap).min(l.h - 1);
+        for i in 0..t {
+            let x = (cx * core + i).saturating_sub(l.overlap).min(l.w - 1);
+            let p = &px[(y * l.w + x) * 4..(y * l.w + x) * 4 + 4];
+            if p[3] > 0 {
+                rgb[j * t + i] = [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0];
+                known[j * t + i] = true;
+            }
+        }
+    }
+    for _ in 0..l.overlap.max(4) {
+        let before = known.clone();
+        for j in 0..t {
+            for i in 0..t {
+                let k = j * t + i;
+                if before[k] {
+                    continue;
+                }
+                let near = [(i > 0).then(|| k - 1), (i + 1 < t).then(|| k + 1), (j > 0).then(|| k - t), (j + 1 < t).then(|| k + t)];
+                if let Some(n) = near.into_iter().flatten().find(|&n| before[n]) {
+                    rgb[k] = rgb[n];
+                    known[k] = true;
+                }
+            }
+        }
+    }
+    let mut out = vec![0f32; 3 * t * t];
+    for (k, c) in rgb.iter().enumerate() {
+        for n in 0..3 {
+            out[n * t * t + k] = c[n];
+        }
+    }
+    out
+}
+
+/// The input's alpha at a result pixel, between the four source pixels round it.
+fn alpha_at(px: &[u8], l: &Layout, ox: usize, oy: usize) -> u8 {
+    let at = |v: usize, n: usize| -> (usize, usize, f32) {
+        let s = ((v as f32 + 0.5) / l.out as f32 - 0.5).clamp(0.0, (n - 1) as f32);
+        (s as usize, (s as usize + 1).min(n - 1), s.fract())
+    };
+    let (x0, x1, fx) = at(ox, l.w);
+    let (y0, y1, fy) = at(oy, l.h);
+    let a = |x: usize, y: usize| px[(y * l.w + x) * 4 + 3] as f32;
+    let top = a(x0, y0) * (1.0 - fx) + a(x1, y0) * fx;
+    let bottom = a(x0, y1) * (1.0 - fx) + a(x1, y1) * fx;
+    (top * (1.0 - fy) + bottom * fy).round() as u8
+}
+
+/// The result's piece for cell (`cx`, `cy`) out of the model's output (3 planes of side
+/// tile * scale): the context cut off, brought down to `out` by averaging.
+fn cell_output(px: &[u8], l: &Layout, cx: usize, cy: usize, model: &[f32]) -> (usize, usize, Vec<u8>) {
+    let core = l.tile - 2 * l.overlap;
+    let (x0, y0) = (cx * core, cy * core);
+    let (cw, ch) = (core.min(l.w - x0) * l.out, core.min(l.h - y0) * l.out);
+    let side = l.tile * l.scale;
+    let f = l.scale / l.out;
+    let edge = l.overlap * l.scale;
+    let mut out = vec![0u8; cw * ch * 4];
+    for j in 0..ch {
+        for i in 0..cw {
+            let o = (j * cw + i) * 4;
+            for c in 0..3 {
+                let mut sum = 0f32;
+                for dy in 0..f {
+                    for dx in 0..f {
+                        sum += model[c * side * side + (edge + j * f + dy) * side + edge + i * f + dx];
+                    }
+                }
+                out[o + c] = (sum / (f * f) as f32 * 255.0).round().clamp(0.0, 255.0) as u8;
+            }
+            out[o + 3] = alpha_at(px, l, x0 * l.out + i, y0 * l.out + j);
+        }
+    }
+    (cw, ch, out)
+}
+
+fn run(model: &[u8], px: &[u8], l: Layout, threads: usize, shared: &Shared) -> TractResult<Vec<u8>> {
+    let plan = tract_onnx::onnx()
+        .model_for_read(&mut Cursor::new(model))?
+        .with_input_fact(0, f32::fact([1, 3, l.tile, l.tile]).into())?
+        .into_optimized()?
+        .into_runnable()?;
+    let core = l.tile - 2 * l.overlap;
+    let (across, down) = (l.w.div_ceil(core), l.h.div_ceil(core));
+    shared.total.store(across * down, Ordering::Relaxed);
+    let (ow, oh) = (l.w * l.out, l.h * l.out);
+    let result = Mutex::new(vec![0u8; ow * oh * 4]);
+    std::thread::scope(|scope| {
+        for _ in 0..threads.max(1) {
+            scope.spawn(|| {
+                loop {
+                    let k = shared.next.fetch_add(1, Ordering::Relaxed);
+                    if k >= across * down || shared.stop.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let (cx, cy) = (k % across, k / across);
+                    let (x0, y0) = (cx * core, cy * core);
+                    // A cell with nothing drawn in it stays clear, unworked.
+                    let drawn = (y0..(y0 + core).min(l.h)).any(|y| (x0..(x0 + core).min(l.w)).any(|x| px[(y * l.w + x) * 4 + 3] > 0));
+                    if drawn {
+                        let input = tile_input(px, &l, cx, cy);
+                        let done = Tensor::from_shape(&[1, 3, l.tile, l.tile], &input).and_then(|t| plan.run(tvec!(t.into())));
+                        let Ok(out) = done else {
+                            shared.failed.store(true, Ordering::Relaxed);
+                            shared.stop.store(true, Ordering::Relaxed);
+                            break;
+                        };
+                        let view = out[0].to_plain_array_view::<f32>().ok();
+                        let Some(values) = view.as_ref().and_then(|v| v.as_slice()).filter(|v| v.len() == 3 * (l.tile * l.scale).pow(2)) else {
+                            shared.failed.store(true, Ordering::Relaxed);
+                            shared.stop.store(true, Ordering::Relaxed);
+                            break;
+                        };
+                        let (cw, ch, piece) = cell_output(px, &l, cx, cy, values);
+                        let mut whole = result.lock().unwrap();
+                        for j in 0..ch {
+                            let at = ((y0 * l.out + j) * ow + x0 * l.out) * 4;
+                            whole[at..at + cw * 4].copy_from_slice(&piece[j * cw * 4..(j + 1) * cw * 4]);
+                        }
+                    }
+                    shared.done.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+        }
+    });
+    if shared.stop.load(Ordering::Relaxed) {
+        return Ok(Vec::new());
+    }
+    Ok(result.into_inner().unwrap())
+}
+
+type Job = (Arc<Shared>, JoinHandle<Vec<u8>>);
+static JOBS: Mutex<Option<HashMap<i64, Job>>> = Mutex::new(None);
+static NEXT: AtomicI64 = AtomicI64::new(1);
+
+#[derive(GodotClass)]
+#[class(no_init)]
+struct Upscale {}
+
+#[godot_api]
+impl Upscale {
+    /// Starts the model over an RGBA image; the id of the job, 0 if the sizes do not fit.
+    #[func]
+    #[allow(clippy::too_many_arguments)]
+    fn start(model: PackedByteArray, rgba: PackedByteArray, width: i32, height: i32, tile: i32, overlap: i32, scale: i32, out_scale: i32, threads: i32) -> i64 {
+        let l = Layout { w: width.max(0) as usize, h: height.max(0) as usize, tile: tile.max(0) as usize, overlap: overlap.max(0) as usize,
+            scale: scale.max(0) as usize, out: out_scale.max(0) as usize };
+        let px = rgba.to_vec();
+        if !l.valid(px.len()) {
+            return 0;
+        }
+        let model = model.to_vec();
+        let shared = Arc::new(Shared::default());
+        let seen = shared.clone();
+        let handle = std::thread::spawn(move || {
+            run(&model, &px, l, threads.max(1) as usize, &seen).unwrap_or_else(|e| {
+                eprintln!("PENPLUGIN tiled_image failed: {e}");
+                seen.failed.store(true, Ordering::Relaxed);
+                Vec::new()
+            })
+        });
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        JOBS.lock().unwrap().get_or_insert_with(Default::default).insert(id, (shared, handle));
+        id
+    }
+
+    /// 0..1 of the tiles worked, -1 if the model failed.
+    #[func]
+    fn progress(id: i64) -> f32 {
+        let jobs = JOBS.lock().unwrap();
+        let Some((s, _)) = jobs.as_ref().and_then(|m| m.get(&id)) else { return -1.0 };
+        if s.failed.load(Ordering::Relaxed) {
+            return -1.0;
+        }
+        s.done.load(Ordering::Relaxed) as f32 / s.total.load(Ordering::Relaxed).max(1) as f32
+    }
+
+    #[func]
+    fn done(id: i64) -> bool {
+        JOBS.lock().unwrap().as_ref().and_then(|m| m.get(&id)).is_none_or(|(_, h)| h.is_finished())
+    }
+
+    /// Asks the job to stop; it ends after the tiles in hand. Still to be taken.
+    #[func]
+    fn cancel(id: i64) {
+        if let Some((s, _)) = JOBS.lock().unwrap().as_ref().and_then(|m| m.get(&id)) {
+            s.stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// The result, empty if it failed or was cancelled; the id is forgotten.
+    #[func]
+    fn take(id: i64) -> PackedByteArray {
+        let job = JOBS.lock().unwrap().as_mut().and_then(|m| m.remove(&id));
+        match job.map(|(_, h)| h.join()) {
+            Some(Ok(v)) => PackedByteArray::from(v.as_slice()),
+            _ => PackedByteArray::new(),
+        }
+    }
+}
