@@ -263,7 +263,7 @@ func _name_under(b: Button, title: String) -> void:
 	b.custom_minimum_size.y = 54 * ui_scale
 	var l := Label.new()
 	l.text = title.get_slice(" ", 0).left(8)
-	l.add_theme_font_size_override("font_size", roundi(10 * ui_scale))
+	l.add_theme_font_size_override("font_size", UiTheme.font_px(10, ui_scale))
 	l.add_theme_font_override("font", UiTheme.narrow())
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE

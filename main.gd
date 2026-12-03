@@ -797,6 +797,7 @@ func _ready() -> void:
 	TOUCH = control[0]
 	UiTheme.control_extra = control[1]
 	UiTheme.use_theme(settings.get_value("interface", "theme"))
+	UiTheme.text_scale = float(settings.get_value("interface", "text_scale")) * (1.0 if OS.has_feature("mobile") else UiTheme.DESKTOP_TEXT)
 	theme = UiTheme.build(ui_scale)
 	predict = settings.get_value("pen", "prediction")
 	_load_pressure_curve()
@@ -921,7 +922,7 @@ func _ready() -> void:
 	hud = Label.new()
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_theme_color_override("font_color", UiTheme.DIM)
-	hud.add_theme_font_size_override("font_size", roundi(12 * ui_scale))
+	hud.add_theme_font_size_override("font_size", UiTheme.font_px(12, ui_scale))
 	hud.visible = false
 	add_child(hud)
 	var last: Brush = brushes[0]
@@ -1867,7 +1868,7 @@ func _build_top_bar() -> void:
 	hint_label.size_flags_vertical = Control.SIZE_EXPAND_FILL  # wrapped and clipped, it asks for no height of its own
 	if UiTheme.narrow():
 		hint_label.add_theme_font_override("font", UiTheme.narrow())
-	hint_label.add_theme_font_size_override("font_size", roundi(10.5 * ui_scale))
+	hint_label.add_theme_font_size_override("font_size", UiTheme.font_px(10.5, ui_scale))
 	hint_label.add_theme_constant_override("line_spacing", roundi(-1.0 * ui_scale))
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_row.add_child(hint_label)
@@ -10733,12 +10734,12 @@ func _ask_restart_for_scale() -> void:
 	add_child(ask)
 	ask.chosen.connect(func(answer: String) -> void:
 		modal = null
-		print("PENSCALE restart=%s scale=%.2f" % [answer, settings.get_value("interface", "ui_scale")])
+		print("PENSCALE restart=%s scale=%.2f text=%.2f" % [answer, settings.get_value("interface", "ui_scale"), settings.get_value("interface", "text_scale")])
 		if answer == "restart":
 			_reopen_settings = true
 			_restart_interface()
 		_report_buttons.call_deferred())
-	ask.open("Restart to apply the %d%% scale?" % roundi(float(settings.get_value("interface", "ui_scale")) * 100.0),
+	ask.open("Restart to apply the new size?",
 			"The interface changes size when it restarts. Your drawings are saved first; the undo history starts over.",
 			[["Restart now", "restart", "Restart_now", "rotate-cw"], ["Later", "later", "Restart_later", "x"]], ui_scale, "later")
 	_report_buttons.call_deferred()
@@ -13471,7 +13472,7 @@ func _refresh_tabs() -> void:
 		b.clip_text = true
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", roundi(11 * ui_scale))
+		b.add_theme_font_size_override("font_size", UiTheme.font_px(11, ui_scale))
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(state, UiTheme.TEXT if shown else UiTheme.DIM)
 		for state in ["normal", "hover", "pressed", "focus"]:
@@ -13479,6 +13480,7 @@ func _refresh_tabs() -> void:
 		b.tooltip_text = d.path.get_file()
 		b.set_meta("ui_name", "Tab_%d" % k)
 		b.pressed.connect(_switch_tab.bind(k))
+		b.gui_input.connect(_tab_middle_click.bind(k))
 		row.add_child(b)
 		_tab_titles.append(b)
 		_tab_text(k)
@@ -13496,6 +13498,8 @@ func _refresh_tabs() -> void:
 		x.custom_minimum_size = Vector2(maxf(26.0, TOUCH * 0.9) * ui_scale, _tab_h())
 		x.set_meta("ui_name", "Tab_close_%d" % k)
 		x.pressed.connect(_close_tab.bind(k))
+		x.gui_input.connect(_tab_middle_click.bind(k))
+		tab.gui_input.connect(_tab_middle_click.bind(k))
 		row.add_child(x)
 	var was := tab_bar.visible
 	tab_bar.visible = _tabs_on()  # always there in the studio, with one drawing or none
@@ -13503,6 +13507,13 @@ func _refresh_tabs() -> void:
 	if was != tab_bar.visible:
 		_layout.call_deferred()
 	_report_buttons.call_deferred()
+
+
+## The wheel's button on a tab closes it (asking about changes not saved), as a browser does.
+func _tab_middle_click(e: InputEvent, k: int) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_MIDDLE:
+		get_viewport().set_input_as_handled()
+		_close_tab.call_deferred(k)
 
 
 ## Tab k's name; a dot before it while its changes are not written.
@@ -21951,7 +21962,7 @@ func _fill_eraser_rows() -> void:
 		ename.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ename.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		ename.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		ename.add_theme_font_size_override("font_size", roundi(11 * ui_scale))
+		ename.add_theme_font_size_override("font_size", UiTheme.font_px(11, ui_scale))
 		ename.add_theme_font_override("font", UiTheme.narrow())
 		ename.clip_text = true  # a long name gives way (ellipsis), never squeezes the stroke beside it
 		ename.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -24446,7 +24457,7 @@ func _fill_brush_grids() -> void:
 		t.button_group = tab_group
 		t.set_pressed_no_signal(g == brush_tab)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t.add_theme_font_size_override("font_size", roundi(11 * ui_scale))
+		t.add_theme_font_size_override("font_size", UiTheme.font_px(11, ui_scale))
 	# Only the list scrolls, in whatever height the rest of the panel leaves:
 	# what comes under it (settings, pressure, tapers, paint) stays in sight.
 	# (The whole panel scrolled, and those fell off the bottom unseen.)
@@ -24573,7 +24584,7 @@ func _brush_rows(list: VBoxContainer, these: Array) -> void:
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		name.add_theme_font_size_override("font_size", roundi(11 * ui_scale))
+		name.add_theme_font_size_override("font_size", UiTheme.font_px(11, ui_scale))
 		name.add_theme_font_override("font", UiTheme.narrow())
 		name.clip_text = true  # a long name gives way (ellipsis), never squeezes the stroke beside it
 		name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

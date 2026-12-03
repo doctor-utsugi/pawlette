@@ -82,6 +82,7 @@ func open(s: Settings, scale: float) -> void:
 	_toggle(box, "Side panels slide in and out", "interface", "animations")
 	_toggle(box, "Show status line", "interface", "show_hud")
 	_scale_row(box)
+	_scale_row(box, "Text size", "text_scale", "Set_text_scale")
 	_choice(box, "Controls: size of buttons and rows (after restart)", "interface", "control_size", ["compact", "standard", "large"],
 			["Compact", "Standard", "Large"])
 	box = _heading(null, "Canvas")
@@ -237,9 +238,9 @@ func _toggle(box: Control, text: String, section: String, key: String) -> void:
 
 ## The whole interface's size on a slider, applied when it is let go (the
 ## interface is built again, so not at every step of the drag).
-func _scale_row(box: Control) -> void:
+func _scale_row(box: Control, label := "Interface scale", key := "ui_scale", ui_name := "Set_ui_scale") -> void:
 	var slider := ValueSlider.new()
-	slider.label = "Interface scale"
+	slider.label = label
 	slider.suffix = "%"
 	slider.linear = true
 	slider.in_scroll = true
@@ -247,14 +248,14 @@ func _scale_row(box: Control) -> void:
 	slider.max_value = 180.0
 	slider.snap_of = func(v: float) -> float: return snappedf(v, 5.0)
 	slider.default_value = 100.0
-	slider.set_value_quietly(float(settings.get_value("interface", "ui_scale")) * 100.0)
+	slider.set_value_quietly(float(settings.get_value("interface", key)) * 100.0)
 	slider.custom_minimum_size.y = 40 * ui_scale
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.set_meta("ui_name", "Set_ui_scale")
+	slider.set_meta("ui_name", ui_name)
 	slider.released.connect(func(v: float) -> void:
-		if is_equal_approx(v / 100.0, float(settings.get_value("interface", "ui_scale"))):
+		if is_equal_approx(v / 100.0, float(settings.get_value("interface", key))):
 			return
-		settings.set_value("interface", "ui_scale", v / 100.0)
+		settings.set_value("interface", key, v / 100.0)
 		scale_changed.emit())
 	box.add_child(slider)
 

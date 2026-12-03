@@ -15,6 +15,7 @@ const DEFAULTS := {
 		"left_handed": false,  # tools on the right, layers and colours on the left
 		"show_hud": false,
 		"ui_scale": 1.0,  # on top of the screen's density and UI_BASE_SCALE: 1 is the interface's normal size
+		"text_scale": 1.0,  # the letters alone; 1 is already larger on a desktop (UiTheme.DESKTOP_TEXT)
 		"ui_scale_rebased": false,  # ui_scale saved before UI_BASE_SCALE existed has been converted
 		"control_size": "standard",  # buttons and rows: "compact" (31 dp), "standard" (40) or "large" (48); applies on restart
 		"ui_mode": "studio",  # "compact" (CSP's simple mode) or "studio" (docked panels)

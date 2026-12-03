@@ -124,7 +124,7 @@ func build(scale: float) -> void:
 		b.button_pressed = m == _model
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", roundi(11 * scale))
+		b.add_theme_font_size_override("font_size", UiTheme.font_px(11, scale))
 		b.set_meta("ui_name", "Color_model_" + m)
 		b.pressed.connect(func() -> void:
 			_model = m
@@ -330,7 +330,7 @@ func add_page(key: String, label: String, ui_name: String, page: Control) -> voi
 	b.button_group = _tab_group
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_size_override("font_size", roundi(11 * ui_scale))
+	b.add_theme_font_size_override("font_size", UiTheme.font_px(11, ui_scale))
 	b.set_meta("ui_name", ui_name)
 	b.set_pressed_no_signal(key == _tab)
 	b.pressed.connect(show_page.bind(key))

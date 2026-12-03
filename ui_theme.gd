@@ -122,6 +122,14 @@ static var sheet_rect := Rect2()
 static var page_rect := Rect2()
 
 
+const DESKTOP_TEXT := 1.35  # a monitor is read from farther than a tablet
+static var text_scale := 1.0  # the letters' size over the interface's: set before build()
+
+
+static func font_px(pt: float, scale: float) -> int:
+	return roundi(pt * scale * text_scale)
+
+
 static func build(scale: float) -> Theme:
 	var t := Theme.new()
 	# Inter, firm enough to read on the pearl panels: a medium-heavy weight
@@ -150,18 +158,18 @@ static func build(scale: float) -> Theme:
 	if t.default_font:  # kana, kanji and full-width marks the Latin faces lack (the special characters, Japanese text)
 		var cjk: Array[Font] = [load(Fonts.BUNDLED["mochiy_pop"])]
 		t.default_font.fallbacks = cjk
-	t.default_font_size = roundi(12 * scale)  # CSP's palettes read small: about 12-13 pt
+	t.default_font_size = font_px(12, scale)  # CSP's palettes read small: about 12-13 pt
 	return _build_rest(t, scale)
 
 
 static func _heading_styles(t: Theme, strong: Font, scale: float) -> void:
 	t.set_type_variation("Heading", "Label")
 	t.set_font("font", "Heading", strong)
-	t.set_font_size("font_size", "Heading", roundi(17 * scale))
+	t.set_font_size("font_size", "Heading", font_px(17, scale))
 	t.set_color("font_color", "Heading", TEXT)
 	t.set_type_variation("Caption", "Label")
 	t.set_font("font", "Caption", strong)
-	t.set_font_size("font_size", "Caption", roundi(10 * scale))
+	t.set_font_size("font_size", "Caption", font_px(10, scale))
 	t.set_color("font_color", "Caption", DIM)
 
 
