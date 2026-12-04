@@ -53,7 +53,7 @@ func _art() -> void:
 	if credit == "":
 		return
 	var chip := Button.new()
-	chip.text = "  ".join(PackedStringArray([credit, String(entry.get("license", "")), "↗"]))
+	chip.text = "  ".join(PackedStringArray([credit, String(entry.get("license", "")), "↗"].filter(func(part: String) -> bool: return part != "")))
 	chip.focus_mode = Control.FOCUS_NONE
 	chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	chip.add_theme_font_override("font", _font)

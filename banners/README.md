@@ -1,11 +1,14 @@
 # Launch window artwork
 
-`banners.json` is a list; the app shows one entry per week, in order, and `default.svg` while the
-list is empty. Put each picture in this folder, square, 920 x 920 px or larger, and add:
+The desktop launch window shows one approved submission per week, and `default.svg` while there
+are none.
 
-```json
-{"file": "my-art.png", "title": "Title", "artist": "Name", "url": "https://...", "license": "CC BY-SA 4.0"}
-```
+Artists send their picture from the app (**Submit as Pawlette loader**), which opens an issue
+form on this repository. To review one:
 
-Only add artwork whose licence or written permission allows showing it in a paid app. It must be
-suitable for all ages. `default.svg` is part of Pawlette.
+- **Approve:** add the `approved` label to the issue. A workflow checks the picture, copies it to
+  the `loader-art` branch and closes the issue.
+- **Take down:** remove the `approved` label.
+
+Check before approving that the sender is the artist and the picture suits all ages. The app
+downloads the list after it starts, so a change shows on a later launch.

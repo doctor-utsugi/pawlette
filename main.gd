@@ -229,7 +229,7 @@ const EYEDROPPER_HOLD_MS := 500  # a pen held this still this long picks the col
 const MENU_SECTIONS := [
 	["FILE", [
 		["Drawing", [["New drawing...", "new_page", "New_page"], ["Gallery", "gallery", "Gallery"], ["New from clipboard", "new_from_clipboard", "M_new_clip"], ["Save duplicate", "save_duplicate", "M_save_dup"], ["Revert", "revert", "M_revert"], ["Pages", "pages", "Pages"], ["Save", "save", "M_save"]]],
-		["Share", [["Export...", "export", "Export"], ["Sync now", "sync", "Sync"], ["Print...", "print", "M_print"]]],
+		["Share", [["Export...", "export", "Export"], ["Sync now", "sync", "Sync"], ["Print...", "print", "M_print"], ["Submit as Pawlette loader...", "submit_loader", "M_loader"]]],
 		["Import", [["Import image (also .psd, .clip)...", "@import", "Import"], ["Reference image...", "reference_image", "Reference"], ["Materials", "materials", "M_materials"], ["Open Photoshop file (.psd)...", "import_psd", "M_psd"], ["Open Clip Studio drawing (.clip)...", "import_clip", "M_clip"], ["Import SVG...", "import_svg", "M_import_svg"], ["Import frames (image sequence)...", "import_frames", "M_import_frames"], ["Import movie (to rotoscope)...", "import_video", "M_import_video"], ["New drawing from a movie...", "new_from_movie", "M_new_from_movie"]]],
 		["App", [["Settings", "settings", "Settings"], ["Adjust pen pressure...", "adjust_pressure", "M_pressure"], ["Keys and shortcuts", "@shortcuts", "Shortcuts"], ["Workspaces...", "workspaces", "M_workspaces"], ["Command bar...", "command_bar_edit", "M_command_bar"], ["Quick access...", "quick_access_edit", "M_quick_access"], ["Phone as remote...", "remote", "M_remote"]]],
 	]],
@@ -288,7 +288,7 @@ static var TOOLBAR_ITEMS := [  # installed plugins add theirs (_load_plugins)
 	["next_frame", "chevron-right"], ["prev_frame", "chevron-left"], ["play", "play"], ["history", "history"],
 	["pages", "files"], ["gallery", "images"], ["export", "share"], ["save", "save"],
 	["marquee", "square-dashed"], ["select_all", "square-dashed-mouse-pointer"], ["deselect", "square-x"], ["invert_selection", "flip-horizontal"],
-	["fill_selection", "paint-bucket"], ["brush_tool", "brush"], ["airbrush_tool", "wind"], ["toggle_panels", "maximize"], ["toggle_tools", "panel-left"], ["toggle_layers", "panel-right"], ["add_frame", "plus"], ["duplicate_frame", "copy-plus"], ["paper_color", "palette"], ["paper_toggle", "square-dashed"], ["stroke_selection", "square"], ["balloon_around_text", "message-circle"], ["import_frames", "images"], ["import_video", "film"], ["new_from_movie", "clapperboard"], ["new_from_clipboard", "clipboard-paste"], ["save_duplicate", "copy-plus"], ["revert", "history"], ["import_svg", "spline"], ["copy_svg", "copy"], ["paste_here", "clipboard-paste"], ["eyedrop_source", "pipette"], ["eyedrop_area", "pipette"], ["eyedrop_skip", "pipette"], ["unit", "ruler"], ["proof_intent", "printer"], ["smart_shape", "shapes"], ["undo_steps", "history"], ["show_paths", "spline"], ["camera_path", "spline-pointer"], ["field_guides", "focus"], ["webtoon_screen", "smartphone"], ["focus_target", "locate-fixed"], ["draw_along_ruler", "pencil-line"], ["snap_menu", "magnet"], ["ruler_from_line", "ruler"], ["navigator_frame", "scan"], ["show_tones", "grid-3x3"], ["print_size", "printer"], ["grid_divisions", "grid-3x3"], ["grid_offset", "grid-3x3"], ["tone_offset", "move"], ["export_colors", "share"], ["grid_size", "grid-3x3"], ["snap_grid", "magnet"], ["snap_objects", "magnet"], ["blend_next", "blend"], ["frame_gutter", "unfold-horizontal"], ["frame_border", "square"], ["pick_layer_at", "mouse-pointer-click"], ["polygon_sides", "shapes"], ["tone_from_selection", "grid-3x3"], ["tone_density", "blend"], ["clear_pixels", "eraser"], ["transform_pixels", "scaling"], ["mesh_transform", "grid-3x3"], ["puppet_warp", "person-standing"],
+	["fill_selection", "paint-bucket"], ["brush_tool", "brush"], ["airbrush_tool", "wind"], ["toggle_panels", "maximize"], ["toggle_tools", "panel-left"], ["toggle_layers", "panel-right"], ["add_frame", "plus"], ["duplicate_frame", "copy-plus"], ["paper_color", "palette"], ["paper_toggle", "square-dashed"], ["stroke_selection", "square"], ["balloon_around_text", "message-circle"], ["import_frames", "images"], ["import_video", "film"], ["new_from_movie", "clapperboard"], ["new_from_clipboard", "clipboard-paste"], ["save_duplicate", "copy-plus"], ["revert", "history"], ["import_svg", "spline"], ["copy_svg", "copy"], ["paste_here", "clipboard-paste"], ["eyedrop_source", "pipette"], ["eyedrop_area", "pipette"], ["eyedrop_skip", "pipette"], ["unit", "ruler"], ["proof_intent", "printer"], ["smart_shape", "shapes"], ["undo_steps", "history"], ["show_paths", "spline"], ["camera_path", "spline-pointer"], ["field_guides", "focus"], ["webtoon_screen", "smartphone"], ["focus_target", "locate-fixed"], ["draw_along_ruler", "pencil-line"], ["snap_menu", "magnet"], ["ruler_from_line", "ruler"], ["navigator_frame", "scan"], ["show_tones", "grid-3x3"], ["print_size", "printer"], ["grid_divisions", "grid-3x3"], ["grid_offset", "grid-3x3"], ["tone_offset", "move"], ["export_colors", "share"], ["submit_loader", "image-plus"], ["grid_size", "grid-3x3"], ["snap_grid", "magnet"], ["snap_objects", "magnet"], ["blend_next", "blend"], ["frame_gutter", "unfold-horizontal"], ["frame_border", "square"], ["pick_layer_at", "mouse-pointer-click"], ["polygon_sides", "shapes"], ["tone_from_selection", "grid-3x3"], ["tone_density", "blend"], ["clear_pixels", "eraser"], ["transform_pixels", "scaling"], ["mesh_transform", "grid-3x3"], ["puppet_warp", "person-standing"],
 	["canvas_size", "crop"], ["rotate_left", "rotate-ccw"], ["rotate_right", "rotate-cw"], ["new_folder", "folder-plus"],
 	["brush_settings", "brush"], ["cels_interval", "repeat"], ["split_clip", "scissors"], ["subtool_duplicate", "copy-plus"], ["subtool_rename", "pencil-line"], ["subtool_save", "save"], ["subtool_reset", "rotate-ccw"], ["subtool_delete", "trash-2"], ["taper_unit", "ruler"], ["turn_lock", "lock"], ["ruler_linear", "ruler"], ["ruler_radial", "focus"], ["ruler_ellipse", "circle"], ["ruler_rectangle", "square"], ["ruler_radial_curve", "wind"], ["ruler_multiple_curve", "waves"], ["themes", "palette"], ["workspaces", "layout-dashboard"], ["folio", "hash"], ["story", "book-open"], ["restyle_texts", "brush"], ["story_info", "info"], ["goto_page", "hash"], ["inner_border", "square-dashed"], ["canvas_band", "unfold-vertical"], ["preflight", "list-checks"], ["book_preview", "book-open"], ["special_chars", "omega"], ["layer_search", "search"], ["pick_several", "layers"], ["layer_keys", "key-round"], ["layer_comps", "layers-2"], ["remote", "smartphone"], ["pose_props", "box"], ["pose_body", "sun"], ["pose_scan", "camera"], ["colorize_hints", "sparkles"], ["pose_scan_hand", "hand"], ["file_object", "file-image"], ["print", "printer"], ["file_objects_reload", "refresh-cw"], ["item_bank", "archive"], ["timesheet", "grid-3x3"], ["shade_assist", "lamp"], ["pose_library", "library"], ["spread_view", "book-open"], ["fit_toggle", "scan"], ["tab_next", "chevron-right"], ["tab_prev", "chevron-left"], ["tab_close", "x"], ["brush_reset", "rotate-ccw"], ["about", "info"], ["tool_help", "lightbulb"], ["brush_feel_ink", "pen-tool"], ["brush_feel_liner", "pencil-line"], ["brush_feel_brushpen", "brush"], ["brush_feel_sketch", "pencil-line"], ["brush_feel_marker", "highlighter"], ["reselect", "history"], ["expand_selection", "expand"],
 	["shrink_selection", "shrink"], ["border_selection", "circle-dashed"], ["blur_selection", "droplet"], ["delete_outside", "crop"],
@@ -316,7 +316,7 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"size_up": "Brush size up", "size_down": "Brush size down", "opacity_up": "Brush opacity up (10%)", "line_brush": "Give the picked lines the brush in use", "short_lines": "Delete short lines (the picked ones, or the layer's)", "opacity_down": "Brush opacity down (10%)",
 	"zoom_in": "Zoom in", "zoom_out": "Zoom out", "fit": "Fit page", "actual": "Actual size (100%)",
 	"flip_view": "Flip the view", "color_mode": "The drawing's colour mode: colour, grey or monochrome (black and white out)", "cmyk_proof": "CMYK proof: the page as it would print", "proof_profile": "CMYK proof: the printer profile (.icc) it goes through", "proof_intent": "CMYK proof: rendering intent", "palette": "Popup palette", "eyedropper": "Eyedropper (under the pen)", "eyedrop_tap": "Eyedropper: tap or drag on the picture to pick a colour", "fast_palette": "Fast palette: collect colours off the picture", "toggle_timeline": "Animation timeline", "hand_tool": "Hand: drag the page with one finger or the pen",
-	"add_layer": "New layer", "delete": "Delete selection", "export": "Export...",
+	"add_layer": "New layer", "delete": "Delete selection", "export": "Export...", "submit_loader": "Submit as Pawlette loader...",
 	"copy": "Copy", "cut": "Cut", "paste": "Paste", "paste_here": "Paste to shown position", "copy_svg": "Copy vectors as SVG", "import_svg": "Import SVG as vector lines", "align_left": "Align left", "align_hcentre": "Align centres across", "align_right": "Align right", "align_top": "Align tops", "align_vcentre": "Align middles", "align_bottom": "Align bottoms", "spread_h": "Distribute across", "spread_v": "Distribute up and down", "paste_image": "Paste a picture from the system clipboard", "duplicate": "Duplicate", "shape": "Shape tool",
 	"history": "Undo history", "new_page": "New page", "revert": "Revert to the drawing as it was opened", "save_duplicate": "Save a duplicate in the gallery", "new_from_clipboard": "New drawing from the clipboard's picture", "gallery": "Gallery",
 	"next_page": "Next page", "prev_page": "Previous page", "pages": "Pages",
@@ -10170,6 +10170,7 @@ func _run_action(action: String) -> void:
 			else:
 				_delete_selected()
 		"export": _open_export()  # the formats: PNG, JPG, PSD, PDF, GIF, video (the menu ran a bare PNG export for a while)
+		"submit_loader": _open_loader()
 		"settings": _open_settings()
 		"adjust_pressure": _open_pressure()
 		"import_clip": _import_clip()
@@ -15684,6 +15685,55 @@ func _rename_document(path: String, gallery: GalleryPanel) -> void:
 
 
 # --- Import and export -----------------------------------------------------------------------
+
+## The drawing framed as a launch window artwork, saved where the browser can pick it up.
+func _open_loader() -> void:
+	var page := await _render_page()
+	if modal:
+		modal.close()
+	var panel := LoaderPanel.new()
+	modal = panel
+	add_child(panel)
+	panel.closed.connect(_on_modal_closed)
+	panel.submitted.connect(_save_loader, CONNECT_DEFERRED)  # after the panel is gone
+	panel.open(page, ui_scale)
+	_report_buttons.call_deferred()
+
+
+func _save_loader(picture: Image) -> void:
+	var data := picture.save_png_to_buffer()
+	var name := "pawlette-loader.png"
+	var write := func(path: String) -> void:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f == null or not f.store_buffer(data):
+			_hint("The picture could not be saved there")
+			return
+		f.close()
+		_offer_loader_page()
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		write.call(OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join(name))
+		return
+	DisplayServer.file_dialog_show("Save your loader picture", "", name, false, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE,
+			PackedStringArray(["*.png"]), func(ok: bool, paths: PackedStringArray, _filter: int) -> void:
+				if ok and not paths.is_empty():
+					write.call(paths[0]))
+
+
+func _offer_loader_page() -> void:
+	if modal:
+		modal.close()
+	var ask := ChoicePanel.new()
+	modal = ask
+	add_child(ask)
+	ask.chosen.connect(func(answer: String) -> void:
+		modal = null
+		if answer == "open":
+			OS.shell_open(Banners.SUBMIT_URL))
+	ask.open("Picture saved", "On the submission page, add the saved file to the Picture box and send the form. "
+			+ "You need a free GitHub account.\n\nWhat you send is public. It appears in Pawlette once it is approved.",
+			[["Open the page", "open", "Loader_page", "globe"], ["Close", "close", "Loader_close", "x"]], ui_scale, "close")
+	_report_buttons.call_deferred()
+
 
 func _open_export() -> void:
 	if modal:
@@ -21723,7 +21773,7 @@ func _toggle_pose_figure() -> void:
 ## it goes to the system's global menu.)
 const MENUS := [
 	["File", [["New drawing...", "new_page"], ["Gallery...", "gallery"], ["Close drawing tab", "tab_close"], ["Save", "save"], ["Print...", "print"], ["Sync now", "sync"], [],
-			["Import image...", "@import"], ["Import frames...", "import_frames"], ["Materials", "materials"], ["Keep as material...", "material_save"], ["Export...", "export"], [], ["Quit", "quit"]]],
+			["Import image...", "@import"], ["Import frames...", "import_frames"], ["Materials", "materials"], ["Keep as material...", "material_save"], ["Export...", "export"], ["Submit as Pawlette loader...", "submit_loader"], [], ["Quit", "quit"]]],
 	["Edit", [["Undo", "undo"], ["Redo", "redo"], [], ["Cut", "cut"], ["Copy", "copy"], ["Paste", "paste"],
 			["Paste picture", "paste_image"], ["Duplicate", "duplicate"], ["Delete", "delete"], [], ["History...", "history"], ["Eyedropper: canvas / layer", "eyedrop_source"], [],
 			["Settings...", "settings"], ["Command bar...", "command_bar_edit"], ["Quick access...", "quick_access_edit"], ["Keys and shortcuts...", "@shortcuts"]]],

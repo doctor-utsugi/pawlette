@@ -1,0 +1,21 @@
+# Launch window artwork: the "approved" label publishes a submission to the loader-art branch,
+# which the app downloads. Removing the label (or deleting the issue) takes it down.
+name: Loader art
+
+on:
+  issues:
+    types: [labeled, unlabeled, deleted]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  publish:
+    if: github.event.action == 'deleted' || github.event.label.name == 'approved'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/loader_art.py
+        env:
+          GH_TOKEN: ${{ github.token }}

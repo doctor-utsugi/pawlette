@@ -34,6 +34,8 @@ func _ready() -> void:
 			create_tween().tween_property(launcher.bar, "value", 1.0, left / 1000.0)
 			await get_tree().create_timer(left / 1000.0).timeout
 	get_tree().current_scene = main  # what a theme change reloads
+	if launcher:
+		Banners.refresh(main)  # for the next launch
 	_hand_over(main)
 	queue_free()
 

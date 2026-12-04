@@ -1,0 +1,46 @@
+name: Submit a Pawlette loader
+description: Submit your artwork for Pawlette's launch window.
+title: "Loader: "
+labels: ["loader"]
+body:
+  - type: markdown
+    attributes:
+      value: We review every picture before it appears. Everything in this form, including the file itself, is public as soon as you submit it.
+  - type: textarea
+    id: picture
+    attributes:
+      label: Picture
+      description: In Pawlette, select "Submit as Pawlette loader", save the 920 x 920 PNG, and drag it into this box.
+    validations:
+      required: true
+  - type: input
+    id: title
+    attributes:
+      label: Title
+  - type: input
+    id: artist
+    attributes:
+      label: Artist name
+      description: How you want us to credit you.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link
+      description: Optional. Your website or profile, starting with https://
+  - type: checkboxes
+    id: permission
+    attributes:
+      label: Permission
+      options:
+        - label: I made this artwork and own the rights to it.
+          required: true
+        - label: It is not AI-generated.
+          required: true
+        - label: It is suitable for all ages.
+          required: true
+        - label: I give Pawlette, a paid app, permission to display this art on its launch window and to use it to promote the launch window feature, with credit given as stated above.
+          required: true
+        - label: I understand that I can ask to have it removed at any time by commenting on this issue.
+          required: true
