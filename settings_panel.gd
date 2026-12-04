@@ -172,11 +172,7 @@ func _frame(view: Vector2) -> float:
 	var panel := PanelContainer.new()
 	var skin := _flat(Color(UiTheme.PANEL, 1.0), 16 if _desktop else 0, 0)
 	if _desktop:
-		var dim := ColorRect.new()
-		dim.color = Color(0, 0, 0, 0.45)
-		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(dim)
+		UiTheme.backdrop(self)
 		var middle := CenterContainer.new()
 		middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		middle.mouse_filter = Control.MOUSE_FILTER_IGNORE

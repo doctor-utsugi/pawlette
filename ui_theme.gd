@@ -120,6 +120,42 @@ static func narrow() -> Font:
 ## rect, and the whole work area under the top bar.
 static var sheet_rect := Rect2()
 static var page_rect := Rect2()
+## Above 0 (the desktop layout), a page opens as a window at this scale, not over the work area.
+static var window_scale := 0.0
+const WINDOW := Vector2(1000, 740)  # dp, such a window at least, room allowing
+
+const BACKDROP := """shader_type canvas_item;
+uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap;
+void fragment() {
+	vec3 sum = vec3(0.0);
+	for (int x = -1; x <= 1; x++) {
+		for (int y = -1; y <= 1; y++) {
+			sum += textureLod(screen, SCREEN_UV + vec2(float(x), float(y)) * SCREEN_PIXEL_SIZE * 6.0, 2.5).rgb;
+		}
+	}
+	COLOR = vec4(sum / 9.0 * 0.62, 1.0);
+}"""
+
+
+## Behind a window, what cannot be pressed meanwhile: blurred and dimmed.
+static func backdrop(root: Control) -> void:
+	if root.has_node("Backdrop"):
+		return
+	var copy := BackBufferCopy.new()  # the screen as it is under this window, others included
+	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	var veil := ColorRect.new()
+	veil.name = "Backdrop"
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shader := Shader.new()
+	shader.code = BACKDROP
+	var blur := ShaderMaterial.new()
+	blur.shader = shader
+	veil.material = blur
+	root.add_child(copy)
+	root.add_child(veil)
+	root.move_child(copy, 0)
+	root.move_child(veil, 1)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 const DESKTOP_TEXT := 1.35  # a monitor is read from farther than a tablet
@@ -400,12 +436,20 @@ static func place(root: Control, panel: Control, how := "sheet") -> void:
 		var view := root.get_viewport_rect().size
 		panel.size = panel.get_combined_minimum_size().min(view)
 		panel.position = ((view - panel.size) * 0.5).round()
-		var dim := ColorRect.new()
-		dim.color = Color(0, 0, 0, 0.35)
-		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.add_child(dim)
-		root.move_child(dim, 0)
+		backdrop(root)
+		return
+	if how == "page" and window_scale > 0.0:
+		for c in root.get_children():
+			if c is ColorRect:
+				c.color.a = 0.0  # a page's own dim gives way to the backdrop
+		panel.theme_type_variation = "Dialog"
+		panel.custom_minimum_size = Vector2.ZERO
+		panel.reset_size()
+		var view := root.get_viewport_rect().size
+		var margin := Vector2(48, 48) * window_scale
+		panel.size = panel.get_combined_minimum_size().max((WINDOW * window_scale).min(view - margin))
+		panel.position = ((view - panel.size) * 0.5).max(Vector2.ZERO).round()
+		backdrop(root)
 		return
 	var r := sheet_rect if how == "sheet" else page_rect
 	if r.size == Vector2.ZERO:

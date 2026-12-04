@@ -14373,6 +14373,7 @@ func _layout_pose(size: Vector2) -> void:
 	canvas_rect = pose_shell.layout(size)
 	UiTheme.sheet_rect = Rect2(size.x - pose_shell.right.size.x, canvas_rect.position.y, pose_shell.right.size.x, size.y - canvas_rect.position.y)
 	UiTheme.page_rect = Rect2(Vector2.ZERO, size)
+	UiTheme.window_scale = ui_scale if desktop else 0.0
 	if page_rulers:
 		page_rulers.position = canvas_rect.position
 		page_rulers.size = canvas_rect.size
@@ -22036,6 +22037,7 @@ func _layout_docked(size: Vector2) -> void:
 	var sheet_x := size.x - sheet_w if tools_left else 0.0
 	UiTheme.sheet_rect = Rect2(sheet_x, below, sheet_w, size.y - below)
 	UiTheme.page_rect = Rect2(0, below, size.x, size.y - below)
+	UiTheme.window_scale = ui_scale if desktop else 0.0
 	menu_panel.position = UiTheme.sheet_rect.position
 	menu_panel.size = UiTheme.sheet_rect.size
 	# The timeline along the bottom between the docks.
@@ -22870,6 +22872,7 @@ func _layout_compact(size: Vector2) -> void:
 	var sheet_w := maxf(layer_panel.get_combined_minimum_size().x, menu_panel.get_combined_minimum_size().x)
 	UiTheme.sheet_rect = Rect2(size.x - sheet_w, 0, sheet_w, size.y)
 	UiTheme.page_rect = Rect2(Vector2.ZERO, size)
+	UiTheme.window_scale = ui_scale if desktop else 0.0
 	# The layers open out beside their thumbnails, as CSP's column does.
 	# The column is its own drawer (CompactShell): the studio's layer dock stays shut here.
 	layer_panel.visible = false
