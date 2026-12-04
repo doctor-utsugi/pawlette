@@ -203,6 +203,9 @@ var tool := Tool.PEN
 var pen_width := 10.0
 var predict := true
 var settings := Settings.new()
+var session := Session.new()
+var _settling_view := Transform2D()  # the view as start-up put it, while the window still settles
+var _settled_rect := Rect2()
 var menu_panel: PanelContainer
 var modal: Control  # the settings or shortcuts panel, while one is open
 var tool_before_eraser := Tool.PEN  # for the eraser action's toggle
@@ -225,7 +228,7 @@ const EYEDROPPER_HOLD_MS := 500  # a pen held this still this long picks the col
 ## An entry is [label, action or "@command", ui_name].
 const MENU_SECTIONS := [
 	["FILE", [
-		["Drawing", [["New drawing...", "new_page", "New_page"], ["Gallery", "gallery", "Gallery"], ["New from clipboard", "new_from_clipboard", "M_new_clip"], ["Save duplicate", "save_duplicate", "M_save_dup"], ["Revert", "revert", "M_revert"], ["Pages", "pages", "Pages"]]],
+		["Drawing", [["New drawing...", "new_page", "New_page"], ["Gallery", "gallery", "Gallery"], ["New from clipboard", "new_from_clipboard", "M_new_clip"], ["Save duplicate", "save_duplicate", "M_save_dup"], ["Revert", "revert", "M_revert"], ["Pages", "pages", "Pages"], ["Save", "save", "M_save"]]],
 		["Share", [["Export...", "export", "Export"], ["Sync now", "sync", "Sync"], ["Print...", "print", "M_print"]]],
 		["Import", [["Import image (also .psd, .clip)...", "@import", "Import"], ["Reference image...", "reference_image", "Reference"], ["Materials", "materials", "M_materials"], ["Open Photoshop file (.psd)...", "import_psd", "M_psd"], ["Open Clip Studio drawing (.clip)...", "import_clip", "M_clip"], ["Import SVG...", "import_svg", "M_import_svg"], ["Import frames (image sequence)...", "import_frames", "M_import_frames"], ["Import movie (to rotoscope)...", "import_video", "M_import_video"], ["New drawing from a movie...", "new_from_movie", "M_new_from_movie"]]],
 		["App", [["Settings", "settings", "Settings"], ["Adjust pen pressure...", "adjust_pressure", "M_pressure"], ["Keys and shortcuts", "@shortcuts", "Shortcuts"], ["Workspaces...", "workspaces", "M_workspaces"], ["Command bar...", "command_bar_edit", "M_command_bar"], ["Quick access...", "quick_access_edit", "M_quick_access"], ["Phone as remote...", "remote", "M_remote"]]],
@@ -319,7 +322,7 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"next_page": "Next page", "prev_page": "Previous page", "pages": "Pages",
 	"settings": "Settings",
 	"next_frame": "Next frame", "prev_frame": "Previous frame", "play": "Play / stop animation",
-	"save": "Save now", "quit": "Quit", "fullscreen": "Full screen", "sync": "Sync now",
+	"save": "Save", "quit": "Quit", "fullscreen": "Full screen", "sync": "Sync now",
 	"swap_colors": "Swap main and sub colour", "transparent_color": "Transparent colour",
 	"frame": "Panel tool", "ruler": "Ruler tool", "text": "Text tool", "balloon": "Balloon tool",
 	"blur": "Blur tool", "smudge": "Smudge tool", "clone": "Copy stamp (clone)", "clone_source": "Copy stamp: set where it copies from", "ui_mode": "Compact / studio interface",
@@ -778,6 +781,8 @@ func _ready() -> void:
 	print("PENSTART ready_at_ms=%d" % started_ms)  # the engine's start and the scripts' compiling, before _ready
 	_ready_mark("")
 	x11_driver = DisplayServer.get_name() == "X11"
+	if _keeps_session():
+		session.restore_options(self)  # (boot.gd puts the window back)
 	Input.use_accumulated_input = false
 	# The interface draws its 96 px icons and brush previews far smaller:
 	# without mipmaps the shrink is jagged. The layers' painters live in
@@ -956,11 +961,16 @@ func _ready() -> void:
 	_ready_mark("restore")
 	_fit_remembered()
 	_on_view_changed()  # the fit button lit from the start: the page is fitted, or as it was left
+	_settling_view = view.transform
+	_settled_rect = canvas_rect
 	_init_tabs()
 	_ready_mark("fit_tabs")
 	_refresh_layers()
 	_apply_unit()
 	_ready_mark("layers")
+	if _keeps_session():
+		session.restore_tool(self)
+	_retitle(doc_path)  # a restored draft carries its dot
 	if crashed:
 		_offer_recovery.call_deferred()
 	if _reopen_settings:
@@ -1009,20 +1019,25 @@ func _show_about() -> void:
 	var ask := ChoicePanel.new()
 	modal = ask
 	add_child(ask)
+	var art := Banners.of_week()
 	ask.chosen.connect(func(answer: String) -> void:
 		modal = null
-		if answer == "site":
+		if answer == "art":
+			OS.shell_open(String(art.get("url", "")))
+		elif answer == "site":
 			OS.shell_open(SITE_URL)
 		elif answer == "donate":
 			OS.shell_open(SUPPORT_URL)
 		elif answer == "licences":
 			_show_licences.call_deferred())
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
+	var answers := [["Donate on Ko-fi", "donate", "About_donate", "heart"], ["Visit pawlette.art", "site", "About_site", "globe"],
+			["Third-party licences", "licences", "About_licences", "file-text"], ["Close", "close", "About_close", "x"]]
+	if Banners.credit(art) != "" and String(art.get("url", "")).begins_with("https://") and not OS.has_feature("mobile"):
+		answers.insert(0, ["Art of the week: " + Banners.credit(art), "art", "About_art", "image-plus"])
 	ask.open("Pawlette" + (" " + version if version != "" else ""), "A drawing app for pen tablets, made by Doctor Utsugi.\n\n"
 			+ "Thank you to everyone who has bought Pawlette or donated: Pawlette is made by a very small team, and your support is what keeps it going.\n\n"
-			+ "(c) 2026 Doctor Utsugi. All rights reserved.", [
-			["Donate on Ko-fi", "donate", "About_donate", "heart"], ["Visit pawlette.art", "site", "About_site", "globe"],
-			["Third-party licences", "licences", "About_licences", "file-text"], ["Close", "close", "About_close", "x"]], ui_scale, "close")
+			+ "(c) 2026 Doctor Utsugi. All rights reserved.", answers, ui_scale, "close")
 	_report_buttons.call_deferred()
 	print("PENABOUT")
 
@@ -1086,7 +1101,44 @@ func _restore() -> bool:
 		_point_at(doc_path)
 		return false
 	_point_at(doc_path)
-	return _load_document(doc_path)
+	if not _load_document(doc_path):
+		return false
+	_restore_place()
+	return true
+
+
+## The page and layer the drawing was left on.
+func _restore_place() -> void:
+	if not _keeps_session():
+		return
+	var v: Dictionary = _read_views().get(doc_path, {})
+	var page := int(v.get("page", 0))
+	if page > 0 and page < doc_pages.size():
+		page_index = page
+		_show_page(page)
+	var layer := int(v.get("layer", -1))
+	if layer >= 0 and layer < layers.size():
+		current = layers[layer]
+
+
+func _keeps_session() -> bool:
+	return not e2e_mode or FileAccess.file_exists("user://e2e_views")
+
+
+func _remember_session() -> void:
+	if _keeps_session() and is_node_ready():
+		session.save(self)
+
+
+## While the window is still taking its size and the panels their room, the page follows,
+## unless it has been moved meanwhile.
+func _settle_view() -> void:
+	if Time.get_ticks_msec() - started_ms > 3000 or canvas_rect == _settled_rect:
+		return
+	_settled_rect = canvas_rect
+	if view.transform == _settling_view and not no_drawing:
+		_fit_remembered()
+		_settling_view = view.transform
 
 
 ## The drawing changed most recently, or "" when there is none.
@@ -1110,7 +1162,14 @@ var opened_copies := {}  # path -> the drawing's file as it was when opened this
 func _load_document(path: String) -> bool:
 	if not opened_copies.has(path) and FileAccess.file_exists(path):
 		opened_copies[path] = FileAccess.get_file_as_bytes(path)
-	var doc := Document.load(path)
+	_discarded_path = ""
+	var draft := Drafts.has(path)
+	var doc := Document.load(Drafts.of(path) if draft else path)
+	if draft and doc.is_empty():  # a broken draft is set aside, the saved file opens
+		DirAccess.rename_absolute(Drafts.of(path), Drafts.of(path) + ".unreadable")
+		draft = false
+		doc = Document.load(path)
+	unsaved = draft
 	if doc.is_empty():
 		if FileAccess.file_exists(path):  # unreadable: what follows saves as a new drawing, never over this file
 			doc_path = _new_doc_path()
@@ -1316,7 +1375,7 @@ var _save_job := {}  # what it writes and how it went
 var _save_again := false  # a change came while it was writing: another save after it
 
 
-## The timer's save: the drawing packed here (fast: fills keep their PNG), written on a worker
+## The timer's draft: the drawing packed here (fast: fills keep their PNG), written on a worker
 ## thread, so drawing never waits for the file (five seconds on the tablet for a heavy drawing).
 func _autosave_in_background() -> void:
 	save_in = -1.0
@@ -1333,23 +1392,20 @@ func _autosave_in_background() -> void:
 	if job is int:
 		print("PENSAVE err=%d (packing)" % job)
 		return
-	var unsaved_since := _ops_logged
 	var path := doc_path
-	_save_job = {"path": path, "t0": t0, "ops": unsaved_since, "err": OK}
-	_save_task = WorkerThreadPool.add_task(func() -> void: _save_job["err"] = Document.write_packed(path, job))
+	var draft := Drafts.of(path)
+	DirAccess.make_dir_recursive_absolute(Drafts.DIR)
+	_save_job = {"path": path, "t0": t0, "err": OK}
+	_save_task = WorkerThreadPool.add_task(func() -> void: _save_job["err"] = Document.write_packed(draft, job))
 
 
-## Each frame: a background save that finished is reported (and the drawing marked saved if
-## nothing changed meanwhile).
+## Each frame: a background draft that finished is reported.
 func _check_background_save() -> void:
 	if _save_task < 0 or not WorkerThreadPool.is_task_completed(_save_task):
 		return
 	WorkerThreadPool.wait_for_task_completion(_save_task)
 	_save_task = -1
 	var err: int = _save_job["err"]
-	if err == OK and _save_job["ops"] == _ops_logged and _save_job["path"] == doc_path:
-		unsaved = false
-		_mark_tab()
 	_point_at(_save_job["path"])
 	print("PENSAVE err=%d ms=%.1f background=true path=%s" % [err, (Time.get_ticks_usec() - int(_save_job["t0"])) / 1000.0, _save_job["path"]])
 	if _save_again:
@@ -1363,30 +1419,56 @@ func _finish_background_save() -> void:
 		_check_background_save()
 
 
+## The changes not saved yet written to their draft, now.
 func _autosave() -> void:
 	_finish_background_save()  # never two writers on one file
 	save_in = -1.0
-	if no_drawing:
-		return  # the blank page behind "no drawing open" is nobody's file
-	var t0 := Time.get_ticks_usec()
+	if no_drawing or not unsaved:
+		return
 	if doc_path == "":
 		doc_path = _new_doc_path()
+	DirAccess.make_dir_recursive_absolute(Drafts.DIR)
+	_write_drawing(Drafts.of(doc_path), "draft")
+
+
+## Writes the drawing to its file: only ever on the user's word.
+func _save_file() -> bool:
+	_finish_background_save()
+	save_in = -1.0
+	if no_drawing:
+		return false
+	if doc_path == "":
+		doc_path = _new_doc_path()
+	if _write_drawing(doc_path, "file") != OK:
+		_toast("Could not save the drawing", "triangle-alert")
+		return false
+	Drafts.drop(doc_path)
+	unsaved = false
+	_mark_tab()
+	return true
+
+
+func _write_drawing(to: String, kind: String) -> Error:
+	var t0 := Time.get_ticks_usec()
 	_sync_page()
-	var err := Document.save_pages(doc_path, doc_pages)
-	if err == OK:
-		unsaved = false
-		_mark_tab()
+	var err := Document.save_pages(to, doc_pages)
 	_point_at(doc_path)
-	print("PENSAVE err=%d ms=%.1f strokes=%d layers=%d path=%s" % [err, (Time.get_ticks_usec() - t0) / 1000.0,
-			_stroke_count(), layers.size(), doc_path])
+	print("PENSAVE err=%d ms=%.1f strokes=%d layers=%d %s=%s" % [err, (Time.get_ticks_usec() - t0) / 1000.0,
+			_stroke_count(), layers.size(), kind, to])
+	return err
 
 
 func _point_at(path: String) -> void:
 	var f := FileAccess.open(CURRENT, FileAccess.WRITE)
 	if f:
 		f.store_string(path)
-	if not OS.has_feature("mobile"):
-		DisplayServer.window_set_title("%s - Pawlette" % path.get_file().get_basename())
+	_retitle(path)
+
+
+## The desktop window's name, with a dot while the drawing has changes not saved.
+func _retitle(path: String) -> void:
+	if not OS.has_feature("mobile") and path != "":
+		DisplayServer.window_set_title("%s%s - Pawlette" % ["• " if unsaved else "", path.get_file().get_basename()])
 
 
 ## A fresh drawing's file name, by when it was made.
@@ -1398,15 +1480,18 @@ func _new_doc_path() -> String:
 	# Nor the name of a drawing open in a tab and not written yet (made in
 	# the same second: two tabs on one file).
 	var taken := tab_docs.map(func(d: DocState) -> String: return d.path) + [doc_path]
-	while FileAccess.file_exists(path) or path in taken:
+	while FileAccess.file_exists(path) or Drafts.has(path) or path in taken:
 		path = "%s (%d).can" % [base, k]
 		k += 1
 	return path
 
 
 ## The page as a small picture beside its drawing, for the gallery.
-func _save_thumbnail() -> void:
-	if doc_path == "":
+var _discarded_path := ""  # changes thrown away: its picture is not retaken from the canvas
+
+
+func _save_thumbnail(saving := false) -> void:
+	if doc_path == "" or doc_path == _discarded_path or (unsaved and not saving):
 		return
 	var path := doc_path
 	var img := await _render_page(false)
@@ -1478,6 +1563,7 @@ func _notification(what: int) -> void:
 		if is_node_ready():
 			_keep_brush_edits()
 			_remember_view()
+			_remember_session()
 		if save_in >= 0.0:
 			_autosave()
 		if what == NOTIFICATION_APPLICATION_PAUSED:
@@ -1743,7 +1829,7 @@ func _log_op(op: String) -> void:
 		sharp_dirty = true
 		if layers.any(func(l: Layer) -> bool: return l.panel >= 0):
 			_apply_folders()  # panels may have moved under a frame folder
-	if op not in ["select", "load"]:
+	if op not in ["select", "load", "pick", "frame", "lasso"]:
 		_mark_unsaved()
 	if op not in ["select", "pick", "frame", "lasso", "load"]:
 		play_frames.clear()
@@ -2055,7 +2141,7 @@ func _build_rail() -> void:
 			_show_fill_options(), fill_box, "Fill_" + m[1])
 		fb.toggle_mode = true
 		fb.button_group = fill_group
-		fb.button_pressed = m[1] == "bucket"
+		fb.button_pressed = m[1] == fill_mode
 		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var gap_b := _button("Gap 0", Callable(), fill_box, "Fill_gap")
 	gap_b.pressed.connect(func() -> void:
@@ -2171,7 +2257,7 @@ func _build_rail() -> void:
 			selection.preview = poly_points)
 		kb.toggle_mode = true
 		kb.button_group = kind_group
-		kb.button_pressed = k[1] == "rect"
+		kb.button_pressed = k[1] == marquee_kind
 		kb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var joins := HBoxContainer.new()
 	marquee_box.add_child(joins)
@@ -2180,7 +2266,7 @@ func _build_rail() -> void:
 		var mb := _button(m[0], func() -> void: marquee_mode = m[1], joins, "Marquee_mode_" + m[1])
 		mb.toggle_mode = true
 		mb.button_group = join_group
-		mb.button_pressed = m[1] == "new"
+		mb.button_pressed = m[1] == marquee_mode
 		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for w in [["Wand tolerance", "Marquee_tolerance", 0.0, 60.0, "%", wand_tolerance * 100.0, func(v: float) -> void: wand_tolerance = v / 100.0],
 			["Wand grow", "Marquee_grow", 0.0, 20.0, " px", float(wand_grow), func(v: float) -> void: wand_grow = roundi(v)]]:
@@ -2327,7 +2413,7 @@ func _build_rail() -> void:
 		lb.tooltip_text = m[0]
 		lb.toggle_mode = true
 		lb.button_group = liquify_group
-		lb.button_pressed = m[1] == "push"
+		lb.button_pressed = m[1] == liquify_mode
 		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var liquify_aa_b := _button("Anti-aliasing", Callable(), liquify_box, "Liquify_aa")
 	liquify_aa_b.toggle_mode = true
@@ -2423,7 +2509,7 @@ func _build_rail() -> void:
 			print("PENFRAME mode=%s" % frame_mode), frame_box, "Frame_mode_" + m[1])
 		fb.toggle_mode = true
 		fb.button_group = frame_group
-		fb.button_pressed = m[1] == "cut"
+		fb.button_pressed = m[1] == frame_mode
 		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gutter_button = _button("Gap %d" % frame_gutter, _run_action.bind("frame_gutter"), frame_box, "Frame_gutter")
 	gutter_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2470,7 +2556,7 @@ func _build_rail() -> void:
 			_show_effect_settings(), shape_box, "Shape_" + k[1])
 		b.toggle_mode = true
 		b.button_group = shape_group
-		b.button_pressed = k[1] == "line"
+		b.button_pressed = k[1] == shape_kind
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var ruler_mode := _button("Draw the shape", Callable(), shape_box, "Shape_ruler_mode")
 	ruler_mode.toggle_mode = true
@@ -2628,7 +2714,7 @@ func _build_rail() -> void:
 		var b := _button(k[0], _run_action.bind("balloon_" + k[1]), balloon_shapes, "Balloon_" + k[1])
 		b.toggle_mode = true
 		b.button_group = balloon_group
-		b.button_pressed = k[1] == "ellipse"
+		b.button_pressed = k[1] == balloon_shape
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button("Around text", _run_action.bind("balloon_around_text"), balloon_shapes, "Balloon_around_text").size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var tail_cap := Label.new()
@@ -7174,6 +7260,9 @@ func _process(delta: float) -> void:
 			_x11_still += 1
 		if _x11_still == 6 and win != get_window().size and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_WINDOWED:
 			get_window().size = win
+	if Session.has_window():
+		session.track(get_window())
+	_settle_view()
 	_poll_job()
 	_poll_plugin()
 	_bake_trim_in -= delta
@@ -10248,9 +10337,9 @@ func _run_action(action: String) -> void:
 			subtool_marked.clear()
 		"transparent_color": _choose_slot("clear" if color_slot != "clear" else "main")
 		"save":
-			_save_thumbnail()  # first: a .can carries it inside
-			_autosave()
-			_toast("Saved", "check")
+			_save_thumbnail(true)  # first: a .can carries it inside
+			if _save_file():
+				_toast("Saved", "check")
 		"sync":
 			if save_in >= 0.0:
 				_autosave()
@@ -10259,6 +10348,9 @@ func _run_action(action: String) -> void:
 			if save_in >= 0.0:
 				_autosave()
 			_save_thumbnail()
+			_keep_brush_edits()  # quit() sends no close request
+			_remember_view()
+			_remember_session()
 			_mark_running(false)
 			get_tree().quit()
 		"fullscreen":
@@ -10773,7 +10865,7 @@ func _open_settings() -> void:
 	panel.scale_changed.connect(func() -> void:
 		panel.close()
 		_apply_scale.call_deferred())
-	panel.open(settings, ui_scale)
+	panel.open(settings, ui_scale, desktop)
 	_report_buttons.call_deferred()
 
 
@@ -12760,8 +12852,8 @@ func _paste_image() -> void:
 	_log_op("paste")
 
 
-## CSP's Revert: the drawing back to how it was when it was opened this session (autosave
-## keeps the file current, so the last save is no way back); asked first, history goes too.
+## CSP's Revert: the drawing back to how it was when it was opened this session, over any
+## save since; asked first, history goes too.
 func _revert() -> void:
 	if not opened_copies.has(doc_path):
 		_hint("This drawing was made this session: nothing to go back to")
@@ -12779,6 +12871,8 @@ func _revert() -> void:
 		f.store_buffer(opened_copies[doc_path])
 		f.close()
 		var path := doc_path
+		_finish_background_save()
+		Drafts.drop(path)
 		_clear_canvas()
 		doc_pages = []
 		_load_document(path)
@@ -12794,19 +12888,21 @@ func _revert() -> void:
 
 ## CSP's Save duplicate: the drawing as it is now, kept as another drawing beside it.
 func _save_duplicate() -> void:
-	_autosave()
+	_sync_page()
 	var stem := doc_path.get_file().get_basename()
 	var to := DRAWINGS.path_join(stem + " copy.can")
 	var k := 2
 	while FileAccess.file_exists(to):
 		to = DRAWINGS.path_join("%s copy %d.can" % [stem, k])
 		k += 1
-	var err := DirAccess.copy_absolute(ProjectSettings.globalize_path(doc_path), ProjectSettings.globalize_path(to))
+	var err := Document.save_pages(to, doc_pages)
 	_toast("Kept as \"%s\" in the gallery" % to.get_file().get_basename() if err == OK else "Could not keep a copy", "copy")
 
 
 ## CSP's Create new from clipboard: a drawing the clipboard picture's size, the picture on it.
 func _new_from_clipboard() -> void:
+	if _asks_before_leaving(_new_from_clipboard):
+		return
 	if not _system_clipboard() or not DisplayServer.clipboard_has_image():
 		_toast("No picture on the clipboard")
 		return
@@ -13032,6 +13128,8 @@ func _open_history(beside := Rect2()) -> void:
 
 
 func _open_new_page() -> void:
+	if _asks_before_leaving(_open_new_page):
+		return
 	if modal:
 		modal.close()
 	var panel := NewPagePanel.new()
@@ -13097,6 +13195,8 @@ func _open_document(path: String) -> void:
 		if tab_docs[k].path == path:
 			_switch_tab(k)
 			return
+	if _asks_before_leaving(_open_document.bind(path)):
+		return
 	_leave_for_new_tab()
 	doc_path = path
 	doc_pages = []
@@ -13187,7 +13287,7 @@ func _unstash_doc(d: DocState) -> void:
 			_on_view_changed()
 		if d.selection.size() == _page_i().x * _page_i().y:
 			_set_selection(d.selection)
-	unsaved = d.unsaved
+	unsaved = d.unsaved or (not d.loaded and unsaved)
 	if unsaved:
 		save_in = float(settings.get_value("files", "autosave_delay"))
 	_refresh_layers()
@@ -13240,11 +13340,12 @@ func _init_tabs() -> void:
 		paths.insert(0, doc_path)
 	tab_docs.clear()
 	for path in paths:
-		if not path is String or (path != doc_path and not FileAccess.file_exists(path)) or tab_docs.size() >= MAX_TABS:
+		if not path is String or (path != doc_path and not FileAccess.file_exists(path) and not Drafts.has(path)) or tab_docs.size() >= MAX_TABS:
 			continue
 		var d := DocState.new()
 		d.path = path
 		d.loaded = path == doc_path
+		d.unsaved = not d.loaded and Drafts.has(path)
 		if path == doc_path:
 			tab_index = tab_docs.size()
 		tab_docs.append(d)
@@ -13335,6 +13436,36 @@ func _tab_placeholder() -> void:
 	_refresh_tabs()
 
 
+## With no tab to keep the drawing shown, leaving it closes it: asks first, then runs `then`.
+func _asks_before_leaving(then: Callable) -> bool:
+	if no_drawing or not unsaved or (_tabs_on() and tab_docs.size() < MAX_TABS):
+		return false
+	if modal:
+		modal.close()
+	var ask := ChoicePanel.new()
+	modal = ask
+	add_child(ask)
+	ask.chosen.connect(func(answer: String) -> void:
+		modal = null
+		if answer == "save":
+			_save_thumbnail(true)
+			if not _save_file():
+				return
+		elif answer == "discard":
+			_finish_background_save()
+			Drafts.drop(doc_path)
+			_discarded_path = doc_path
+			unsaved = false
+			save_in = -1.0
+		else:
+			return
+		then.call())
+	ask.open("Save changes?", "\"%s\" has changes not saved yet. If you don't save, they are lost." % doc_path.get_file().get_basename(),
+			[["Save", "save", "Tab_save", "save"], ["Don't save", "discard", "Tab_discard", "trash-2"], ["Cancel", "cancel", "Tab_cancel", "x"]], ui_scale, "cancel")
+	_report_buttons.call_deferred()
+	return true
+
+
 ## Before a drawing comes in a new tab: the one shown written and kept in
 ## its tab, and a tab made for the newcomer after it. With every tab taken,
 ## the newcomer takes the shown one's place, as opening did before tabs.
@@ -13395,13 +13526,20 @@ func _close_tab(k: int) -> void:
 			save_in = float(settings.get_value("files", "autosave_delay"))
 		if answer == "save":
 			if k == tab_index:
-				_autosave()
+				_save_thumbnail(true)
+				if not _save_file():
+					return
 			else:
-				Document.save_pages(d.path, d.pages)
+				_finish_background_save()
+				if Drafts.commit(d.path) != OK and (not d.loaded or Document.save_pages(d.path, d.pages) != OK):
+					_toast("Could not save the drawing", "triangle-alert")
+					return
 			_drop_tab(k)
 		elif answer == "discard":
+			_finish_background_save()
+			Drafts.drop(d.path)
 			_drop_tab(k, false))
-	ask.open("Save changes to \"%s\"?" % d.title(), "Its last changes have not been written yet. Not saving keeps the drawing as it was last saved.",
+	ask.open("Save changes?", "\"%s\" has changes not saved yet. If you don't save, they are lost." % d.title(),
 			[["Save", "save", "Tab_save", "save"], ["Don't save", "discard", "Tab_discard", "trash-2"], ["Cancel", "cancel", "Tab_cancel", "x"]], ui_scale, "cancel")
 	_report_buttons.call_deferred()
 
@@ -13532,6 +13670,7 @@ func _tab_text(k: int) -> void:
 
 ## The shown tab's name follows whether its changes are written.
 func _mark_tab() -> void:
+	_retitle(doc_path)
 	if tab_bar and tab_bar.visible:
 		_tab_text(tab_index)
 
@@ -15526,7 +15665,9 @@ func _rename_document(path: String, gallery: GalleryPanel) -> void:
 		var to := DRAWINGS + "/" + title.validate_filename() + "." + path.get_extension()
 		if FileAccess.file_exists(to):
 			return
+		_finish_background_save()
 		DirAccess.rename_absolute(path, to)
+		Drafts.move(path, to)
 		if FileAccess.file_exists(path.get_basename() + ".png"):
 			DirAccess.rename_absolute(path.get_basename() + ".png", to.get_basename() + ".png")
 		if path == doc_path:
@@ -16413,6 +16554,8 @@ func _new_from_movie() -> void:
 
 
 func _drawing_from_movie(path: String) -> void:
+	if _asks_before_leaving(_drawing_from_movie.bind(path)):
+		return
 	_hint("Reading the movie's frames...")
 	await get_tree().process_frame
 	var paths := _video_frames(path, 1920)
@@ -17590,7 +17733,7 @@ func _goto_page(k: int, keep_view := false) -> void:
 	ruler_overlay.inner = _inner_rect()
 	ruler_overlay.queue_redraw()
 	print("PENPAGES page=%d of=%d" % [page_index + 1, doc_pages.size()])
-	_log_op("page")
+	_log_op("load")  # turning a page changes nothing
 
 
 ## CSP's book preview, from every page cut at its trim.
@@ -21579,7 +21722,7 @@ func _toggle_pose_figure() -> void:
 ## the timeline, by subject, with each item's key chord beside it. (On macOS
 ## it goes to the system's global menu.)
 const MENUS := [
-	["File", [["New drawing...", "new_page"], ["Gallery...", "gallery"], ["Close drawing tab", "tab_close"], ["Save now", "save"], ["Print...", "print"], ["Sync now", "sync"], [],
+	["File", [["New drawing...", "new_page"], ["Gallery...", "gallery"], ["Close drawing tab", "tab_close"], ["Save", "save"], ["Print...", "print"], ["Sync now", "sync"], [],
 			["Import image...", "@import"], ["Import frames...", "import_frames"], ["Materials", "materials"], ["Keep as material...", "material_save"], ["Export...", "export"], [], ["Quit", "quit"]]],
 	["Edit", [["Undo", "undo"], ["Redo", "redo"], [], ["Cut", "cut"], ["Copy", "copy"], ["Paste", "paste"],
 			["Paste picture", "paste_image"], ["Duplicate", "duplicate"], ["Delete", "delete"], [], ["History...", "history"], ["Eyedropper: canvas / layer", "eyedrop_source"], [],
@@ -21887,7 +22030,7 @@ func _sync_now() -> void:
 	var report := Sync.run(ProjectSettings.globalize_path(DRAWINGS), Settings.sync_folder(settings))
 	print("PENSYNC up=%d down=%d conflicts=%d deleted=%d error=%s" % [report["up"].size(), report["down"].size(),
 			report["conflicts"].size(), report["deleted"].size(), report["error"]])
-	if doc_path != "" and doc_path.get_file() in report["down"] and not layers.is_empty():
+	if doc_path != "" and doc_path.get_file() in report["down"] and not unsaved and not layers.is_empty():
 		_clear_canvas()
 		_load_document(doc_path)
 		_fit()
@@ -22171,8 +22314,9 @@ func _remember_view() -> void:
 	var all := _read_views()
 	all.erase(doc_path)  # re-added last: the oldest are the ones dropped
 	var t: Transform2D = view.transform
+	var off := t.origin - canvas_rect.get_center()
 	all[doc_path] = {"t": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y], "zoom": view.zoom, "angle": view.angle,
-			"fitted": view.fitted, "mirrored": view.mirrored}
+			"fitted": view.fitted, "mirrored": view.mirrored, "off": [off.x, off.y], "page": page_index, "layer": layers.find(current)}
 	while all.size() > VIEWS_KEPT:
 		all.erase(all.keys()[0])
 	var f := FileAccess.open(VIEWS, FileAccess.WRITE)
@@ -22189,7 +22333,11 @@ func _fit_remembered() -> void:
 	if v.is_empty() or v.get("fitted", true) or t.size() != 6:
 		_fit()
 		return
-	view.transform = Transform2D(Vector2(t[0], t[1]), Vector2(t[2], t[3]), Vector2(t[4], t[5]))
+	var origin := Vector2(t[4], t[5])
+	var off: Array = v.get("off", [])
+	if off.size() == 2:  # from the work area's middle: the window may have another size today
+		origin = canvas_rect.get_center() + Vector2(off[0], off[1])
+	view.transform = Transform2D(Vector2(t[0], t[1]), Vector2(t[2], t[3]), origin)
 	view.zoom = float(v["zoom"])
 	view.angle = float(v["angle"])
 	view.fitted = false
@@ -22244,8 +22392,8 @@ func _backup() -> void:
 ## the drawing as saved (or that will not load), ask which to keep.
 func _offer_recovery() -> void:
 	var copy := _recovery_path(doc_path)
-	if doc_path == "" or not FileAccess.file_exists(copy):
-		return
+	if doc_path == "" or not FileAccess.file_exists(copy) or Drafts.has(doc_path):
+		return  # the draft is newer than any recovery copy
 	if FileAccess.file_exists(doc_path) and FileAccess.get_md5(copy) == FileAccess.get_md5(doc_path):
 		return
 	if FileAccess.file_exists(doc_path) and FileAccess.get_modified_time(doc_path) >= FileAccess.get_modified_time(copy):
@@ -22277,6 +22425,7 @@ func _recover_from(copy: String) -> void:
 		var kept := doc_path.get_basename() + " (before recovery)." + doc_path.get_extension()
 		DirAccess.copy_absolute(doc_path, kept)
 	DirAccess.copy_absolute(copy, doc_path)
+	Drafts.drop(doc_path)
 	_clear_canvas()
 	doc_pages = []
 	page_index = 0
@@ -25879,6 +26028,8 @@ func _toggle_pigment() -> void:
 ## raster layer with its picture, name, opacity, blend mode, visibility and
 ## clipping, and an empty vector layer on top to draw on.
 func _open_layered(got: Dictionary, source: String, tag: String) -> void:
+	if _asks_before_leaving(_open_layered.bind(got, source, tag)):
+		return
 	_new_page(Vector2(got["width"], got["height"]))
 	var at := 0
 	var made: Array[Layer] = []

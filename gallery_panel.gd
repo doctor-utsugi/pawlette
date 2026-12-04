@@ -110,6 +110,7 @@ func _card(path: String, n: int) -> void:
 			delete_b.text = "Sure?"
 			return
 		DirAccess.remove_absolute(path)
+		Drafts.drop(path)
 		DirAccess.remove_absolute(path.get_basename() + ".png")
 		deleted.emit(path)
 		refresh())

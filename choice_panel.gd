@@ -20,7 +20,7 @@ func open(heading: String, text: String, answers: Array, ui_scale: float, cancel
 	var panel := PanelContainer.new()
 	add_child(panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", roundi(12 * ui_scale))
+	box.add_theme_constant_override("separation", roundi(14 * ui_scale))
 	panel.add_child(box)
 	var title := Label.new()
 	title.text = heading
@@ -29,6 +29,8 @@ func open(heading: String, text: String, answers: Array, ui_scale: float, cancel
 	box.add_child(title)
 	var words := Label.new()
 	words.text = text
+	words.visible = text != ""
+	words.add_theme_color_override("font_color", UiTheme.DIM)
 	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	words.custom_minimum_size.x = 420 * ui_scale
 	if scroll_height > 0.0:
@@ -40,19 +42,49 @@ func open(heading: String, text: String, answers: Array, ui_scale: float, cancel
 		box.add_child(scroll)
 	else:
 		box.add_child(words)
-	for a in answers:
-		var b := Button.new()
-		b.text = a[0]
-		b.icon = UiTheme.icon(a[3])
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size.y = 48 * ui_scale
-		b.set_meta("ui_name", a[2])
-		b.pressed.connect(_answer.bind(a[1]))
-		box.add_child(b)
+	_add_answers(box, answers, ui_scale)
 	await get_tree().process_frame
 	panel.reset_size()
 	UiTheme.place(self, panel, "dialog")
+
+
+## Few and short answers share a row (the expected one last, a destructive one apart); more are listed.
+func _add_answers(box: VBoxContainer, answers: Array, ui_scale: float) -> void:
+	var row := answers.size() <= 3 and answers.all(func(a: Array) -> bool: return a[0].length() <= 18)
+	var holder: BoxContainer = HBoxContainer.new() if row else VBoxContainer.new()
+	holder.add_theme_constant_override("separation", roundi(8 * ui_scale))
+	box.add_child(holder)
+	var buttons: Array[Button] = []
+	var apart: Button = null
+	for k in answers.size():
+		var a: Array = answers[k]
+		var danger: bool = a[3] == "trash-2"
+		var primary: bool = row and k == 0
+		var b := Button.new()
+		b.text = a[0]
+		b.theme_type_variation = ("DangerPrimaryButton" if danger else "PrimaryButton") if primary else ("DangerButton" if danger else "DialogButton")
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(96 if row else 0, 40) * ui_scale
+		b.set_meta("ui_name", a[2])
+		b.pressed.connect(_answer.bind(a[1]))
+		if not row:
+			b.icon = UiTheme.icon(a[3])
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			holder.add_child(b)
+		elif danger and not primary:
+			apart = b
+		else:
+			buttons.push_front(b)
+	if not row:
+		return
+	if apart:
+		holder.add_child(apart)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(gap)
+	for b in buttons:
+		holder.add_child(b)
 
 
 func _answer(what: String) -> void:

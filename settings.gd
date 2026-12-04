@@ -178,6 +178,9 @@ const DEFAULTS := {
 		"Delete": "delete",
 		"Backspace": "clear_pixels",
 		"Ctrl+T": "transform_pixels",
+		"Alt+Delete": "fill_selection",
+		"Shift+Delete": "delete_outside",
+		"Ctrl+Alt+C": "canvas_size",
 		# Selection.
 		"Ctrl+A": "select_all",
 		"Ctrl+D": "deselect",
@@ -203,6 +206,8 @@ const DEFAULTS := {
 		"C": "transparent_color",
 		"BracketRight": "size_up",
 		"BracketLeft": "size_down",
+		"Ctrl+BracketRight": "opacity_up",
+		"Ctrl+BracketLeft": "opacity_down",
 		# View.
 		"Ctrl+Equal": "zoom_in",
 		"Ctrl+Minus": "zoom_out",
@@ -238,9 +243,21 @@ const DEFAULTS := {
 		"Ctrl+Shift+Tab": "tab_prev",
 		"Ctrl+W": "tab_close",
 		"Ctrl+Alt+E": "export",
+		"Ctrl+P": "print",
 		"Ctrl+Shift+S": "sync",
 		"Ctrl+Comma": "settings",
 		"Ctrl+Q": "quit",
+		# Clip Studio's second chords, on keys that were free.
+		"Ctrl+Shift+V": "paste_here",
+		"Ctrl+Shift+G": "ungroup_folder",
+		"Ctrl+Alt+G": "clip_layer",
+		"Shift+F7": "invert_selection",
+		"Shift+Backspace": "delete_outside",
+		"Alt+Backspace": "fill_selection",
+		"Ctrl+K": "settings",
+		"F2": "cut",
+		"F3": "copy",
+		"F4": "paste",
 	},
 	# What the pen's side button and finger taps do.
 	"gestures": {
@@ -355,36 +372,102 @@ func action_for(chord: String) -> String:
 	return key_bindings().get(chord, "")
 
 
-## Key sets to start from, by the app their keys come from (each its
-## default keys, onto the actions Pawlette has; Clip Studio's are the
-## defaults themselves). Keys a set does not name are left with no action.
+const DEFAULT_PRESET := "Default"  # DEFAULTS["keys"]: Clip Studio Paint's, with Pawlette's own
+const CUSTOM_PRESET := "Custom"  # keys that are no set's
+## Other sets, by the app their keys come from, onto the actions Pawlette
+## has. Keys a set does not name are left with no action.
 const KEY_PRESETS := {
+	"Photoshop": {
+		"Ctrl+Z": "undo", "Ctrl+Shift+Z": "redo", "Ctrl+C": "copy", "Ctrl+X": "cut", "Ctrl+V": "paste", "Ctrl+Shift+V": "paste_here",
+		"Delete": "clear_pixels", "Alt+Backspace": "fill_selection", "Ctrl+T": "transform_pixels",
+		"Ctrl+A": "select_all", "Ctrl+D": "deselect", "Ctrl+Shift+D": "reselect", "Ctrl+Shift+I": "invert_selection", "Q": "quick_mask",
+		"B": "brush_tool", "E": "eraser", "G": "fill", "I": "eyedropper", "M": "marquee", "V": "select", "T": "text", "U": "shape",
+		"H": "hand_tool", "S": "clone", "X": "swap_colors", "BracketRight": "size_up", "BracketLeft": "size_down", "F5": "brush_settings",
+		"Ctrl+Equal": "zoom_in", "Ctrl+Minus": "zoom_out", "Ctrl+0": "fit", "Ctrl+1": "actual", "F": "fullscreen", "Tab": "toggle_panels",
+		"Ctrl+R": "page_rulers", "Ctrl+Apostrophe": "grid",
+		"Ctrl+Shift+N": "add_layer", "Ctrl+J": "duplicate_layer", "Ctrl+G": "new_folder", "Ctrl+Shift+G": "ungroup_folder",
+		"Ctrl+Alt+G": "clip_layer", "Ctrl+E": "merge_down", "Ctrl+Shift+E": "merge_visible",
+		"Ctrl+BracketRight": "layer_up", "Ctrl+BracketLeft": "layer_down",
+		"Ctrl+N": "new_page", "Ctrl+O": "gallery", "Ctrl+S": "save", "Ctrl+Alt+C": "canvas_size", "Ctrl+Shift+Alt+S": "export",
+		"Ctrl+P": "print", "F12": "revert", "Ctrl+W": "tab_close", "Ctrl+Tab": "tab_next", "Ctrl+Shift+Tab": "tab_prev",
+		"Ctrl+K": "settings", "Ctrl+Q": "quit", "Ctrl+Shift+Alt+E": "merge_visible_new",
+	},
+	"GIMP": {
+		"Ctrl+Z": "undo", "Ctrl+Y": "redo", "Ctrl+C": "copy", "Ctrl+X": "cut", "Ctrl+V": "paste", "Ctrl+Alt+V": "paste_here",
+		"Delete": "clear_pixels", "Ctrl+Comma": "fill_selection",
+		"Ctrl+A": "select_all", "Ctrl+Shift+A": "deselect", "Ctrl+I": "invert_selection", "Shift+Q": "quick_mask",
+		"N": "pen", "P": "brush_tool", "A": "airbrush_tool", "Shift+E": "eraser", "Shift+B": "fill", "R": "marquee", "M": "select",
+		"O": "eyedropper", "C": "clone", "S": "smudge", "Shift+U": "blur", "T": "text",
+		"X": "swap_colors", "BracketRight": "size_up", "BracketLeft": "size_down",
+		"Equal": "zoom_in", "Minus": "zoom_out", "1": "actual", "Ctrl+Shift+J": "fit", "F11": "fullscreen", "Tab": "toggle_panels",
+		"Ctrl+Shift+R": "page_rulers",
+		"Ctrl+Shift+N": "add_layer", "Ctrl+Shift+D": "duplicate_layer",
+		"Ctrl+M": "merge_visible",
+		"Ctrl+N": "new_page", "Ctrl+O": "gallery", "Ctrl+S": "save", "Ctrl+E": "export", "Ctrl+W": "tab_close", "Ctrl+Q": "quit",
+	},
 	"SAI": {
 		"Ctrl+Z": "undo", "Ctrl+Y": "redo", "Ctrl+C": "copy", "Ctrl+X": "cut", "Ctrl+V": "paste",
-		"Delete": "clear_layer", "Ctrl+T": "transform_pixels", "Ctrl+A": "select_all", "Ctrl+D": "deselect",
-		"Ctrl+I": "invert_selection", "N": "pen", "B": "brush_tool", "V": "airbrush_tool", "E": "eraser",
-		"M": "marquee", "A": "select", "X": "swap_colors", "BracketRight": "size_up", "BracketLeft": "size_down",
-		"Ctrl+Equal": "zoom_in", "Ctrl+Minus": "zoom_out", "Home": "fit", "Ctrl+0": "actual", "H": "flip_view",
-		"End": "rotate_right", "Insert": "rotate_left", "Tab": "toggle_panels",
-		"Ctrl+N": "new_page", "Ctrl+S": "save", "Ctrl+E": "merge_down", "Ctrl+Shift+N": "add_layer",
-		"Alt+Ctrl+N": "add_raster_layer", "Ctrl+J": "duplicate_layer",
+		"Ctrl+T": "transform_pixels", "Ctrl+A": "select_all", "Ctrl+D": "deselect",
+		"N": "pen", "B": "airbrush_tool", "V": "brush_tool", "E": "eraser",
+		"M": "marquee", "X": "swap_colors", "BracketRight": "size_up", "BracketLeft": "size_down",
+		"Ctrl+Equal": "zoom_in", "Ctrl+Minus": "zoom_out", "H": "flip_view",
+		"Tab": "toggle_panels",
+		"Ctrl+N": "new_page", "Ctrl+S": "save", "Ctrl+E": "merge_down",
+		"Ctrl+J": "duplicate_layer",
+		"D": "clear_layer", "Ctrl+Shift+0": "actual", "F11": "fullscreen",
 	},
 	"Krita": {
 		"Ctrl+Z": "undo", "Ctrl+Shift+Z": "redo", "Ctrl+C": "copy", "Ctrl+X": "cut", "Ctrl+V": "paste",
-		"Delete": "clear_pixels", "Ctrl+T": "transform_pixels", "Ctrl+A": "select_all", "Ctrl+Shift+A": "deselect",
-		"Ctrl+Shift+D": "reselect", "Ctrl+I": "invert_selection", "B": "brush_tool", "E": "eraser", "F": "fill",
-		"Ctrl+R": "marquee", "T": "select", "P": "eyedropper", "X": "swap_colors", "BracketRight": "size_up",
-		"BracketLeft": "size_down", "Equal": "zoom_in", "Minus": "zoom_out", "1": "actual", "2": "fit",
-		"M": "flip_view", "6": "rotate_right", "4": "rotate_left", "Tab": "toggle_panels", "Ctrl+N": "new_page",
-		"Ctrl+S": "save", "Ctrl+E": "merge_down", "Insert": "add_layer", "Ctrl+J": "duplicate_layer",
-		"Ctrl+G": "new_folder", "Shift+Delete": "delete_layer", "PageDown": "layer_down", "PageUp": "layer_up",
+		"Delete": "clear_pixels", "Shift+Backspace": "fill_selection", "Ctrl+T": "transform_pixels",
+		"Ctrl+A": "select_all", "Ctrl+Shift+A": "deselect", "Ctrl+Shift+D": "reselect", "Ctrl+Shift+I": "invert_selection",
+		"B": "brush_tool", "E": "eraser", "F": "fill", "Ctrl+R": "marquee", "T": "select", "P": "eyedropper",
+		"X": "swap_colors", "BracketRight": "size_up", "BracketLeft": "size_down", "O": "opacity_up", "I": "opacity_down",
+		"F6": "brush_settings",
+		"Ctrl+Equal": "zoom_in", "Ctrl+Minus": "zoom_out", "Ctrl+0": "actual", "2": "fit", "M": "flip_view",
+		"Ctrl+BracketRight": "rotate_right", "Ctrl+BracketLeft": "rotate_left", "Tab": "toggle_panels",
+		"Ctrl+Shift+Apostrophe": "grid", "Ctrl+Shift+F": "fullscreen",
+		"Insert": "add_layer", "Ctrl+J": "duplicate_layer", "Shift+Delete": "delete_layer", "Ctrl+E": "merge_down",
 		"Ctrl+Shift+E": "flatten",
+		"Ctrl+N": "new_page", "Ctrl+S": "save", "Ctrl+Alt+C": "canvas_size", "Ctrl+P": "print",
 	},
 }
 
 
-## The bindings as `preset` has them, every other key left free; "" or
-## "Clip Studio Paint" for the defaults.
+## Every key set to pick from, name -> chord -> action: the default ({}), the other apps', the user's own.
+func all_key_presets() -> Dictionary:
+	var out := {DEFAULT_PRESET: {}}
+	out.merge(KEY_PRESETS)
+	out.merge(get_value("interface", "key_presets"))
+	return out
+
+
+func current_key_preset() -> String:
+	var now := key_bindings()
+	var sets := all_key_presets()
+	for name: String in sets:
+		if now == (DEFAULTS["keys"] if sets[name].is_empty() else sets[name]):
+			return name
+	return CUSTOM_PRESET
+
+
+## Takes a set by name; keys of the user's that are in no set are kept first, as one of theirs.
+func choose_key_preset(name: String) -> void:
+	var sets := all_key_presets()
+	if not sets.has(name):
+		return
+	if current_key_preset() == CUSTOM_PRESET:
+		var own: Dictionary = get_value("interface", "key_presets").duplicate(true)
+		var kept := "My keys"
+		var n := 2
+		while sets.has(kept):
+			kept = "My keys %d" % n
+			n += 1
+		own[kept] = key_bindings()
+		set_value("interface", "key_presets", own)
+	use_key_preset(sets[name])
+
+
+## The bindings as `preset` has them, every other key left free; {} for the defaults.
 func use_key_preset(preset: Dictionary) -> void:
 	if _cfg.has_section("keys"):
 		_cfg.erase_section("keys")

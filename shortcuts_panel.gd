@@ -156,16 +156,16 @@ func open(s: Settings, labels: Dictionary, scale: float) -> void:
 	UiTheme.place(self, panel, "page")
 
 
-## Key sets: Clip Studio's (the defaults), SAI's and Krita's, then the
-## user's own, each taken with a tap; the keys as they are kept as a new one.
+## Key sets: the default, other apps', then the user's own, each taken with
+## a tap (the one in use stays marked); the keys as they are kept as a new one.
 func _fill_presets() -> void:
 	for c in _presets_page.get_children().slice(1):  # the heading stays
 		_presets_page.remove_child(c)
 		c.queue_free()
-	var builtin := {"Clip Studio Paint": {}}
+	var builtin := {Settings.DEFAULT_PRESET: {}}
 	builtin.merge(Settings.KEY_PRESETS)
 	for name: String in builtin:
-		_preset_row(name, builtin[name], false)
+		_preset_row(name, false)
 	var own: Dictionary = settings.get_value("interface", "key_presets")
 	if not own.is_empty():
 		var mine := Label.new()
@@ -173,7 +173,7 @@ func _fill_presets() -> void:
 		mine.theme_type_variation = "Caption"
 		_presets_page.add_child(mine)
 	for name: String in own:
-		_preset_row(name, own[name], true)
+		_preset_row(name, true)
 	var save_row := HBoxContainer.new()
 	_presets_page.add_child(save_row)
 	var field := LineEdit.new()
@@ -200,7 +200,7 @@ func _fill_presets() -> void:
 	save_row.add_child(keep)
 
 
-func _preset_row(name: String, keys: Dictionary, own: bool) -> void:
+func _preset_row(name: String, own: bool) -> void:
 	var row := HBoxContainer.new()
 	_presets_page.add_child(row)
 	var b := Button.new()
@@ -211,11 +211,14 @@ func _preset_row(name: String, keys: Dictionary, own: bool) -> void:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size.y = 36 * ui_scale
 	b.set_meta("ui_name", "Keys_preset_" + name.replace(" ", "_"))
+	b.toggle_mode = true
+	b.button_pressed = settings.current_key_preset() == name
 	b.pressed.connect(func() -> void:
-		settings.use_key_preset(keys)
+		settings.choose_key_preset(name)
 		_note.text = "Keys as %s has them" % name
 		print("PENKEYS preset=%s" % name.replace(" ", "_"))
-		_refresh())
+		_refresh()
+		_fill_presets.call_deferred())
 	row.add_child(b)
 	if own:
 		var del := Button.new()

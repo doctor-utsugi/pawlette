@@ -8,11 +8,15 @@ config/name="Pawlette"
 ; Renamed from DigiCanva: the desktop keeps the user data where it always was.
 config/use_custom_user_dir=true
 config/custom_user_dir_name="godot/app_userdata/DigiCanva"
-run/main_scene="res://main.tscn"
+run/main_scene="res://boot.tscn"
+config/version="0.1"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icons/icon.png"
-boot_splash/bg_color=Color(0.047058824, 0.0627451, 0.3764706, 1)
-boot_splash/show_image=true
+boot_splash/bg_color=Color(0.78039217, 0.7882353, 0.8156863, 1)
+boot_splash/show_image=false
+boot_splash/bg_color.linux=Color(0.9529412, 0.94509804, 0.9254902, 1)
+boot_splash/bg_color.windows=Color(0.9529412, 0.94509804, 0.9254902, 1)
+boot_splash/bg_color.macos=Color(0.9529412, 0.94509804, 0.9254902, 1)
 boot_splash/image="res://icons/splash.png"
 boot_splash/stretch_mode=1
 boot_splash/use_filter=true
@@ -23,6 +27,15 @@ window/size/viewport_width=1280
 window/size/viewport_height=800
 window/stretch/mode="disabled"
 window/handheld/orientation=4
+window/size/window_width_override.linux=800
+window/size/window_height_override.linux=460
+window/size/borderless.linux=true
+window/size/window_width_override.windows=800
+window/size/window_height_override.windows=460
+window/size/borderless.windows=true
+window/size/window_width_override.macos=800
+window/size/window_height_override.macos=460
+window/size/borderless.macos=true
 
 [input_devices]
 

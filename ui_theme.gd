@@ -196,6 +196,7 @@ static func _build_rest(t: Theme, scale: float) -> Theme:
 	# on the side that faces the page.
 	t.set_type_variation("Dock", "PanelContainer")
 	t.set_stylebox("panel", "Dock", _dock(DOCK, scale))
+	_dialog_styles(t, scale)
 	t.set_type_variation("Inset", "PanelContainer")
 	t.set_stylebox("panel", "Inset", _box(INSET, roundi(6 * scale), 6.0 * scale))
 	# The compact interface's floating pieces, as CSP's simple mode has them:
@@ -335,6 +336,32 @@ static func _line(color: Color, scale: float) -> StyleBoxLine:
 	return l
 
 
+const DANGER := Color("#d64550")
+
+
+## A question's window and its buttons: the answer expected, filled; one that throws work away, in red.
+static func _dialog_styles(t: Theme, scale: float) -> void:
+	var win := _box(Color(DOCK, 1.0), roundi(14 * scale), 0.0)
+	win.set_content_margin_all(22.0 * scale)
+	win.border_color = EDGE
+	win.set_border_width_all(maxi(1, roundi(scale)))
+	win.shadow_color = Color(0, 0, 0, 0.28)
+	win.shadow_size = roundi(24 * scale)
+	win.shadow_offset = Vector2(0, 8 * scale)
+	t.set_type_variation("Dialog", "PanelContainer")
+	t.set_stylebox("panel", "Dialog", win)
+	for v in [["DialogButton", BUTTON, HOVER, TEXT], ["PrimaryButton", ACCENT, ACCENT.lightened(0.12), Color.WHITE],
+			["DangerButton", Color(DANGER, 0.1), Color(DANGER, 0.2), DANGER], ["DangerPrimaryButton", DANGER, DANGER.lightened(0.12), Color.WHITE]]:
+		t.set_type_variation(v[0], "Button")
+		for state in [["normal", v[1]], ["hover", v[2]], ["pressed", v[2]], ["hover_pressed", v[2]]]:
+			var box := _box(state[1], roundi(8 * scale), 0.0)
+			box.content_margin_left = 16.0 * scale
+			box.content_margin_right = 16.0 * scale
+			t.set_stylebox(state[0], v[0], box)
+		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			t.set_color(state, v[0], v[3])
+
+
 ## `extra`: height added to a button's padding for bigger controls (px, split above and below).
 static func _box(color: Color, radius: int, pad: float, extra := 0.0) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new()
@@ -367,7 +394,7 @@ static func place(root: Control, panel: Control, how := "sheet") -> void:
 	if how == "dialog":
 		# A question to answer before going on: centred on the window at its
 		# own size, the rest dimmed behind it (not docked beside the page).
-		panel.theme_type_variation = "Dock"
+		panel.theme_type_variation = "Dialog"
 		panel.custom_minimum_size = Vector2.ZERO
 		panel.reset_size()
 		var view := root.get_viewport_rect().size
