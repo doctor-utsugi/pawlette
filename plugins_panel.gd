@@ -349,8 +349,19 @@ func _installed_card(m: Dictionary) -> void:
 	var size_text := Plugins.readable_size(Plugins.size_of(m))
 	var actions: Array = m.get("actions", [])
 	var icon_name := str(actions[0].get("icon", "sparkles")) if not actions.is_empty() else "box"
+	var on: bool = not m["id"] in Plugins.disabled_ids()
 	var parts := _card(icon_name if UiTheme.icon(icon_name) else "sparkles", m["name"],
-			"Version %d · %s%s" % [int(m.get("version", 1)), size_text, " · came with the app" if m["bundled"] else ""])
+			"Version %d · %s%s%s" % [int(m.get("version", 1)), size_text, " · came with the app" if m["bundled"] else "", "" if on else " · off"])
+	if not on:
+		parts[2].modulate.a = 0.55
+	var toggle := SwitchButton.of(on, (Vector2(42, 24) if _desktop else Vector2(54, 32)) * ui_scale)
+	toggle.tooltip_text = "Use this plugin"
+	toggle.set_meta("ui_name", "Plugin_on_" + m["id"])
+	toggle.toggled.connect(func(now: bool) -> void:
+		Plugins.set_enabled(m["id"], now)
+		changed.emit()
+		_fill.call_deferred())  # the switch is one of the rows rebuilt
+	parts[1].add_child(toggle)
 	var delete := _button("Delete", "Plugin_delete_" + m["id"], parts[1])
 	delete.theme_type_variation = "DangerButton"
 	delete.pressed.connect(func() -> void:
@@ -359,7 +370,7 @@ func _installed_card(m: Dictionary) -> void:
 					Plugins.remove(m["id"])
 					changed.emit()
 					_fill()))
-	if actions.is_empty():
+	if actions.is_empty() or not on:
 		return
 	var column: VBoxContainer = parts[0]
 	column.add_child(HSeparator.new())

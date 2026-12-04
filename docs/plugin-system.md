@@ -47,6 +47,11 @@ The app's own figures and poses are in `figures/`, with ids that start with `fre
 listed together with the library's. `tools/figures/make_figures.py` builds them from
 MakeHuman's CC0 data.
 
+## Switching off
+
+A plugin switched off stays on disk but adds nothing: only `Plugins.enabled()` is hooked into
+the app. The ids are kept in `user://plugins/disabled.json`.
+
 ## Hooks
 
 An installed action is named `plugin:<id>/<action>`. `_load_plugins` adds it to `ACTIONS`, and

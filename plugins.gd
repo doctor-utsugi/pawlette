@@ -7,6 +7,7 @@ extends RefCounted
 const BUNDLED := "res://plugins_bundled"
 const INSTALLED := "user://plugins"
 const REMOVED := "user://plugins/removed.json"  # bundled ones deleted here
+const DISABLED := "user://plugins/disabled.json"  # installed but switched off
 const ENGINES := ["tiled_image", "pose_library"]
 
 
@@ -88,10 +89,33 @@ static func _all(root: String) -> Array:
 	return out
 
 
-## "plugin:<id>/<action>" -> {"plugin": manifest, "action": its entry}, of those installed.
+## The installed ones that are switched on: all the app uses.
+static func enabled() -> Array:
+	var off := disabled_ids()
+	return installed().filter(func(m: Dictionary) -> bool: return not m["id"] in off)
+
+
+static func disabled_ids() -> Array:
+	var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(DISABLED)) if FileAccess.file_exists(DISABLED) else null
+	return read if read is Array else []
+
+
+static func set_enabled(id: String, on: bool) -> void:
+	var ids := disabled_ids()
+	ids.erase(id)
+	if not on:
+		ids.append(id)
+	DirAccess.make_dir_recursive_absolute(INSTALLED)
+	var f := FileAccess.open(DISABLED, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(ids))
+	print("PENPLUGIN %s %s" % ["enabled" if on else "disabled", id])
+
+
+## "plugin:<id>/<action>" -> {"plugin": manifest, "action": its entry}, of those switched on.
 static func actions() -> Dictionary:
 	var out := {}
-	for m: Dictionary in installed():
+	for m: Dictionary in enabled():
 		for a: Dictionary in m["actions"]:
 			out["plugin:%s/%s" % [m["id"], a["id"]]] = {"plugin": m, "action": a}
 	return out
@@ -126,6 +150,8 @@ static func remove(id: String) -> void:
 	if not safe_id(id):
 		return
 	delete_dir(INSTALLED.path_join(id))
+	if id in disabled_ids():
+		set_enabled(id, true)  # a later install starts on
 	if bundled().any(func(m: Dictionary) -> bool: return m["id"] == id):
 		var ids := removed_ids()
 		if not id in ids:
@@ -227,7 +253,7 @@ static func _unpack(zip_path: String) -> String:
 
 ## The folder of the first installed plugin of `engine`, "" if none.
 static func dir_of(engine: String) -> String:
-	for m: Dictionary in installed():
+	for m: Dictionary in enabled():
 		if m["engine"] == engine:
 			return m["dir"]
 	return ""
