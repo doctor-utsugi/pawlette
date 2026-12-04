@@ -1,7 +1,7 @@
 # Launch window artwork
 
-The desktop launch window shows one approved submission per week, and `default.svg` while there
-are none.
+The desktop launch window shows the approved submission it last downloaded, a different one each
+week, and `default.svg` before the first.
 
 Artists send their picture from the app (**Submit as Pawlette loader**), which opens an issue
 form on this repository. To review one:

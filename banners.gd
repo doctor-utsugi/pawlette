@@ -1,21 +1,20 @@
 class_name Banners
 extends RefCounted
 
-## The desktop launch window's artwork: one approved submission a week, from the loader-art
-## branch (see loader-art.yml), downloaded after a launch for the next one.
+## The desktop launch window's artwork: approved submissions from the loader-art branch (see
+## loader-art.yml). It shows the one already downloaded, and fetches this week's for next time.
 
 const REMOTE := "https://raw.githubusercontent.com/doctor-utsugi/pawlette/loader-art/"
 const SUBMIT_URL := "https://github.com/doctor-utsugi/pawlette/issues/new?template=loader.yml"
 const CACHE := "user://loader_art/"
+const CURRENT := CACHE + "current.json"
 const FALLBACK := {"file": "default.svg"}
 
 
-static func of_week() -> Dictionary:
-	var list := _entries(FileAccess.get_file_as_string(CACHE + "banners.json") if FileAccess.file_exists(CACHE + "banners.json") else "")
-	if list.is_empty():
-		return FALLBACK
-	var entry: Dictionary = list[_week() % list.size()]
-	return entry if FileAccess.file_exists(_cached(entry)) else FALLBACK
+## The picture the last refresh left, however long ago that was.
+static func current() -> Dictionary:
+	var list := _entries(FileAccess.get_file_as_string(CURRENT) if FileAccess.file_exists(CURRENT) else "")
+	return list[0] if not list.is_empty() and FileAccess.file_exists(_cached(list[0])) else FALLBACK
 
 
 static func picture(entry: Dictionary) -> Texture2D:
@@ -34,27 +33,31 @@ static func credit(entry: Dictionary) -> String:
 	return "%s by %s" % [title, entry["artist"]] if title != "" else "Art by %s" % entry["artist"]
 
 
-## Fetches the list and this week's and next week's pictures; what left the list is deleted.
+## Downloads this week's picture; one no longer in the list is deleted.
 static func refresh(host: Node) -> void:
-	var body := await _fetch(host, REMOTE + "banners.json", 1 << 20)
-	var text := body.get_string_from_utf8()
-	if body.is_empty() or not JSON.parse_string(text) is Array:
+	var text := (await _fetch(host, REMOTE + "banners.json", 1 << 20)).get_string_from_utf8()
+	if text == "" or not JSON.parse_string(text) is Array:
 		return  # offline or nothing published yet: keep what there is
 	DirAccess.make_dir_recursive_absolute(CACHE)
 	var list := _entries(text)
 	var names := list.map(func(e: Dictionary) -> String: return _cached(e).get_file())
-	for file in DirAccess.get_files_at(CACHE):
-		if file.ends_with(".png") and not names.has(file):
-			DirAccess.remove_absolute(CACHE + file)
-	_store(CACHE + "banners.json", body)
-	for ahead in 2:
-		if list.is_empty():
+	_delete_pictures(func(file: String) -> bool: return not names.has(file))
+	if list.is_empty() or not is_instance_valid(host):
+		return
+	var entry: Dictionary = list[_week() % list.size()]
+	if not FileAccess.file_exists(_cached(entry)):
+		var png := await _fetch(host, REMOTE + String(entry["file"]), 8 << 20)
+		if png.is_empty():
 			return
-		var entry: Dictionary = list[(_week() + ahead) % list.size()]
-		if not FileAccess.file_exists(_cached(entry)) and is_instance_valid(host):
-			var png := await _fetch(host, REMOTE + String(entry["file"]), 8 << 20)
-			if not png.is_empty():
-				_store(_cached(entry), png)
+		_store(_cached(entry), png)
+	_store(CURRENT, JSON.stringify([entry]).to_utf8_buffer())
+	_delete_pictures(func(file: String) -> bool: return file != _cached(entry).get_file())
+
+
+static func _delete_pictures(unwanted: Callable) -> void:
+	for file in DirAccess.get_files_at(CACHE):
+		if file.ends_with(".png") and unwanted.call(file):
+			DirAccess.remove_absolute(CACHE + file)
 
 
 ## Only entries whose file is art/<number>.png: the name becomes a path on disk.

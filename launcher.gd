@@ -47,7 +47,7 @@ func _ready() -> void:
 
 
 func _art() -> void:
-	var entry := Banners.of_week()
+	var entry := Banners.current()
 	_picture(Banners.picture(entry), Rect2(SIZE.x - SIZE.y, 0, SIZE.y, SIZE.y))
 	var credit := Banners.credit(entry)
 	if credit == "":

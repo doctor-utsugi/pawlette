@@ -1019,7 +1019,7 @@ func _show_about() -> void:
 	var ask := ChoicePanel.new()
 	modal = ask
 	add_child(ask)
-	var art := Banners.of_week()
+	var art := Banners.current()
 	ask.chosen.connect(func(answer: String) -> void:
 		modal = null
 		if answer == "art":
