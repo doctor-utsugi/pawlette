@@ -10560,7 +10560,7 @@ func _open_plugins() -> void:
 	add_child(panel)
 	panel.closed.connect(_on_modal_closed)
 	panel.changed.connect(_reload_plugins)
-	panel.open(ui_scale)
+	panel.open(ui_scale, desktop)
 	_report_buttons.call_deferred()
 
 

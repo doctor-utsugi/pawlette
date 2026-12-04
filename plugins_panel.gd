@@ -1,29 +1,34 @@
 class_name PluginsPanel
 extends Control
 
-## The Plugins page, laid out as Settings is: Browse and Installed down the left (across the
-## top on a phone), a row per plugin with its button, Close at the bottom.
+## The Plugins window, laid out as Settings is: Browse and Installed down the left (across the
+## top on a phone), a card per plugin. A window on a desktop, the whole screen on a tablet.
 
 signal closed
 signal changed  # a plugin installed or deleted
 
-const PAGE_WIDTH := 600.0  # dp
+const WINDOW := Vector2(1000, 740)  # dp, the desktop window at most
 const NARROW := 640.0  # dp, below it the tabs go across the top
 
 var ui_scale := 1.0
 var _store: PluginStore
 var _tabs := {}
 var _rows: VBoxContainer
+var _title: Label
+var _line_under: Label  # under the title: what the list shown is
+var _footer: Label
+var _percent: Label
+var _desktop := false
 var _bar: ProgressBar  # the download under way
 var _note := ""  # what went wrong, or how the list stands
 var _shown := "Installed"
 var _unpacking: Thread  # a zip being installed
 
 
-func open(scale: float) -> void:
+func open(scale: float, desktop := false) -> void:
 	ui_scale = scale
-	position = Vector2.ZERO
-	size = get_viewport_rect().size
+	_desktop = desktop
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_store = PluginStore.new()
 	add_child(_store)
@@ -34,74 +39,132 @@ func open(scale: float) -> void:
 		_note = error
 		changed.emit()
 		_fill())
-	var narrow := size.x / ui_scale < NARROW
+	_frame(get_viewport_rect().size)
+	_show("Installed")
+
+
+## The window and its two halves.
+func _frame(view: Vector2) -> void:
+	var narrow := view.x / ui_scale < NARROW
+	var edge := maxi(1, roundi(ui_scale))
 	var panel := PanelContainer.new()
-	add_child(panel)
-	var outer := VBoxContainer.new()
-	outer.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	panel.add_child(outer)
-	var title := Label.new()
-	title.text = "Plugins"
-	title.theme_type_variation = "Heading"
-	outer.add_child(title)
+	var skin := _flat(Color(UiTheme.PANEL, 1.0), 16 if _desktop else 0, 0)
+	if _desktop:
+		UiTheme.backdrop(self)
+		var middle := CenterContainer.new()
+		middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(middle)
+		panel.custom_minimum_size = (WINDOW * ui_scale).min(view - Vector2(32, 32))
+		skin.border_color = UiTheme.EDGE
+		skin.set_border_width_all(edge)
+		skin.set_content_margin_all(edge)
+		skin.shadow_color = Color(0, 0, 0, 0.3)
+		skin.shadow_size = roundi(28 * ui_scale)
+		middle.add_child(panel)
+	else:
+		panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(panel)
+	panel.add_theme_stylebox_override("panel", skin)
+
 	var split := BoxContainer.new()
 	split.vertical = narrow
-	split.add_theme_constant_override("separation", roundi(16 * ui_scale))
-	outer.add_child(split)
-	var side := BoxContainer.new()
-	side.vertical = not narrow
-	if not narrow:
-		side.custom_minimum_size.x = 190 * ui_scale
+	split.add_theme_constant_override("separation", 0)
+	panel.add_child(split)
+	var side := PanelContainer.new()
+	var side_skin := _flat(UiTheme.DOCK.darkened(0.025), 0, 14)
+	side_skin.border_color = UiTheme.EDGE
+	if narrow:
+		side_skin.border_width_bottom = edge
+	else:
+		side.custom_minimum_size.x = 232 * ui_scale
+		side_skin.border_width_right = edge
+	if _desktop:
+		side_skin.corner_radius_top_left = roundi(15 * ui_scale)
+		side_skin.corner_radius_bottom_left = roundi(15 * ui_scale)
+	side.add_theme_stylebox_override("panel", side_skin)
 	split.add_child(side)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", roundi(6 * ui_scale))
+	side.add_child(column)
+	var name_of := Label.new()
+	name_of.text = "Plugins"
+	name_of.theme_type_variation = "Heading"
+	name_of.custom_minimum_size.y = 44 * ui_scale
+	column.add_child(name_of)
+	var tabs := BoxContainer.new()
+	tabs.vertical = not narrow
+	tabs.add_theme_constant_override("separation", roundi(6 * ui_scale))
+	column.add_child(tabs)
 	var group := ButtonGroup.new()
 	for tab: Array in [["Browse", "import"], ["Installed", "check"]]:
-		var b := _button(tab[0], "Plugins_" + tab[0], side)
-		b.icon = UiTheme.icon(tab[1])
+		var b := _side_button(tab[0], "Plugins_" + tab[0], tab[1], tabs)
 		b.toggle_mode = true
 		b.button_group = group
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_stylebox_override("pressed", _flat(UiTheme.ACCENT, 9, 10))
+		b.add_theme_stylebox_override("hover_pressed", _flat(UiTheme.ACCENT, 9, 10))
 		b.pressed.connect(_show.bind(tab[0]))
 		_tabs[tab[0]] = b
-	var refresh := _button("Refresh" if narrow else "Refresh the list", "Plugins_refresh", side)
-	refresh.icon = UiTheme.icon("refresh-cw")
-	refresh.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	refresh.pressed.connect(_refresh)
-	if not OS.has_feature("mobile") and DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
-		var folder := _button("From folder...", "Plugins_folder", side)
-		folder.icon = UiTheme.icon("folder-open")
-		folder.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		folder.tooltip_text = "Install a plugin from a folder on this computer, to try it"
-		folder.pressed.connect(_from_folder)
 	if DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
-		var zip := _button("From zip...", "Plugins_zip", side)
-		zip.icon = UiTheme.icon("folder-open")
-		zip.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var own := BoxContainer.new()
+		own.vertical = not narrow
+		own.add_theme_constant_override("separation", roundi(6 * ui_scale))
+		if not narrow:
+			var gap := Control.new()
+			gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			column.add_child(gap)
+			_caption("ADD YOUR OWN", column)
+		column.add_child(own)
+		if not OS.has_feature("mobile"):
+			var folder := _side_button("From folder...", "Plugins_folder", "folder-open", own)
+			folder.tooltip_text = "Install a plugin from a folder on this computer, to try it"
+			folder.pressed.connect(_from_folder)
+		var zip := _side_button("From zip...", "Plugins_zip", "archive", own)
 		zip.tooltip_text = "Install a plugin from a zip file"
 		zip.pressed.connect(_from_zip)
+
+	var body := MarginContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for side_name in ["left", "right"]:
+		body.add_theme_constant_override("margin_" + side_name, roundi((12 if narrow else 28) * ui_scale))
+	for side_name in ["top", "bottom"]:
+		body.add_theme_constant_override("margin_" + side_name, roundi(16 * ui_scale))
+	split.add_child(body)
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", roundi(12 * ui_scale))
+	body.add_child(page)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", roundi(10 * ui_scale))
+	page.add_child(header)
+	var titles := VBoxContainer.new()
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(titles)
+	_title = Label.new()
+	_title.theme_type_variation = "Heading"
+	titles.add_child(_title)
+	_line_under = _dim("", titles)
+	var refresh := _button("Refresh", "Plugins_refresh", header)
+	refresh.icon = UiTheme.icon("refresh-cw")
+	refresh.theme_type_variation = "DialogButton"
+	refresh.pressed.connect(_refresh)
+	var shut := _button("", "Plugins_close", header)
+	shut.icon = UiTheme.icon("x")
+	shut.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shut.custom_minimum_size.x = 40 * ui_scale
+	shut.tooltip_text = "Close"
+	shut.pressed.connect(close)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var width := minf(PAGE_WIDTH, size.x / ui_scale - (24 if narrow else 260))
-	scroll.custom_minimum_size = Vector2(width, minf(560, size.y / ui_scale - (230 if narrow else 160))) * ui_scale
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.set_meta("scroll_list", true)
-	split.add_child(scroll)
+	page.add_child(scroll)
 	_rows = VBoxContainer.new()
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_rows.add_theme_constant_override("separation", roundi(10 * ui_scale))
+	_rows.add_theme_constant_override("separation", roundi(12 * ui_scale))
 	scroll.add_child(_rows)
-	var close_button := _button("Close", "Plugins_close", outer)
-	close_button.pressed.connect(close)
-	var url := PluginStore.catalog_url()
-	if url != "":
-		var source := Label.new()
-		source.text = "From " + url.trim_prefix("https://").get_base_dir()
-		source.theme_type_variation = "Caption"
-		source.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-		outer.add_child(source)
-	_show("Installed")
-	await get_tree().process_frame
-	panel.reset_size()
-	UiTheme.place(self, panel, "page")
+	_footer = _dim("", page)
+	_footer.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 
 
 func close() -> void:
@@ -121,9 +184,28 @@ func _button(text: String, ui_name: String, box: Control) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size.y = 38 * ui_scale
+	b.custom_minimum_size.y = 40 * ui_scale
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.set_meta("ui_name", ui_name)
 	box.add_child(b)
+	return b
+
+
+func _side_button(text: String, ui_name: String, icon_name: String, box: Control) -> Button:
+	var b := _button(text, ui_name, box)
+	b.icon = UiTheme.icon(icon_name)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_stylebox_override("normal", _flat(Color(0, 0, 0, 0), 9, 10))
+	b.add_theme_stylebox_override("hover", _flat(UiTheme.HOVER, 9, 10))
+	return b
+
+
+func _flat(color: Color, radius: float, pad: float) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = color
+	b.set_corner_radius_all(roundi(radius * ui_scale))
+	b.set_content_margin_all(pad * ui_scale)
 	return b
 
 
@@ -152,32 +234,35 @@ func _fill() -> void:
 		c.queue_free()
 	_bar = null
 	var here := Plugins.installed()
-	var caption := Label.new()
-	caption.theme_type_variation = "Caption"
-	_rows.add_child(caption)
+	_title.text = _shown
+	_tabs["Installed"].text = "Installed  %d" % here.size()
+	_tabs["Browse"].text = "Browse" if _store.entries.is_empty() else "Browse  %d" % _store.entries.size()
 	if _note != "":
 		_words(_note)
 	if _shown == "Installed":
 		var total := 0
 		for m: Dictionary in here:
 			total += Plugins.size_of(m)
-			_installed_row(m)
-		caption.text = "ON THIS DEVICE · " + Plugins.readable_size(total)
+			_installed_card(m)
+		_line_under.text = "%d on this device, %s." % [here.size(), Plugins.readable_size(total)]
+		_footer.text = "Deleting a plugin never touches your drawings."
 		if here.is_empty():
 			_words("No plugin installed. Browse to get one.")
 		return
-	caption.text = "TO DOWNLOAD"
+	_line_under.text = "Downloaded once, then they work offline."
+	var url := PluginStore.catalog_url()
+	_footer.text = "From " + url.trim_prefix("https://").get_base_dir() if url != "" else ""
 	var have := {}
 	for m: Dictionary in here:
 		have[m["id"]] = int(m.get("version", 1))
 	var offered := {}
 	for e: Dictionary in _store.entries:
 		offered[e["id"]] = true
-		_offer_row(e, have.get(e["id"], 0))
+		_offer_card(e, have.get(e["id"], 0))
 	# Bundled ones deleted come back without the network.
 	for m: Dictionary in Plugins.bundled():
 		if not have.has(m["id"]) and not offered.has(m["id"]):
-			_bundled_row(m)
+			_bundled_card(m)
 
 
 func _words(text: String) -> void:
@@ -187,60 +272,149 @@ func _words(text: String) -> void:
 	_rows.add_child(l)
 
 
-## A row: the name and what it is on the left, room for buttons on the right.
-func _row(title_text: String, detail: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	_rows.add_child(row)
+func _dim(text: String, box: Control) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_color_override("font_color", UiTheme.DIM)
+	box.add_child(l)
+	return l
+
+
+func _caption(text: String, box: Control) -> void:
+	var l := Label.new()
+	l.text = text
+	l.theme_type_variation = "Caption"
+	box.add_child(l)
+
+
+## A card: the plugin's icon, its name and what it is, and room for a button on the right.
+## Returns [the card's column, the head row, the words].
+func _card(icon_name: String, title_text: String, detail: String) -> Array:
+	var card := PanelContainer.new()
+	var skin := _flat(UiTheme.DOCK.lightened(0.07 if UiTheme.dark else 0.7), 14, 16)
+	skin.border_color = Color(UiTheme.EDGE, 0.8)
+	skin.set_border_width_all(maxi(1, roundi(ui_scale)))
+	card.add_theme_stylebox_override("panel", skin)
+	_rows.add_child(card)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", roundi(8 * ui_scale))
+	card.add_child(column)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", roundi(16 * ui_scale))
+	column.add_child(head)
+	var tile := PanelContainer.new()
+	tile.add_theme_stylebox_override("panel", _flat(UiTheme.ACCENT_SOFT, 12, 13))
+	tile.custom_minimum_size = Vector2.ONE * 54 * ui_scale
+	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(tile)
+	var picture := TextureRect.new()
+	picture.texture = UiTheme.icon(icon_name)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.modulate = UiTheme.ACCENT
+	tile.add_child(picture)
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(words)
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	words.add_theme_constant_override("separation", roundi(4 * ui_scale))
+	head.add_child(words)
 	var title := Label.new()
 	title.text = title_text
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	words.add_child(title)
-	var sub := Label.new()
-	sub.text = detail
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub.add_theme_color_override("font_color", UiTheme.DIM)
-	words.add_child(sub)
-	return row
+	if detail != "":
+		_dim(detail, words)
+	return [column, head, words]
 
 
-func _installed_row(m: Dictionary) -> void:
+func _chips(words: VBoxContainer, texts: Array) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(6 * ui_scale))
+	words.add_child(row)
+	for text: String in texts:
+		if text == "":
+			continue
+		var l := Label.new()
+		l.text = text
+		l.add_theme_font_size_override("font_size", UiTheme.font_px(10.0, ui_scale))
+		var chip := _flat(UiTheme.INSET, 99, 3)
+		chip.content_margin_left = 9 * ui_scale
+		chip.content_margin_right = 9 * ui_scale
+		l.add_theme_stylebox_override("normal", chip)
+		row.add_child(l)
+
+
+func _installed_card(m: Dictionary) -> void:
 	var size_text := Plugins.readable_size(Plugins.size_of(m))
-	var row := _row(m["name"], "Version %d · %s%s" % [int(m.get("version", 1)), size_text, " · came with the app" if m["bundled"] else ""])
-	var delete := _button("Delete", "Plugin_delete_" + m["id"], row)
+	var actions: Array = m.get("actions", [])
+	var icon_name := str(actions[0].get("icon", "sparkles")) if not actions.is_empty() else "box"
+	var parts := _card(icon_name if UiTheme.icon(icon_name) else "sparkles", m["name"],
+			"Version %d · %s%s" % [int(m.get("version", 1)), size_text, " · came with the app" if m["bundled"] else ""])
+	var delete := _button("Delete", "Plugin_delete_" + m["id"], parts[1])
+	delete.theme_type_variation = "DangerButton"
 	delete.pressed.connect(func() -> void:
 		PickPanel.ask(self, "Delete \"%s\"? Frees %s. Its menu entries and buttons go with it; your drawings are not touched." % [m["name"], size_text],
 				["Delete"], -1, func(_k: int) -> void:
 					Plugins.remove(m["id"])
 					changed.emit()
 					_fill()))
+	if actions.is_empty():
+		return
+	var column: VBoxContainer = parts[0]
+	column.add_child(HSeparator.new())
+	_caption("WHAT IT ADDS", column)
+	for a: Dictionary in actions:
+		var line := HBoxContainer.new()
+		column.add_child(line)
+		var action_name := Label.new()
+		action_name.text = str(a["name"])
+		action_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(action_name)
+		var does := Label.new()
+		does.text = "Current layer, result on a new layer" if a.get("input") == "layer" else "Whole page, saved as a picture"
+		does.add_theme_color_override("font_color", UiTheme.DIM)
+		line.add_child(does)
 
 
-func _bundled_row(m: Dictionary) -> void:
-	var row := _row(m["name"], "%s · %s · came with the app" % [m.get("summary", ""), Plugins.readable_size(Plugins.size_of(m))])
-	var back := _button("Get", "Plugin_get_" + m["id"], row)
+func _bundled_card(m: Dictionary) -> void:
+	var parts := _card("sparkles", m["name"], str(m.get("summary", "")))
+	_chips(parts[2], [Plugins.readable_size(Plugins.size_of(m)), "came with the app"])
+	var back := _button("Get", "Plugin_get_" + m["id"], parts[1])
+	back.theme_type_variation = "PrimaryButton"
 	back.pressed.connect(func() -> void:
 		Plugins.restore(m["id"])
 		changed.emit()
 		_fill())
 
 
-func _offer_row(e: Dictionary, have: int) -> void:
+func _offer_card(e: Dictionary, have: int) -> void:
 	var id: String = e["id"]
 	var size_text := Plugins.readable_size(PluginStore.size_of(e))
-	var row := _row(str(e.get("name", id)), "%s · %s · %s" % [e.get("summary", ""), size_text, e.get("licence", "")])
+	var parts := _card("scaling" if id.contains("upscale") else "sparkles", str(e.get("name", id)), str(e.get("summary", "")))
 	if _store.downloading == id:
-		var stop := _button("Cancel", "Plugin_cancel_" + id, row)
-		stop.pressed.connect(_store.cancel)
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", roundi(10 * ui_scale))
+		parts[2].add_child(line)
 		_bar = ProgressBar.new()
+		_bar.show_percentage = false
 		_bar.max_value = 1.0
 		_bar.step = 0.001
-		_rows.add_child(_bar)
+		_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_bar.custom_minimum_size.y = 6 * ui_scale
+		line.add_child(_bar)
+		_percent = Label.new()
+		line.add_child(_percent)
+		var stop := _button("Cancel", "Plugin_cancel_" + id, parts[1])
+		stop.theme_type_variation = "DialogButton"
+		stop.pressed.connect(_store.cancel)
 		return
+	_chips(parts[2], [size_text, str(e.get("licence", ""))])
 	var version := int(e.get("version", 1))
-	var get_button := _button("Installed" if have >= version else "Update" if have > 0 else "Get", "Plugin_get_" + id, row)
+	var get_button := _button("Installed" if have >= version else "Update" if have > 0 else "Get", "Plugin_get_" + id, parts[1])
+	get_button.theme_type_variation = "DialogButton" if have >= version else "PrimaryButton"
+	get_button.custom_minimum_size.x = 96 * ui_scale
 	get_button.disabled = have >= version or _store.downloading != ""
 	get_button.pressed.connect(func() -> void:
 		PickPanel.ask(self, "%s\n%s\n%s · %s. Works offline once installed." % [e.get("name", id), e.get("summary", ""), size_text, e.get("licence", "")],
@@ -274,6 +448,7 @@ func _process(_delta: float) -> void:
 		_fill()
 	if _bar and is_instance_valid(_bar):
 		_bar.value = _store.progress()
+		_percent.text = "%d%%" % roundi(_bar.value * 100)
 
 
 func _from_folder() -> void:
