@@ -1,7 +1,6 @@
 # Send feedback and Rate on Google Play
 
-Both are built into the app. The feedback server is not: until it exists, sending fails with a
-message and the text stays in the window.
+Both are built into the app.
 
 ## Send feedback (Help menu, every platform)
 
@@ -17,17 +16,17 @@ It posts `multipart/form-data` to `https://pawlette.art/feedback/` (fields `kind
 `known`, `what`, `platform`, `version`, `system`; files `screenshot`, `drawing`) and expects
 `{"ok": true}` or `{"ok": false, "error": "..."}`.
 
-## Feedback server (proposed, not built)
+## Feedback server
 
-The repository and builds are public, so the app holds no GitHub token. An endpoint on
-pawlette.art holds one that can only write issues in a **private** inbox repository.
+`feedback/index.php` on pawlette.art (kept with the website's sources, not here). It opens an
+issue in the **private** repository `doctor-utsugi/pawlette-feedback`.
 
 - Labels: kind, platform, version and, when the topic is a known tool, the tool.
 - Attachments stay out of git, which keeps everything forever: they live on the server outside
-  the public web root, behind an unguessable link in the issue, and are deleted after 90 days.
-- Limits: 10 MB per file, requests per address per hour, plain-text fields only.
-
-Before it goes live: the privacy page and Play's Data safety form must say what is sent.
+  the web root, behind an unguessable link in the issue, and are deleted after 90 days.
+- Limits: 10 MB per file, 5 reports an hour per address, 100 a day in all, 2 GB of attachments.
+- The token is fine-grained, with issues on that repository only, and lives on the server.
+  Until it is there the endpoint answers that feedback is not open yet.
 
 ## Rate on Google Play (Google Play build only, `OS.has_feature("play")`)
 
@@ -52,4 +51,4 @@ Pending:
 - The AAB and screenshots are from October and out of date.
 - One price in the listing notes still says the old figure.
 - The closed test with 12 testers for 14 days.
-- The Data safety form.
+- The Data safety form, which must declare what Send feedback sends.
