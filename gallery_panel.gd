@@ -172,7 +172,7 @@ func _more(path: String) -> void:
 
 
 func _delete(path: String) -> void:
-	PickPanel.ask(self, "Delete \"%s\"? It cannot be undone." % path.get_file().get_basename(), ["Delete"], -1, func(_k: int) -> void:
+	PickPanel.ask(self, "Delete \"%s\"?\nIt cannot be undone." % path.get_file().get_basename(), ["Delete"], -1, func(_k: int) -> void:
 		DirAccess.remove_absolute(path)
 		Drafts.drop(path)
 		DirAccess.remove_absolute(path.get_basename() + ".png")

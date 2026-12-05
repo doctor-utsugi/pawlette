@@ -374,7 +374,7 @@ func _installed_card(m: Dictionary) -> void:
 	var delete := _button("Delete", "Plugin_delete_" + m["id"], parts[1])
 	delete.theme_type_variation = "DangerButton"
 	delete.pressed.connect(func() -> void:
-		PickPanel.ask(self, "Delete \"%s\"? Frees %s. Its menu entries and buttons go with it; your drawings are not touched." % [m["name"], size_text],
+		PickPanel.ask(self, "Delete \"%s\"?\nFrees %s. Its menu entries and buttons go with it; your drawings are not touched." % [m["name"], size_text],
 				["Delete"], -1, func(_k: int) -> void:
 					Plugins.remove(m["id"])
 					changed.emit()
@@ -437,7 +437,7 @@ func _offer_card(e: Dictionary, have: int) -> void:
 	get_button.custom_minimum_size.x = 96 * ui_scale
 	get_button.disabled = have >= version or _store.downloading != ""
 	get_button.pressed.connect(func() -> void:
-		PickPanel.ask(self, "%s\n%s\n%s · %s. Works offline once installed." % [e.get("name", id), e.get("summary", ""), size_text, e.get("licence", "")],
+		PickPanel.ask(self, "%s\n%s\n\n%s · %s. Works offline once installed." % [e.get("name", id), e.get("summary", ""), size_text, e.get("licence", "")],
 				["Download"], -1, func(_k: int) -> void:
 					_store.install(e)
 					_fill()))

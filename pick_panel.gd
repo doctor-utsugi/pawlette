@@ -16,7 +16,8 @@ var _dropdown := false
 var _anchor := Rect2()  # what a dropdown hangs from
 
 
-## `current` is -1 for none; `done` gets the picked index.
+## `current` is -1 for none; `done` gets the picked index. Text after a newline in
+## `heading` is body copy; one label with nothing current is a confirmation.
 ## `from` is the asking control: the panel covers its scene at its scale.
 ## `listed` marks a setting's values (not a question): a dropdown in the desktop layout.
 static func ask(from: Node, heading: String, labels: Array, current: int, done: Callable, listed := false) -> PickPanel:
@@ -73,9 +74,14 @@ func _build(labels: Array, current: int, scale: float) -> void:
 	var panel := PanelContainer.new()
 	panel.theme_type_variation = "Dock"
 	add_child(panel)
+	var confirm := not _dropdown and current == -1 and labels.size() == 1
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", roundi(8 * scale))
-	panel.add_child(box)
+	box.add_theme_constant_override("separation", roundi((12 if confirm else 8) * scale))
+	var pad := MarginContainer.new()
+	for side in ["left", "top", "right", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, roundi(12 * scale) if confirm else 0)
+	panel.add_child(pad)
+	pad.add_child(box)
 	var plain := StyleBoxEmpty.new()
 	plain.set_content_margin_all(roundi(6 * scale))
 	plain.content_margin_left = roundi(10 * scale)
@@ -84,12 +90,17 @@ func _build(labels: Array, current: int, scale: float) -> void:
 		panel.add_theme_stylebox_override("panel", get_theme_stylebox("panel", "PopupMenu"))
 		panel.modulate.a = 0.0  # until it is in place
 	else:
-		var title := Label.new()
-		title.text = _heading
-		title.theme_type_variation = "Heading"
-		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		title.custom_minimum_size.x = WIDTH * scale
-		box.add_child(title)
+		var parts := _heading.split("\n", true, 1)
+		for k in parts.size():
+			var text := Label.new()
+			text.text = parts[k]
+			if k == 0:
+				text.theme_type_variation = "Heading"
+			else:
+				text.add_theme_color_override("font_color", UiTheme.DIM)
+			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			text.custom_minimum_size.x = WIDTH * scale
+			box.add_child(text)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(scroll)
@@ -123,7 +134,10 @@ func _build(labels: Array, current: int, scale: float) -> void:
 		cancel.custom_minimum_size.y = ROW * scale
 		cancel.set_meta("ui_name", "Pick_cancel")
 		cancel.pressed.connect(close)
-		box.add_child(cancel)
+		if confirm:
+			_confirm_row(box, scroll, cancel, list.get_child(0), scale)
+		else:
+			box.add_child(cancel)
 	await get_tree().process_frame
 	var view := get_viewport_rect().size
 	var tall := list.get_combined_minimum_size().y
@@ -131,13 +145,30 @@ func _build(labels: Array, current: int, scale: float) -> void:
 	if _dropdown:
 		_drop(panel, scroll, list, rest, view, scale)
 	else:
-		scroll.custom_minimum_size.y = minf(tall, view.y * 0.92 - rest)
+		scroll.custom_minimum_size.y = minf(tall, view.y * 0.92 - rest) if scroll.visible else 0.0
 		panel.reset_size()
 		panel.size = panel.get_combined_minimum_size().min(view)
 		panel.position = ((view - panel.size) * 0.5).round()
 	if marked:
 		await get_tree().process_frame
 		scroll.ensure_control_visible(marked)
+
+
+## Cancel and the one action side by side, the action standing out.
+func _confirm_row(box: Control, scroll: Control, cancel: Button, action: Button, scale: float) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(8 * scale))
+	box.add_child(row)
+	scroll.visible = false
+	action.reparent(row, false)
+	action.toggle_mode = false
+	action.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	action.theme_type_variation = "DangerPrimaryButton" if action.text == "Delete" else "PrimaryButton"
+	cancel.theme_type_variation = "DialogButton"
+	row.add_child(cancel)
+	row.move_child(cancel, 0)
+	for b: Button in [cancel, action]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 ## Under what was pressed, or over it where there is more room; never off the window.
