@@ -271,7 +271,7 @@ const MENU_SECTIONS := [
 	]],
 	["PLUGINS", []],  # filled from what is installed (_fill_plugin_menu)
 	["HELP", [
-		["", [["User manual...", "manual", "M_manual"], ["About Pawlette...", "about", "M_about"]]],
+		["", [["User manual...", "manual", "M_manual"], ["Send feedback...", "feedback", "M_feedback"], ["About Pawlette...", "about", "M_about"]]],
 	]],
 ]
 
