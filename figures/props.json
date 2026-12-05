@@ -1,0 +1,248 @@
+[
+ {
+  "id": "free_chair",
+  "name": "Chair",
+  "category": "Furniture",
+  "image": "free_chair.webp"
+ },
+ {
+  "id": "free_stool",
+  "name": "Stool",
+  "category": "Furniture",
+  "image": "free_stool.webp"
+ },
+ {
+  "id": "free_armchair",
+  "name": "Armchair",
+  "category": "Furniture",
+  "image": "free_armchair.webp"
+ },
+ {
+  "id": "free_sofa",
+  "name": "Sofa",
+  "category": "Furniture",
+  "image": "free_sofa.webp"
+ },
+ {
+  "id": "free_table",
+  "name": "Table",
+  "category": "Furniture",
+  "image": "free_table.webp"
+ },
+ {
+  "id": "free_desk",
+  "name": "Desk",
+  "category": "Furniture",
+  "image": "free_desk.webp"
+ },
+ {
+  "id": "free_bed",
+  "name": "Bed",
+  "category": "Furniture",
+  "image": "free_bed.webp"
+ },
+ {
+  "id": "free_bookshelf",
+  "name": "Bookshelf",
+  "category": "Furniture",
+  "image": "free_bookshelf.webp"
+ },
+ {
+  "id": "free_wardrobe",
+  "name": "Wardrobe",
+  "category": "Furniture",
+  "image": "free_wardrobe.webp"
+ },
+ {
+  "id": "free_floor_lamp",
+  "name": "Floor lamp",
+  "category": "Furniture",
+  "image": "free_floor_lamp.webp"
+ },
+ {
+  "id": "free_mug",
+  "name": "Mug",
+  "category": "Everyday",
+  "image": "free_mug.webp"
+ },
+ {
+  "id": "free_bottle",
+  "name": "Bottle",
+  "category": "Everyday",
+  "image": "free_bottle.webp"
+ },
+ {
+  "id": "free_wine_glass",
+  "name": "Wine glass",
+  "category": "Everyday",
+  "image": "free_wine_glass.webp"
+ },
+ {
+  "id": "free_teapot",
+  "name": "Teapot",
+  "category": "Everyday",
+  "image": "free_teapot.webp"
+ },
+ {
+  "id": "free_books",
+  "name": "Books",
+  "category": "Everyday",
+  "image": "free_books.webp"
+ },
+ {
+  "id": "free_laptop",
+  "name": "Laptop",
+  "category": "Everyday",
+  "image": "free_laptop.webp"
+ },
+ {
+  "id": "free_phone",
+  "name": "Phone",
+  "category": "Everyday",
+  "image": "free_phone.webp"
+ },
+ {
+  "id": "free_crate",
+  "name": "Crate",
+  "category": "Everyday",
+  "image": "free_crate.webp"
+ },
+ {
+  "id": "free_barrel",
+  "name": "Barrel",
+  "category": "Everyday",
+  "image": "free_barrel.webp"
+ },
+ {
+  "id": "free_ball",
+  "name": "Ball",
+  "category": "Everyday",
+  "image": "free_ball.webp"
+ },
+ {
+  "id": "free_sword",
+  "name": "Sword",
+  "category": "Weapons",
+  "image": "free_sword.webp"
+ },
+ {
+  "id": "free_dagger",
+  "name": "Dagger",
+  "category": "Weapons",
+  "image": "free_dagger.webp"
+ },
+ {
+  "id": "free_staff",
+  "name": "Staff",
+  "category": "Weapons",
+  "image": "free_staff.webp"
+ },
+ {
+  "id": "free_spear",
+  "name": "Spear",
+  "category": "Weapons",
+  "image": "free_spear.webp"
+ },
+ {
+  "id": "free_axe",
+  "name": "Axe",
+  "category": "Weapons",
+  "image": "free_axe.webp"
+ },
+ {
+  "id": "free_war_hammer",
+  "name": "War hammer",
+  "category": "Weapons",
+  "image": "free_war_hammer.webp"
+ },
+ {
+  "id": "free_round_shield",
+  "name": "Round shield",
+  "category": "Weapons",
+  "image": "free_round_shield.webp"
+ },
+ {
+  "id": "free_kite_shield",
+  "name": "Kite shield",
+  "category": "Weapons",
+  "image": "free_kite_shield.webp"
+ },
+ {
+  "id": "free_bow",
+  "name": "Bow",
+  "category": "Weapons",
+  "image": "free_bow.webp"
+ },
+ {
+  "id": "free_wand",
+  "name": "Wand",
+  "category": "Weapons",
+  "image": "free_wand.webp"
+ },
+ {
+  "id": "free_pine",
+  "name": "Pine",
+  "category": "Outdoors",
+  "image": "free_pine.webp"
+ },
+ {
+  "id": "free_tree",
+  "name": "Tree",
+  "category": "Outdoors",
+  "image": "free_tree.webp"
+ },
+ {
+  "id": "free_bush",
+  "name": "Bush",
+  "category": "Outdoors",
+  "image": "free_bush.webp"
+ },
+ {
+  "id": "free_rocks",
+  "name": "Rocks",
+  "category": "Outdoors",
+  "image": "free_rocks.webp"
+ },
+ {
+  "id": "free_fence",
+  "name": "Fence",
+  "category": "Outdoors",
+  "image": "free_fence.webp"
+ },
+ {
+  "id": "free_bench",
+  "name": "Bench",
+  "category": "Outdoors",
+  "image": "free_bench.webp"
+ },
+ {
+  "id": "free_street_lamp",
+  "name": "Street lamp",
+  "category": "Outdoors",
+  "image": "free_street_lamp.webp"
+ },
+ {
+  "id": "free_door",
+  "name": "Door",
+  "category": "Outdoors",
+  "image": "free_door.webp"
+ },
+ {
+  "id": "free_window",
+  "name": "Window",
+  "category": "Outdoors",
+  "image": "free_window.webp"
+ },
+ {
+  "id": "free_stairs",
+  "name": "Stairs",
+  "category": "Outdoors",
+  "image": "free_stairs.webp"
+ },
+ {
+  "id": "free_column",
+  "name": "Column",
+  "category": "Outdoors",
+  "image": "free_column.webp"
+ }
+]

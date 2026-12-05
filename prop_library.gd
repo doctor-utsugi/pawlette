@@ -1,17 +1,13 @@
 class_name PropLibrary
 extends RefCounted
 
-## PoseForge's 1340 props, shipped in the app: pose3d/props.json lists them,
-## props.bin holds each as a .glb and props_thumbs.bin its picture (tools/poseforge/).
+## 3D objects: the app's own (figures/, tools/figures/make_props.py), the pose library plugin's and
+## model packs'. Each folder has props.json, props.bin (a .glb each) and props_thumbs.bin.
 
 
 static var _list: Array = []
 static var _packs := {}  # path -> [FileAccess, {name: [offset, size]}]
 static var _thumb_tex := {}
-
-
-static func _path(file: String) -> String:
-	return PoseLibrary.dir().path_join(file)
 
 
 static func forget() -> void:
@@ -21,10 +17,19 @@ static func forget() -> void:
 
 
 static func all() -> Array:
-	if _list.is_empty() and FileAccess.file_exists(_path("props.json")):
-		_list = JSON.parse_string(FileAccess.get_file_as_string(_path("props.json")))
-		for p: Dictionary in _list:
-			p["description"] = p["category"]
+	if _list.is_empty():
+		var seen := {}
+		for from: String in [PoseLibrary.FREE, PoseLibrary.dir()] + Plugins.dirs_of("model_pack"):
+			if not FileAccess.file_exists(from.path_join("props.json")):
+				continue
+			var listed: Variant = JSON.parse_string(FileAccess.get_file_as_string(from.path_join("props.json")))
+			for p: Variant in listed if listed is Array else []:
+				if not (p is Dictionary and p.get("name") is String and p.get("category") is String) or seen.has(str(p.get("id", ""))):
+					continue
+				seen[str(p.get("id", ""))] = true
+				p["description"] = p["category"]
+				p["dir"] = from
+				_list.append(p)
 	return _list
 
 
@@ -44,7 +49,10 @@ static func categories() -> Array:
 
 
 static func bytes(id: String) -> PackedByteArray:
-	return _read(_path("props.bin"), "DCPR", id)
+	for p: Dictionary in all():
+		if p["id"] == id:
+			return _read(str(p["dir"]).path_join("props.bin"), "DCPR", id)
+	return PackedByteArray()
 
 
 static func thumb(entry: Dictionary) -> Texture2D:
@@ -53,7 +61,7 @@ static func thumb(entry: Dictionary) -> Texture2D:
 		return null
 	if not _thumb_tex.has(name):
 		var img := Image.new()
-		var data := _read(_path("props_thumbs.bin"), "DCTH", name)
+		var data := _read(str(entry.get("dir", PoseLibrary.FREE)).path_join("props_thumbs.bin"), "DCTH", name)
 		_thumb_tex[name] = ImageTexture.create_from_image(img) if not data.is_empty() and img.load_webp_from_buffer(data) == OK else null
 	return _thumb_tex[name]
 

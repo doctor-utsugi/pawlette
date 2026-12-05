@@ -252,6 +252,7 @@ func build(scale: float) -> void:
 	add_page("wheel", "Wheel", "Color_wheel_tab", _wheel)
 	add_page("values", "Values", "Color_more", more)
 	add_page("approx", "Approx", "Color_approx", approx_box)
+	add_page("harmony", "Harmony", "Color_harmony", _build_harmony())
 	# CSP's colour mixing palette: paint mixed on a sheet, picked back up.
 	mix_pad = MixPad.new()
 	mix_pad.setup(scale)
@@ -362,10 +363,60 @@ func add_page(key: String, label: String, ui_name: String, page: Control) -> voi
 	page.visible = key == _tab
 
 
+## The colours that go with the one in use, by their place on the hue circle.
+const HARMONIES := [["COMPLEMENTARY", [0, 180]], ["ANALOGOUS", [-30, 0, 30]], ["TRIAD", [0, 120, 240]],
+		["SPLIT COMPLEMENTARY", [0, 150, 210]], ["TETRAD", [0, 90, 180, 270]]]
+
+var _harmony: Array[Button] = []
+
+
+func _build_harmony() -> VBoxContainer:
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", roundi(3 * ui_scale))
+	for scheme: Array in HARMONIES:
+		var caption := Label.new()
+		caption.text = scheme[0]
+		caption.theme_type_variation = "Caption"
+		page.add_child(caption)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", roundi(2 * ui_scale))
+		page.add_child(row)
+		for turn: int in scheme[1]:
+			var b := Button.new()
+			b.focus_mode = Control.FOCUS_NONE
+			b.custom_minimum_size = Vector2(0, 22) * ui_scale
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.set_meta("turn", turn)
+			b.set_meta("ui_name", "Harmony_%d" % _harmony.size())
+			b.pressed.connect(func() -> void: _emit(b.get_meta("color", Color.BLACK)))
+			row.add_child(b)
+			_harmony.append(b)
+	return page
+
+
+## The swatches stay put while one of them is picked, so the set can be gone through.
+func _paint_harmony(c: Color) -> void:
+	if _harmony.is_empty() or _harmony.any(func(b: Button) -> bool: return b.has_meta("color") and (b.get_meta("color") as Color).to_html(false) == c.to_html(false)):
+		return
+	for b in _harmony:
+		var turned := Color.from_hsv(fposmod(c.h + float(b.get_meta("turn")) / 360.0, 1.0), c.s, c.v)
+		b.set_meta("color", turned)
+		b.tooltip_text = "#" + turned.to_html(false)
+		var skin := StyleBoxFlat.new()
+		skin.bg_color = turned
+		skin.border_color = UiTheme.EDGE
+		skin.set_border_width_all(maxi(1, roundi(ui_scale)))
+		skin.set_corner_radius_all(roundi(3 * ui_scale))
+		for state: String in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(state, skin)
+
+
 func show_page(key: String) -> void:
 	_tab = key
 	for k in _pages:
 		_pages[k].visible = k == _tab
+	if _tab == "harmony":
+		_paint_harmony(_last_sub if _last_slot == "sub" else _last_main)
 	for b in _tabs.get_children():
 		b.set_pressed_no_signal(b.get_meta("ui_name") == {"wheel": "Color_wheel_tab", "values": "Color_more", "approx": "Color_approx"}.get(key, "Color_" + key))
 	if _tab == "approx":
@@ -387,6 +438,7 @@ func show_colors(main: Color, sub: Color, slot: String) -> void:
 		mix_pad.color = sub if slot == "sub" else main
 	_paint_mix(main, sub)
 	_paint_approx(sub if slot == "sub" else main)
+	_paint_harmony(sub if slot == "sub" else main)
 	show_slots(main, sub, slot)
 	var c := sub if slot == "sub" else main
 	_quiet = true

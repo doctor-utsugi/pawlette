@@ -11,7 +11,7 @@ signal closed
 
 ## The actions a finger tap or the pen's button can be given; "none" leaves
 ## it doing nothing.
-const GESTURE_ACTIONS := ["none", "undo", "redo", "palette", "eraser", "eyedropper", "fit", "actual", "flip_view", "pen", "select", "next_frame", "prev_frame", "play"]
+const GESTURE_ACTIONS := ["none", "undo", "redo", "palette", "radial_menu", "eraser", "eyedropper", "fit", "actual", "flip_view", "pen", "select", "next_frame", "prev_frame", "play"]
 
 var settings: Settings
 var actions: Dictionary  # action -> label, from main.gd

@@ -23,6 +23,65 @@ static func parse(bytes: PackedByteArray, ext := "") -> Array[Color]:
 	return []
 
 
+const TWINS := 0.11  # RGB distance under which two colours read as one
+
+## Up to `count` main colours of a picture, most used first, near twins and clear pixels left out.
+static func from_image(img: Image, count: int) -> Array[Color]:
+	var small := img.duplicate() as Image
+	small.convert(Image.FORMAT_RGBA8)
+	var k := minf(1.0, 96.0 / maxi(small.get_width(), small.get_height()))
+	small.resize(maxi(1, roundi(small.get_width() * k)), maxi(1, roundi(small.get_height() * k)), Image.INTERPOLATE_NEAREST)
+	var data := small.get_data()
+	var first: Array = []
+	for i in range(0, data.size(), 4):
+		if data[i + 3] >= 128:
+			first.append(Vector3i(data[i], data[i + 1], data[i + 2]))
+	var boxes: Array = [first] if not first.is_empty() else []
+	while boxes.size() < count * 2:  # spare ones, for those that come out alike
+		var pick := -1
+		var channel := 0
+		var worst := 0.0
+		for b in boxes.size():
+			var low := Vector3i(255, 255, 255)
+			var high := Vector3i.ZERO
+			for p: Vector3i in boxes[b]:
+				low = low.min(p)
+				high = high.max(p)
+			var span := high - low
+			var axis := span.max_axis_index()
+			var score: float = span[axis] * sqrt(boxes[b].size())
+			if span[axis] > 8 and score > worst:
+				worst = score
+				pick = b
+				channel = axis
+		if pick < 0:
+			break
+		var box: Array = boxes[pick]
+		box.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return a[channel] < b[channel])
+		# Cut between the two values round the middle's, so one flat colour is never split.
+		var cut := box.size() / 2
+		while cut < box.size() and box[cut][channel] == box[cut - 1][channel]:
+			cut += 1
+		if cut >= box.size():
+			cut = box.size() / 2
+			while cut > 1 and box[cut][channel] == box[cut - 1][channel]:
+				cut -= 1
+		boxes[pick] = box.slice(0, cut)
+		boxes.append(box.slice(cut))
+	boxes.sort_custom(func(a: Array, b: Array) -> bool: return a.size() > b.size())
+	var out: Array[Color] = []
+	for box: Array in boxes:
+		var sum := Vector3i.ZERO
+		for p: Vector3i in box:
+			sum += p
+		var c := Vector3(sum) / box.size()
+		var colour := Color8(roundi(c.x), roundi(c.y), roundi(c.z))
+		if out.size() < count and not out.any(func(o: Color) -> bool:
+				return Vector3(o.r - colour.r, o.g - colour.g, o.b - colour.b).length() < TWINS):
+			out.append(colour)
+	return out
+
+
 ## "R G B name" a line, after a "GIMP Palette" header; # starts a comment.
 static func gpl(text: String) -> Array[Color]:
 	var out: Array[Color] = []

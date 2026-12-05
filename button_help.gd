@@ -41,8 +41,8 @@ const TEXTS := {
 ## or its label. "" when it has nothing to say.
 static func of(b: Button) -> String:
 	if b.has_meta("tool"):
-		var entry: Array = ToolHelp.TEXTS.get(int(b.get_meta("tool")), [])
-		if not entry.is_empty():
+		var entry := ToolHelp.of(int(b.get_meta("tool")))
+		if entry[1] != "":
 			return "%s: %s" % [entry[0], str(entry[1]).get_slice(".", 0)]
 	var key := str(b.get_meta("ui_name", ""))
 	if TEXTS.has(key):

@@ -18,6 +18,8 @@ mod pose_scan;
 mod icc;
 mod effects;
 mod upscale;
+mod flats;
+mod matte;
 
 use godot::prelude::*;
 

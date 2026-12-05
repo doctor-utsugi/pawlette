@@ -15,6 +15,7 @@ var _objects: VBoxContainer
 var _lit := []  # [button, func(pose) -> bool]: the toggles and choices that read pressed
 var _slid := []  # [slider, func(pose) -> float]
 var _dragging := false  # a camera slider's drag: one undo step
+var _fits: Array[Control] = []  # the hair's sliders, shown while a loose style is worn
 
 ## [words, icon, action]
 const ADD := [
@@ -56,12 +57,24 @@ func build(canvas: Node, scale: float, row_height: float) -> Dictionary:
 	_lights("pose_bone", func(_p: Dictionary) -> bool: return main.bone_box.visible)
 	slots["bone"] = fig
 
+	var hair := aux.block("hair", "Hair", "scissors", not "hair" in folded)
+	_buttons(hair, 1, [["Choose hairstyle", "library", "pose_hair"]])
+	for t: Array in [["Size", "%", 50.0, 180.0, "size", 100.0], ["Height", "%", -60.0, 60.0, "up", 100.0], ["Forward", "%", -60.0, 60.0, "forward", 100.0],
+			["Turn", "°", -180.0, 180.0, "turn", 1.0], ["Tilt", "°", -45.0, 45.0, "tilt", 1.0]]:
+		var key: String = t[4]
+		var per: float = t[5]  # the slider's numbers for one of the pose's
+		var rest := 1.0 if key == "size" else 0.0
+		_slider(hair, t[0], t[1], t[2], t[3], key, func(p: Dictionary) -> float: return float(p.get("hair_fit", {}).get(key, rest)) * per,
+				func(v: float) -> float: return v / per, "hair_fit")
+
 	var hands := aux.block("hands", "Hands", "hand", not "hands" in folded)
 	_choices(hands, 2, PoseView.HAND_ORDER, ["Relaxed", "Open", "Fist", "Point"], "Hands_",
 			func(p: Dictionary) -> Variant: return p.get("hands", {}).get("l", "relaxed"), "pose_hands",
 			func(next: Dictionary, v: Variant) -> void: next["hands"] = {"l": v, "r": v})
-	_buttons(hands, 2, [["Each finger", "grab", "pose_fingers"], ["From photo", "camera", "pose_scan_hand"],
-			["Hand poses", "library", "pose_hand_library"]])
+	var more := [["Each finger", "grab", "pose_fingers"], ["From photo", "camera", "pose_scan_hand"]]
+	if not PoseLibrary.poses("hand").is_empty():
+		more.append(["Hand poses", "library", "pose_hand_library"])
+	_buttons(hands, 2, more)
 	_lights("pose_fingers", func(_p: Dictionary) -> bool: return main.fingers_box.visible)
 	slots["fingers"] = hands
 
@@ -84,7 +97,10 @@ func build(canvas: Node, scale: float, row_height: float) -> Dictionary:
 
 	var scene := aux.block("scene", "Scene objects", "box", not "scene" in folded)
 	_buttons(scene, 2, ADD)
-	_buttons(scene, 2, [["Objects...", "library", "pose_props"], ["Copy figure", "users", "pose_copy_figure"]])
+	var extra := [["Copy figure", "users", "pose_copy_figure"]]
+	if not PropLibrary.all().is_empty():
+		extra.push_front(["Objects...", "library", "pose_props"])
+	_buttons(scene, 2, extra)
 	_objects = VBoxContainer.new()
 	_objects.add_theme_constant_override("separation", roundi(2 * scale))
 	scene.add_child(_objects)
@@ -187,7 +203,8 @@ func _choices(parent: Control, columns: int, values: Array, names: Array, prefix
 		_lit.append([b, func(p: Dictionary) -> bool: return now.call(p) == value])
 
 
-func _slider(parent: Control, words: String, suffix: String, low: float, high: float, key: String, read: Callable, write: Callable) -> void:
+## `under` names the pose's dictionary that holds `key` ("": the pose itself).
+func _slider(parent: Control, words: String, suffix: String, low: float, high: float, key: String, read: Callable, write: Callable, under := "") -> void:
 	var s := ValueSlider.new()
 	s.ui_scale = ui_scale
 	s.label = words
@@ -206,13 +223,20 @@ func _slider(parent: Control, words: String, suffix: String, low: float, high: f
 			main._checkpoint()
 			_dragging = true
 		var next: Dictionary = pose.duplicate(true)
-		next[key] = write.call(v)
+		if under == "":
+			next[key] = write.call(v)
+		else:
+			var held: Dictionary = next.get(under, {})
+			held[key] = write.call(v)
+			next[under] = held
 		main._set_pose(next))
 	s.released.connect(func(_v: float) -> void:
 		_dragging = false
-		main._log_op("pose_camera"))
+		main._log_op("pose_camera" if under == "" else "pose_hair"))
 	parent.add_child(s)
 	_slid.append([s, read])
+	if under == "hair_fit":
+		_fits.append(s)
 
 
 func _pose() -> Variant:
@@ -229,6 +253,8 @@ func refresh() -> void:
 	if not _dragging:
 		for slid: Array in _slid:
 			(slid[0] as ValueSlider).set_value_quietly(slid[1].call(pose))
+	for s in _fits:
+		s.visible = not String(pose.get("hair", "")) in ["", PoseHair.NONE]
 	var props: Array = pose.get("props", [])
 	var picked := int(pose.get("picked", -1))
 	var sig := "%d|%s|%s" % [picked, str(pose.get("model", "")), ",".join(props.map(func(p: Dictionary) -> String: return "%s%s" % [PoseObjectsPanel.name_of(p, 0), p.get("hidden", false)]))]

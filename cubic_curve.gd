@@ -1,4 +1,4 @@
-# Pawlette - (c) 2026 Doctor Utsugi. All rights reserved. See LICENSE.
+# Pawlette - (c) 2026 Doctor Utsugi. GPL-3.0, see LICENSE.
 class_name CubicCurve
 extends RefCounted
 

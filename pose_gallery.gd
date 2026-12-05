@@ -10,6 +10,7 @@ signal model_added(id: String)  # another figure of that model (the 3D mode's "+
 signal anim_frame(anim: Dictionary, frame: int, first: bool)  # an animation's frame as the pose; `first`: just picked
 signal anim_released  # the frame slider let go
 signal prop_chosen(id: String)  # a PropLibrary entry, for the pose layer's objects
+signal hair_chosen(id: String)  # a PoseHair style, "" as the figure was made, or PoseHair.NONE
 signal save_pose_requested(whole: bool)  # under Mine: the whole scene, or the figure's pose alone
 signal scene_chosen(entry: Dictionary)  # one of the user's saved scenes (its "scene" set)
 
@@ -17,6 +18,7 @@ const PAGE := 60
 
 var tab := "body"
 var model_id := ""
+var hair: Variant = null  # the posed figure's hairstyle; null: no figure to put one on, so no Hair tab
 var _words := ""
 var _category := ""
 var _page := 0
@@ -59,8 +61,19 @@ func build(current_model: String, ui_scale: float, start_tab := "body", thumb_si
 	var tabs := [["fav", "Favourites", "star"], ["mine", "Mine", "bookmark"], ["body", "Body", "person-standing"], ["hand", "Hands", "hand"]]
 	if AnimLibrary.has_anims():
 		tabs.append(["anim", "Anim", "film"])
-	for t in tabs + [["models", "Models", "users"], ["props", "Objects", "box"]]:
+	tabs += [["models", "Models", "users"], ["hair", "Hair", "scissors"], ["props", "Objects", "box"]]
+	var has := {"fav": not _favs().is_empty(), "body": not PoseLibrary.poses("body").is_empty(),
+			"hand": not PoseLibrary.poses("hand").is_empty(), "models": not PoseLibrary.models().is_empty(),
+			"props": not PropLibrary.all().is_empty(),  # Mine always shows: saving is done there
+			"hair": hair != null and not PoseHair.list().is_empty()}
+	if not has.get(tab, true):
+		for t in tabs:
+			if t[0] != "fav" and has.get(t[0], true):
+				tab = t[0]
+				break
+	for t in tabs:
 		var b := Button.new()
+		b.visible = has.get(t[0], true)
 		b.text = {"anim": "Animations", "models": "Figures"}.get(t[0], t[1]) if side_tabs else t[1]
 		b.icon = UiTheme.icon(t[2])
 		if side_tabs:
@@ -195,8 +208,8 @@ func _small_button(icon: String, ui_name: String, cb: Callable) -> Button:
 
 
 func _pick_category() -> void:
-	var cats := [""] + Array(PropLibrary.categories() if tab == "props" else AnimLibrary.categories() if tab == "anim" else PoseLibrary.categories())
-	var names := cats.map(func(c: String) -> String: return c.capitalize() if c != "" else "All")
+	var cats := [""] + _categories()
+	var names := cats.map(_category_name)
 	PickPanel.of(self, "Category", cats, names, _category, _set_category)
 
 
@@ -208,7 +221,21 @@ func _set_category(category: String) -> void:
 
 
 func _show_category() -> void:
-	_cat_button.text = "Category: " + (_category.capitalize() if _category != "" else "All")
+	_cat_button.text = "Category: " + _category_name(_category)
+
+
+## The categories of what the tab lists.
+func _categories() -> Array:
+	match tab:
+		"models": return PoseLibrary.model_categories()
+		"props": return Array(PropLibrary.categories())
+		"anim": return Array(AnimLibrary.categories())
+		"body": return Array(PoseLibrary.categories())
+	return []
+
+
+func _category_name(category: String) -> String:
+	return {"": "All", "intermediate": "Semi-anime"}.get(category, category.capitalize())
 
 
 ## In the window a handful of categories are buttons side by side; many stay behind one.
@@ -218,9 +245,9 @@ func _show_chips() -> void:
 	for c in _chips.get_children():
 		_chips.remove_child(c)
 		c.queue_free()
-	var cats: Array = []
-	if tab in ["body", "props", "anim"]:
-		cats = Array(PropLibrary.categories() if tab == "props" else AnimLibrary.categories() if tab == "anim" else PoseLibrary.categories())
+	var cats := _categories()
+	if tab == "models" and cats.size() < 2:
+		cats = []
 	var few := not cats.is_empty() and cats.size() <= 8
 	_chips.visible = few
 	_cat_button.visible = not few and not cats.is_empty()
@@ -229,7 +256,7 @@ func _show_chips() -> void:
 	var group := ButtonGroup.new()
 	for c: String in [""] + cats:
 		var b := Button.new()
-		b.text = c.capitalize() if c != "" else "All"
+		b.text = _category_name(c)
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = c == _category
@@ -238,6 +265,38 @@ func _show_chips() -> void:
 		b.set_meta("ui_name", "PoseCat_" + (c if c != "" else "all"))
 		b.pressed.connect(_set_category.bind(c))
 		_chips.add_child(b)
+
+
+## The hairstyles, after the figure's own and none at all; the one worn is marked.
+func _fill_hair() -> void:
+	var styles := [{"id": "", "name": "As made"}, {"id": PoseHair.NONE, "name": "No hair"}] + PoseHair.list()
+	var credit := PoseHair.credit(str(hair))
+	_page_label.text = "%d hairstyles" % PoseHair.list().size() + (" · " + credit if credit != "" else "")
+	for style: Dictionary in styles:
+		var id: String = style["id"]
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_pressed = id == hair
+		b.focus_mode = Control.FOCUS_NONE
+		var who := PoseHair.credit(id)
+		b.tooltip_text = who if who != "" else style["name"]
+		b.custom_minimum_size = Vector2(_cell(), _cell())
+		b.set_meta("ui_name", "PoseHair_" + (id if id != "" else "own"))
+		var look := PoseHair.thumb(id) if id != "" and id != PoseHair.NONE else null
+		if look:
+			var picture := TextureRect.new()
+			picture.texture = look
+			picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(8 * _scale))
+			b.add_child(picture)
+		else:
+			b.text = style["name"]
+		b.pressed.connect(func() -> void:
+			hair = id
+			hair_chosen.emit(id))
+		_grid.add_child(b)
 
 
 func _cell() -> float:
@@ -260,8 +319,8 @@ func _fill() -> void:
 	_figure_head.visible = false
 	_entry_head.visible = false
 	_figure_grid.visible = false
-	_search.visible = tab != "models"
-	_cat_button.visible = tab in ["body", "props", "anim"]
+	_search.visible = not tab in ["models", "hair"]
+	_cat_button.visible = tab in ["models", "body", "props", "anim"]
 	_frame_slider.visible = tab == "anim" and not _anim.is_empty()
 	var side := _thumb_side * _scale
 	_grid.columns = _columns()
@@ -270,8 +329,9 @@ func _fill() -> void:
 	for turn in _foot_turns:
 		turn.visible = false
 	if tab == "models":
-		_page_label.text = "%d figures" % PoseLibrary.models().size()
-		for m: Dictionary in PoseLibrary.models():
+		var shown := PoseLibrary.models().filter(func(m: Dictionary) -> bool: return _category == "" or m["category"] == _category)
+		_page_label.text = "%d figures" % shown.size()
+		for m: Dictionary in shown:
 			var b := Button.new()
 			b.toggle_mode = true
 			b.button_pressed = m["id"] == model_id
@@ -290,7 +350,7 @@ func _fill() -> void:
 				b.set_meta("picture", true)
 				b.custom_minimum_size = Vector2(_cell(), _cell())
 			else:
-				b.text = "%s\n%s" % [m["name"], String(m["category"]).capitalize()]
+				b.text = "%s\n%s" % [m["name"], _category_name(m["category"])]
 				b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				b.custom_minimum_size = Vector2(_cell(), 56 * _scale)
 			b.pressed.connect(func() -> void:
@@ -298,6 +358,9 @@ func _fill() -> void:
 				model_id = m["id"]
 				model_chosen.emit(m["id"]))
 			_grid.add_child(_model_cell(m, b))
+		return
+	if tab == "hair":
+		_fill_hair()
 		return
 	var all := _entries()
 	if tab == "mine":
@@ -472,6 +535,8 @@ func _toggle_fav(kind: String, id: String) -> void:
 	else:
 		list.append(key)
 	store.set_value("pose", "favorites", list)
+	if _tabs.has("fav"):  # its tab comes with the first favourite, and stays while shown
+		_tabs["fav"].visible = not list.is_empty() or tab == "fav"
 	if tab == "fav":
 		_fill.call_deferred()
 

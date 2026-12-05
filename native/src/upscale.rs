@@ -179,6 +179,16 @@ type Job = (Arc<Shared>, JoinHandle<Vec<u8>>);
 static JOBS: Mutex<Option<HashMap<i64, Job>>> = Mutex::new(None);
 static NEXT: AtomicI64 = AtomicI64::new(1);
 
+/// Runs `work` on its own thread; the id to follow it by.
+fn spawn(work: impl FnOnce(&Shared) -> Vec<u8> + Send + 'static) -> i64 {
+    let shared = Arc::new(Shared::default());
+    let seen = shared.clone();
+    let handle = std::thread::spawn(move || work(&seen));
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    JOBS.lock().unwrap().get_or_insert_with(Default::default).insert(id, (shared, handle));
+    id
+}
+
 #[derive(GodotClass)]
 #[class(no_init)]
 struct Upscale {}
@@ -196,18 +206,41 @@ impl Upscale {
             return 0;
         }
         let model = model.to_vec();
-        let shared = Arc::new(Shared::default());
-        let seen = shared.clone();
-        let handle = std::thread::spawn(move || {
-            run(&model, &px, l, threads.max(1) as usize, &seen).unwrap_or_else(|e| {
+        spawn(move |seen| {
+            run(&model, &px, l, threads.max(1) as usize, seen).unwrap_or_else(|e| {
                 eprintln!("PENPLUGIN tiled_image failed: {e}");
                 seen.failed.store(true, Ordering::Relaxed);
                 Vec::new()
             })
-        });
-        let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        JOBS.lock().unwrap().get_or_insert_with(Default::default).insert(id, (shared, handle));
-        id
+        })
+    }
+
+    /// The `flats` engine over an RGBA image, a job as `start`'s.
+    #[func]
+    fn start_flats(rgba: PackedByteArray, width: i32, height: i32, gap: i32) -> i64 {
+        let (w, h, px) = (width.max(0) as usize, height.max(0) as usize, rgba.to_vec());
+        if w == 0 || h == 0 || px.len() != w * h * 4 {
+            return 0;
+        }
+        spawn(move |_| crate::flats::run(&px, w, h, gap.clamp(0, 32) as usize))
+    }
+
+    /// The `matte` engine over an RGBA image, a job as `start`'s.
+    #[func]
+    #[allow(clippy::too_many_arguments)]
+    fn start_matte(model: PackedByteArray, rgba: PackedByteArray, width: i32, height: i32, side: i32, mean: Vector3, std: Vector3) -> i64 {
+        let (w, h, side, px) = (width.max(0) as usize, height.max(0) as usize, side.max(0) as usize, rgba.to_vec());
+        if w == 0 || h == 0 || side == 0 || px.len() != w * h * 4 {
+            return 0;
+        }
+        let model = model.to_vec();
+        spawn(move |seen| {
+            crate::matte::run(&model, &px, w, h, side, [mean.x, mean.y, mean.z], [std.x, std.y, std.z]).unwrap_or_else(|e| {
+                eprintln!("PENPLUGIN matte failed: {e}");
+                seen.failed.store(true, Ordering::Relaxed);
+                Vec::new()
+            })
+        })
     }
 
     /// 0..1 of the tiles worked, -1 if the model failed.

@@ -17,6 +17,9 @@ import sys
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import anime  # noqa: E402
+
 OUT = pathlib.Path(__file__).resolve().parents[2] / "figures"
 SIDES = (("Left", "L"), ("Right", "R"))
 FINGERS = ("Thumb", "Index", "Middle", "Ring", "Pinky")
@@ -236,6 +239,15 @@ def reshape(v, joints, weight, shape):
     return pose_mesh(v, joints, weight, {b: np.eye(3) for b in BONES}, scale)
 
 
+def anime_parts(data, v, weight, style):
+    """surfaces() in a suit, with the anime face and hair in place of the plain eyes."""
+    parts = surfaces(data, v, weight)[:3]  # skin, suit and the eyeballs
+    _, verts, tris, source = parts[0]
+    head = verts[weight[source][:, [INDEX["Head"], INDEX["HeadTop_End"]]].sum(axis=1) > 0.5]
+    drawn = anime.eyes_on(data, v, style, anime.Surface(verts, tris))
+    return parts + [(m, pv, pt, None) for m, pv, pt in drawn + [anime.hair(data, v, style, head)]]
+
+
 # ---------------------------------------------------------------- meshes and files
 
 
@@ -264,6 +276,26 @@ def smoothed(data, v, weight, rounds=150):
     return out
 
 
+def even_edge(verts, tris, suit, rounds=12):
+    """The line where the suit ends, without the mesh's zigzag."""
+    sides = {}
+    for tri, covered in zip(tris, suit):
+        for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
+            sides.setdefault((min(a, b), max(a, b)), set()).add(bool(covered))
+    line = {}
+    for (a, b), found in sides.items():
+        if len(found) == 2:
+            line.setdefault(a, []).append(b)
+            line.setdefault(b, []).append(a)
+    out = verts.copy()
+    for _ in range(rounds):
+        moved = out.copy()
+        for i, near in line.items():
+            moved[i] = (out[i] + out[near].mean(axis=0)) / 2
+        out = moved
+    return out
+
+
 def surfaces(data, v, covered=None):
     """[(material, verts, triangles, source vertex of each, or None)]; with `covered` (the
     weights), the torso and thighs are a suit."""
@@ -277,6 +309,7 @@ def surfaces(data, v, covered=None):
     if covered is not None:
         _, verts, tris, source = out[0]
         suit = np.isin(np.argmax(covered[source], axis=1), [INDEX[b] for b in COVERED])[tris].all(axis=1)
+        verts = even_edge(verts, tris, suit)
         out[0:1] = [("skin", verts, tris[~suit], source), ("suit", verts, tris[suit], source)]
     iris, pupil = [], []
     for name in ("helper-l-eye", "helper-r-eye"):
@@ -305,10 +338,13 @@ def normals(verts, tris):
 
 
 COLOURS = {"skin": (0.62, 0.47, 0.39), "eye": (0.85, 0.85, 0.84), "iris": (0.12, 0.08, 0.05), "pupil": (0.01, 0.01, 0.01),
-           "suit": (0.08, 0.12, 0.2)}
+           "suit": (0.08, 0.12, 0.2), "iris_low": (0.2, 0.45, 0.6), "glint": (1.0, 1.0, 1.0), "lash": (0.015, 0.01, 0.012),
+           "brow": (0.07, 0.035, 0.025), "lip": (0.22, 0.07, 0.07), "hair_woman": (0.14, 0.05, 0.03), "hair_man": (0.025, 0.03, 0.07)}
+# The anime figures' own eyes: a coloured iris, a fairer skin.
+ANIME_COLOURS = {"skin": (0.78, 0.57, 0.47), "iris": (0.035, 0.09, 0.2)}
 
 
-def write_glb(path, parts, joints, weight):
+def write_glb(path, parts, joints, weight, colours=COLOURS):
     blob = bytearray()
     views, accessors = [], []
 
@@ -324,14 +360,14 @@ def write_glb(path, parts, joints, weight):
         accessors.append(a)
         return len(accessors) - 1
 
-    primitives, materials = [], []
+    primitives, materials, hair = [], [], []
     for material, verts, tris, source in parts:
         w = weight[source] if source is not None else np.eye(len(BONES))[[INDEX["Head"]] * len(verts)]
         top = np.argsort(-w, axis=1)[:, :4]
         picked = np.take_along_axis(w, top, axis=1)
         picked /= picked.sum(axis=1, keepdims=True)
         top[picked == 0] = 0
-        primitives.append({
+        (hair if material.startswith("hair") else primitives).append({
             "attributes": {
                 "POSITION": add((verts * 0.1).astype("<f4"), "VEC3", 5126, True),
                 "NORMAL": add(normals(verts, tris).astype("<f4"), "VEC3", 5126),
@@ -342,7 +378,7 @@ def write_glb(path, parts, joints, weight):
             "material": len(materials),
         })
         materials.append({"name": material, "pbrMetallicRoughness": {
-            "baseColorFactor": list(COLOURS[material]) + [1.0], "metallicFactor": 0.0, "roughnessFactor": 0.75}})
+            "baseColorFactor": list(colours[material]) + [1.0], "metallicFactor": 0.0, "roughnessFactor": 0.75}})
     inverse = []
     for b in BONES:
         m = np.eye(4)
@@ -357,10 +393,16 @@ def write_glb(path, parts, joints, weight):
         if kids:
             node["children"] = kids
         nodes.append(node)
+    roots = [0, len(nodes)]
     nodes.append({"name": "Body", "mesh": 0, "skin": 0})
+    meshes = [{"primitives": primitives}]
+    if hair:  # its own node, so another hairstyle can take its place
+        roots.append(len(nodes))
+        nodes.append({"name": "Hair", "mesh": 1, "skin": 0})
+        meshes.append({"primitives": hair})
     gltf = {"asset": {"version": "2.0", "generator": "Pawlette make_figures", "copyright": "CC0, from MakeHuman data"},
-            "scene": 0, "scenes": [{"nodes": [0, len(nodes) - 1]}], "nodes": nodes,
-            "meshes": [{"primitives": primitives}], "materials": materials,
+            "scene": 0, "scenes": [{"nodes": roots}], "nodes": nodes,
+            "meshes": meshes, "materials": materials,
             "skins": [{"joints": list(range(len(BONES))), "inverseBindMatrices": skin_matrices, "skeleton": 0}],
             "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}
     text = json.dumps(gltf, separators=(",", ":")).encode()
@@ -372,7 +414,7 @@ def write_glb(path, parts, joints, weight):
         f.write(struct.pack("<I4s", len(blob), b"BIN\0") + blob)
 
 
-def render(parts, size, yaw=0.0):
+def render(parts, size, yaw=0.0, colours=COLOURS):
     """A shaded picture of the surfaces on a clear background."""
     s = size * 2
     c, k = np.cos(yaw), np.sin(yaw)
@@ -390,7 +432,7 @@ def render(parts, size, yaw=0.0):
         n = normals(p, tris)
         shade = 0.35 + 0.65 * np.clip(n @ light, 0, 1)
         xy = np.stack([(p[:, 0] - mid[0]) * fit + s / 2, s / 2 - (p[:, 1] - mid[1]) * fit], axis=1)
-        colour = np.clip(np.array(COLOURS[material]) ** (1 / 2.2) * 255, 0, 255)
+        colour = np.clip(np.array(colours[material]) ** (1 / 2.2) * 255, 0, 255)
         for t in tris:
             a, b, d = xy[t]
             x0, y0 = np.maximum(np.floor(np.min([a, b, d], axis=0)).astype(int), 0)
@@ -501,10 +543,89 @@ def euler_xyz(m):
     return np.arctan2(m[2, 1], m[1, 1]), y, 0.0
 
 
+# ---------------------------------------------------------------- hands
+
+# id, name, then each finger's bend at its three joints in degrees (thumb, index, middle, ring, little).
+CURLED, EASY, STRAIGHT = (80, 95, 70), (15, 22, 15), (0, 0, 0)
+TUCKED, ACROSS, UP = (35, 45, 50), (20, 20, 20), (-32, -8, 0)  # UP: the thumb sticks out
+HANDS = (
+    ("open", "Open", STRAIGHT, STRAIGHT, STRAIGHT, STRAIGHT, STRAIGHT),
+    ("relaxed", "Relaxed", (8, 10, 10), EASY, (20, 28, 18), (25, 32, 22), (30, 36, 25)),
+    ("fist", "Fist", TUCKED, CURLED, CURLED, CURLED, CURLED),
+    ("point", "Pointing", TUCKED, STRAIGHT, CURLED, CURLED, CURLED),
+    ("victory", "Victory", TUCKED, STRAIGHT, STRAIGHT, CURLED, CURLED),
+    ("three", "Three", TUCKED, STRAIGHT, STRAIGHT, STRAIGHT, CURLED),
+    ("thumbs_up", "Thumb up", UP, CURLED, CURLED, CURLED, CURLED),
+    ("ok", "OK sign", (20, 30, 30), (45, 60, 35), (8, 10, 8), (12, 14, 10), (18, 18, 12)),
+    ("pinch", "Pinch", (20, 25, 25), (40, 50, 35), (55, 70, 45), (65, 80, 50), (70, 85, 55)),
+    ("grip", "Holding a rod", (25, 30, 30), (55, 70, 40), (60, 72, 42), (62, 74, 44), (64, 76, 46)),
+    ("cup", "Holding a cup", (15, 18, 15), (30, 40, 25), (35, 45, 28), (40, 48, 30), (45, 50, 32)),
+    ("claw", "Claw", ACROSS, (10, 70, 55), (10, 70, 55), (10, 70, 55), (10, 70, 55)),
+    ("horns", "Horns", TUCKED, STRAIGHT, CURLED, CURLED, STRAIGHT),
+    ("call", "Phone call", UP, CURLED, CURLED, CURLED, STRAIGHT),
+    ("gun", "Finger gun", UP, STRAIGHT, CURLED, CURLED, CURLED),
+)
+
+
+def unit(v):
+    return v / np.linalg.norm(v)
+
+
+def about(axis, degrees):
+    x, y, z = axis
+    k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    a = np.radians(degrees)
+    return np.eye(3) + np.sin(a) * k + (1 - np.cos(a)) * k @ k
+
+
+def palm_of(joints, side):
+    """Along the fingers, and out of the palm, for one hand at rest."""
+    wrist = joints[side + "Hand"]
+    along = unit(joints[side + "HandMiddle1"] - wrist)
+    across = joints[side + "HandPinky1"] - joints[side + "HandIndex1"]
+    face = unit(np.cross(along, across))
+    if face[1] > 0:  # in the T pose the palms look at the floor
+        face = -face
+    return along, face
+
+
+def hand_turns(joints, bends):
+    """Each finger bone's own turn (every rest is unturned, so world axes at rest)."""
+    local = {}
+    for side, _ in SIDES:
+        _, face = palm_of(joints, side)
+        for finger, angles in zip(FINGERS, bends):
+            stem = side + "Hand" + finger
+            along = unit(joints[stem + "4"] - joints[stem + "1"])
+            towards = face
+            if finger == "Thumb":  # it folds across the palm, to the other fingers' roots
+                towards = unit(unit(joints[side + "HandRing1"] - joints[stem + "1"]) + 0.5 * face)
+            axis = unit(np.cross(along, towards))
+            for k, angle in enumerate(angles, 1):
+                if angle:
+                    local[stem + str(k)] = about(axis, angle)
+    return local
+
+
+def hand_picture(data, v, joints, weight, local):
+    """The left hand posed, palm to the viewer and fingers up."""
+    spin = {}
+    for bone, parent, _ in TABLE:
+        spin[bone] = (spin[parent] if parent else np.eye(3)) @ local.get(bone, np.eye(3))
+    posed, _ = pose_mesh(v, joints, weight, spin)
+    own = weight[:, [INDEX[b] for b in BONES if b.startswith("LeftHand")]].sum(axis=1) > 0.5
+    along, face = palm_of(joints, "Left")
+    view = np.array([np.cross(along, face), along, face])
+    material, verts, tris, source = surfaces(data, posed)[0]
+    used, tris = np.unique(tris[own[source[tris]].all(axis=1)], return_inverse=True)  # framed by the hand alone
+    return render([(material, verts[used] @ view.T, tris.reshape(-1, 3), None)], 160, yaw=0.45)
+
+
 # ---------------------------------------------------------------- what to make
 
 ANIME_F = "spamrakuen_sr_anime_female_01"
 TOON_HEAD = "sonntag78_toonify_head"
+ANIME_HEAD = "spamrakuen_anime_stylized_enhanced_head_only"
 
 FIGURES = [
     ("free_man", "Man", "realistic", {"body": {"gender": 1, "ideal": 0.4}}),
@@ -523,14 +644,10 @@ FIGURES = [
                                                          "shape": {"head": 1.05, "legs": 1.06}}),
     ("free_woman_semi", "Semi-anime woman", "intermediate", {"body": {"gender": 0, "ideal": 1.0, "extra": [(ANIME_F, 0.5)]},
                                                              "shape": {"head": 1.05, "legs": 1.06}}),
-    ("free_anime_man", "Anime man", "anime", {"body": {"gender": 1, "muscle": 0.5, "weight": 0.35, "ideal": 1.0, "extra": [(TOON_HEAD, 1.0)]},
-                                              "shape": {"legs": 1.1}}),
+    ("free_anime_man", "Anime man", "anime", {"body": {"gender": 1, "muscle": 0.5, "weight": 0.35, "ideal": 1.0, "extra": [(ANIME_HEAD, 0.6), (TOON_HEAD, 0.3)]},
+                                              "shape": {"head": 1.06, "legs": 1.1}, "anime": "man", "doll": True}),
     ("free_anime_woman", "Anime woman", "anime", {"body": {"gender": 0, "weight": 0.4, "ideal": 1.0, "extra": [(ANIME_F, 1.0)]},
-                                                  "shape": {"legs": 1.1}}),
-    # Child-like proportions: one neutral doll, smoothed and dressed, never a bare or gendered body.
-    ("free_chibi", "Chibi", "chibi", {"body": {"gender": 0.5, "muscle": 0.4, "weight": 0.6, "extra": [(TOON_HEAD, 0.8)]},
-                                     "shape": {"head": 2.1, "legs": 0.5, "arms": 0.62, "torso": 0.68, "thick": 1.1, "hands": 0.9},
-                                     "doll": True}),
+                                                  "shape": {"head": 1.06, "legs": 1.1}, "anime": "woman", "doll": True}),
 ]
 
 
@@ -547,14 +664,21 @@ def main():
         v, joints = v - floor, {b: p - floor for b, p in joints.items()}
         if recipe.get("doll"):
             v = smoothed(data, v, weight)
-        parts = surfaces(data, v, weight if recipe.get("doll") else None)
-        write_glb(OUT / f"{ident}.glb", parts, joints, weight)
-        render(parts, 256).save(OUT / f"{ident}.png")
+        colours = COLOURS
+        if "anime" in recipe:
+            v = anime.face(data, v, recipe["anime"])
+            parts, colours = anime_parts(data, v, weight, recipe["anime"]), {**COLOURS, **ANIME_COLOURS}
+        else:
+            parts = surfaces(data, v, weight if recipe.get("doll") else None)
+        write_glb(OUT / f"{ident}.glb", parts, joints, weight, colours)
+        render(parts, 256, colours=colours).save(OUT / f"{ident}.png")
         shown.append({"id": ident, "name": name, "category": category})
         if rest is None:
             rest = (v, joints, weight, turns)
         print("figure", ident)
-    (OUT / "models.json").write_text(json.dumps(shown, indent=1))
+    listed = OUT / "models.json"  # figures made by others (convert_styloo.py) stay listed
+    shown += [m for m in json.loads(listed.read_text()) if "by" in m] if listed.exists() else []
+    listed.write_text(json.dumps(shown, indent=1))
 
     v, joints, weight, turns = rest
     entries, packed, thumbs = [], bytearray(), []
@@ -579,6 +703,17 @@ def main():
             render(surfaces(data, posed), 160, yaw=0.5).save(buf, "WEBP", quality=85)
             thumbs.append((ident, buf.getvalue()))
             print("pose", ident)
+    for ident, title, *bends in HANDS:
+        ident, local = "free_hand_" + ident, hand_turns(joints, bends)
+        at = len(packed)
+        for bone, turn in local.items():
+            packed += struct.pack("<Bfff", BONES.index(bone), *euler_xyz(turn))
+        entries.append({"id": ident, "name": title, "category": "hands", "description": "", "thumb": ident,
+                        "set": "hand", "at": at, "n": len(local)})
+        buf = io.BytesIO()
+        hand_picture(data, v, joints, weight, local).save(buf, "WEBP", quality=85)
+        thumbs.append((ident, buf.getvalue()))
+        print("hand", ident)
     (OUT / "poses.json").write_text(json.dumps({"bones": ["mixamorig" + b for b in BONES], "poses": entries}))
     (OUT / "poses.bin").write_bytes(bytes(packed))
     with open(OUT / "thumbs.bin", "wb") as f:

@@ -579,6 +579,8 @@ func apply(pose: Variant) -> void:
 			model.visible = pose.get("figure", true)
 			pose_bones(skeleton, _bone, pose.get("bones", {}))
 			_apply_shape(pose.get("shape", {}))
+			if PoseHair.dress(model, skeleton, _bone, String(pose.get("hair", "")), pose.get("hair_fit", {})):
+				_shader = ""  # the new hair is shaded with the rest
 			_shade(String(pose.get("shader", "realistic")))
 			var tall := float(pose.get("shape", {}).get("height", 1.0))
 			model.scale = Vector3.ONE * _fit_k * tall
@@ -653,7 +655,9 @@ func _sync_props(props: Array) -> void:
 			var inner := _prop_nodes[i].get_child(0)
 			var found := inner.find_children("*", "Skeleton3D", true, false)
 			if not found.is_empty():
-				pose_bones(found[0], bone_map(found[0]), p.get("bones", {}))
+				var map := bone_map(found[0])
+				pose_bones(found[0], map, p.get("bones", {}))
+				PoseHair.dress(inner, found[0], map, String(p.get("hair", "")), p.get("hair_fit", {}))
 
 
 # --- Painting on 3D (CSP 4.0) ---------------------------------------------------------------

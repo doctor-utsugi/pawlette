@@ -22,6 +22,7 @@ const DEFAULTS := {
 		# CSP's simple mode, tool for tool, and the ruler.
 		"compact_tools": ["pen", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper", "mixer"],
 		"compact_buttons": ["export", "tool_help", "fit", "flip_view"],  # the compact shell's round buttons at the top left
+		"radial_menu": ["undo", "redo", "pen", "eraser", "eyedropper", "fill", "flip_view", "fit"],  # clockwise from the top
 		"remote": false,  # the phone remote (remote_control.gd), off until turned on
 		"remote_buttons": ["undo", "redo", "pen", "eraser", "select", "fill", "eyedropper", "size_down", "size_up", "swap_colors",
 				"transparent_color", "zoom_in", "zoom_out", "fit", "flip_view", "toggle_panels", "save"],
@@ -213,6 +214,7 @@ const DEFAULTS := {
 		"M": "marquee",
 		"I": "eyedropper",
 		"Q": "palette",
+		"Shift+Q": "radial_menu",
 		# Colour and brush.
 		"X": "swap_colors",
 		"C": "transparent_color",
@@ -259,6 +261,7 @@ const DEFAULTS := {
 		"Ctrl+Shift+S": "sync",
 		"Ctrl+Comma": "settings",
 		"Ctrl+Q": "quit",
+		"F1": "manual",
 		# Clip Studio's second chords, on keys that were free.
 		"Ctrl+Shift+V": "paste_here",
 		"Ctrl+Shift+G": "ungroup_folder",

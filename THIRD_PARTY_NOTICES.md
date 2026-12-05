@@ -1,7 +1,7 @@
 # Third-party notices
 
-Pawlette is proprietary software (see `LICENSE`), built on components made by
-others. Those components keep their own licences, listed here; their terms
+Pawlette is under the GPL version 3 (see `LICENSE`) and built on components
+made by others. Those components keep their own licences, listed here; their terms
 apply to them, not Pawlette's licence.
 
 ## Engine
@@ -58,6 +58,9 @@ apply to them, not Pawlette's licence.
 - **Figures and poses in `figures/`** are built by `tools/figures/make_figures.py` from
   MakeHuman's CC0 data (the base mesh, rig, weights and morph targets of
   `makehumancommunity/mpfb2`, and the cartoon01, poses01 and poses02 asset packs).
+- **Chibi figures and hairstyles** (`figures/free_chibi*`, `figures/hair/`) are converted by `tools/figures/convert_styloo.py`
+  from "Chibi Characters" by styloo, CC0 1.0 as stated on <https://styloo.itch.io/chibi>
+  (read 5 December 2026).
 
 ## Fonts (SIL Open Font License 1.1)
 

@@ -6,14 +6,18 @@ extends Node
 
 signal listed(entries: Array, error: String)
 signal finished(id: String, error: String)
+signal icons_ready
 
 const SOURCE := "res://plugins_bundled/source.cfg"  # [catalog] url="https://.../catalog.json"
 const PUBLIC_KEY := "res://plugins_bundled/catalog_key.pub"
 const MAX_FILE := 512 * 1024 * 1024
+const ICONS := "user://plugin_icons"  # the catalog's, kept by their hash
 
 var entries: Array = []  # the last catalog read
 var downloading := ""  # the id being installed
 var _http: HTTPRequest
+var _icons: HTTPRequest
+var _fetching_icons := false
 var _total := 0
 var _got := 0  # bytes of the files already in
 
@@ -32,6 +36,8 @@ func _ready() -> void:
 	_http.use_threads = true
 	_http.download_chunk_size = 262144
 	add_child(_http)
+	_icons = HTTPRequest.new()
+	add_child(_icons)
 
 
 func fetch() -> void:
@@ -54,6 +60,52 @@ func fetch() -> void:
 	entries = list.filter(func(e: Variant) -> bool: return _usable(e))
 	print("PENPLUGIN catalog entries=%d" % entries.size())
 	listed.emit(entries, "")
+	_fetch_icons()
+
+
+## The catalog's file entry for `e`'s icon, {} if it names none.
+static func _icon_file(e: Dictionary) -> Dictionary:
+	for f: Dictionary in e["files"]:
+		if f["name"] == str(e.get("icon", "")) and int(f["size"]) <= 1 << 20:
+			return f
+	return {}
+
+
+## The icon of catalog entry `id`, if it has arrived.
+func icon_of(id: String) -> Texture2D:
+	for e: Dictionary in entries:
+		if e["id"] == id:
+			var f := _icon_file(e)
+			return Plugins.icon_at(ICONS.path_join(str(f["sha256"]).to_lower().validate_filename() + ".png")) if not f.is_empty() else null
+	return null
+
+
+func _fetch_icons() -> void:
+	if _fetching_icons:
+		return
+	_fetching_icons = true
+	var arrived := false
+	DirAccess.make_dir_recursive_absolute(ICONS)
+	for e: Dictionary in entries.duplicate():
+		var f := _icon_file(e)
+		if f.is_empty():
+			continue
+		var sha := str(f["sha256"]).to_lower()
+		var path := ICONS.path_join(sha.validate_filename() + ".png")
+		if FileAccess.file_exists(path):
+			continue
+		_icons.download_file = path
+		if _icons.request(f["url"]) != OK:
+			continue
+		var r: Array = await _icons.request_completed
+		if r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200 and FileAccess.get_sha256(path) == sha:
+			arrived = true
+		else:
+			DirAccess.remove_absolute(path)
+	_fetching_icons = false
+	if arrived:
+		icons_ready.emit()
+
 
 
 func _body(url: String) -> PackedByteArray:

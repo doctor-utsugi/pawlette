@@ -45,7 +45,25 @@ poses, animations, props and thumbnails, and one `.glb` and `.png` per figure.
 
 The app's own figures and poses are in `figures/`, with ids that start with `free_`, and are
 listed together with the library's. `tools/figures/make_figures.py` builds them from
-MakeHuman's CC0 data.
+MakeHuman's CC0 data. `tools/figures/make_props.py` models the app's own objects.
+
+## Model packs
+
+The `model_pack` engine has no actions either. Any number can be installed, and each adds to
+what the app ships: `models.json` with a `.glb` and `.png` per figure, and `hair.json` with a
+`.bin`, `.jpg` and `.png` per hairstyle, and `props.json` with `props.bin` and
+`props_thumbs.bin` for objects. An entry with a `licence` is credited where it is picked.
+`tools/figures/convert_hair.py` builds the hair of the advanced pack, and
+`tools/figures/make_pack.py` then moves the app's extra figures and hairstyles into it.
+
+## Engines without a model of their own
+
+`flats` fills every area closed by the lines with its own colour, on a layer under them;
+`params.gap` is how much of a break in a line is closed. `matte` runs a segmentation model
+(`model`: `file`, `tile` for its square side, `mean`, `std`) and clears what it calls
+background. `cloud_image` sends the picture and `params.prompt` to an image service with the
+user's own key; `providers.<id>.model` suggests a model. The services' addresses are fixed
+in the app, so a plugin cannot send a key elsewhere.
 
 ## Switching off
 

@@ -8,7 +8,7 @@ const BUNDLED := "res://plugins_bundled"
 const INSTALLED := "user://plugins"
 const REMOVED := "user://plugins/removed.json"  # bundled ones deleted here
 const DISABLED := "user://plugins/disabled.json"  # installed but switched off
-const ENGINES := ["tiled_image", "pose_library"]
+const ENGINES := ["tiled_image", "flats", "matte", "cloud_image", "pose_library", "model_pack"]
 
 
 ## The manifest in `dir`, with its "dir" and "bundled"; {} if it is not a plugin this app
@@ -34,22 +34,57 @@ static func read(dir: String) -> Dictionary:
 static func valid(m: Dictionary) -> bool:
 	if not (safe_id(str(m.get("id", ""))) and m.get("name") is String and m.get("files") is Array and m.get("actions") is Array):
 		return false
+	var picture := str(m.get("icon", ""))
+	if picture != "" and not (safe_file(picture) and picture.ends_with(".png")):
+		return false
 	if not m.get("engine") in ENGINES or not m["files"].all(func(f: Variant) -> bool: return f is String and safe_file(f)):
 		return false
 	if m["engine"] == "pose_library":  # figures and poses: data the pose tools read, nothing to run
 		return "models.json" in m["files"] and m["actions"].is_empty()
+	if m["engine"] == "model_pack":  # more figures and hairstyles, listed beside the app's own
+		return ["models.json", "hair.json", "props.json"].any(func(f: String) -> bool: return f in m["files"]) and m["actions"].is_empty()
+	if m["engine"] in ["flats", "cloud_image"]:  # no model file: the app's filling, or a service's
+		return m["actions"].all(_action_ok.bind(1))
 	var model: Variant = m.get("model")
 	if not (model is Dictionary and model.get("file") in m["files"]):
 		return false
+	if m["engine"] == "matte":
+		var side := int(model.get("tile", 0))
+		var three := func(v: Variant) -> bool: return v is Array and v.size() == 3 and v.all(func(n: Variant) -> bool: return n is float)
+		return side >= 32 and side <= 1024 and three.call(model.get("mean")) and three.call(model.get("std")) \
+				and model["std"].all(func(n: float) -> bool: return n > 0.0) and m["actions"].all(_action_ok.bind(1))
 	var scale := int(model.get("scale", 0))
 	var tile := int(model.get("tile", 0))
 	if scale < 1 or scale > 8 or tile < 32 or tile > 1024 or int(model.get("overlap", -1)) < 0 or 2 * int(model["overlap"]) >= tile:
 		return false
-	return m["actions"].all(func(a: Variant) -> bool:
-		if not (a is Dictionary and safe_id(str(a.get("id", ""))) and a.get("name") is String and a.get("input") in ["layer", "page"]):
-			return false
-		var out := int(a.get("params", {}).get("out_scale", 1))
-		return out >= 1 and scale % out == 0)
+	return m["actions"].all(_action_ok.bind(scale))
+
+
+static func _action_ok(a: Variant, scale: int) -> bool:
+	if not (a is Dictionary and safe_id(str(a.get("id", ""))) and a.get("name") is String and a.get("input") in ["layer", "page"]):
+		return false
+	var out := int(a.get("params", {}).get("out_scale", 1))
+	return out >= 1 and scale % out == 0
+
+
+## A plugin's own icon, null if it has none or it is not a small PNG.
+static func icon_at(path: String) -> Texture2D:
+	if path.begins_with(BUNDLED):
+		return load(path) if ResourceLoader.exists(path) else null
+	if not FileAccess.file_exists(path):
+		return null
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if bytes.size() < 24 or bytes.size() > 1 << 20:
+		return null
+	for at: int in [16, 20]:  # width and height in the header, checked before decoding
+		var side := (bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]
+		if side < 1 or side > 1024:
+			return null
+	var img := Image.new()
+	if img.load_png_from_buffer(bytes) != OK:
+		return null
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 static func safe_id(id: String) -> bool:
@@ -131,6 +166,8 @@ static func size_of(m: Dictionary) -> int:
 
 
 static func readable_size(bytes: int) -> String:
+	if bytes < 104858:  # under 0.1 MB
+		return "%d KB" % maxi(1, roundi(bytes / 1024.0))
 	return "%.1f MB" % (bytes / 1048576.0)
 
 
@@ -249,6 +286,12 @@ static func _unpack(zip_path: String) -> String:
 	restore(id)
 	print("PENPLUGIN installed %s from zip" % id)
 	return ""
+
+
+## The folders of every installed plugin of `engine`.
+static func dirs_of(engine: String) -> Array:
+	return enabled().filter(func(m: Dictionary) -> bool: return m["engine"] == engine) \
+			.map(func(m: Dictionary) -> String: return m["dir"])
 
 
 ## The folder of the first installed plugin of `engine`, "" if none.

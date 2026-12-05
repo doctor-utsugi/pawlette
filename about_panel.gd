@@ -174,7 +174,7 @@ func open(version: String, art: String, ui_scale: float) -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var foot := HBoxContainer.new()
 	box.add_child(foot)
-	var rights := _label("(c) 2026 Doctor Utsugi. All rights reserved.", 9, UiTheme.DIM, foot)
+	var rights := _label("(c) 2026 Doctor Utsugi. GPL version 3.", 9, UiTheme.DIM, foot)
 	rights.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rights.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_button("Third-party licences", "About_licences", "licences", Color(0, 0, 0, 0), UiTheme.ACCENT, foot)

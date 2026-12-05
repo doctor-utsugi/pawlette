@@ -106,6 +106,7 @@ var wet_painter: InkPainter
 var wet_sprite: Sprite2D  # shows `wet` at the stroke's opacity, just above its layer
 var wet_until_flush: Layer  # the layer whose repaint will take over from the wet layer
 var palette: PopupPalette
+var radial: RadialMenu
 var recent_colors: Array[Color] = []
 var curve_editor: CurveEditor
 var taper_box: VBoxContainer
@@ -270,7 +271,7 @@ const MENU_SECTIONS := [
 	]],
 	["PLUGINS", []],  # filled from what is installed (_fill_plugin_menu)
 	["HELP", [
-		["", [["About Pawlette...", "about", "M_about"]]],
+		["", [["User manual...", "manual", "M_manual"], ["About Pawlette...", "about", "M_about"]]],
 	]],
 ]
 
@@ -281,7 +282,7 @@ static var TOOLBAR_ITEMS := [  # installed plugins add theirs (_load_plugins)
 	["pen", "pen-tool"], ["eraser", "eraser"], ["select", "mouse-pointer-2"], ["fill", "paint-bucket"],
 	["shape", "shapes"], ["ruler", "ruler"], ["frame", "layout-dashboard"], ["text", "type"],
 	["balloon", "message-circle"], ["blur", "droplet"], ["smudge", "fingerprint"], ["clone", "stamp"], ["clone_source", "mouse-pointer-click"], ["eyedropper", "pipette"], ["eyedrop_tap", "pipette"], ["fast_palette", "pipette"], ["toggle_timeline", "film"], ["hand_tool", "hand"],
-	["undo", "undo-2"], ["redo", "redo-2"], ["palette", "palette"], ["swap_colors", "arrow-left-right"],
+	["undo", "undo-2"], ["redo", "redo-2"], ["palette", "palette"], ["radial_menu", "circle-dot"], ["palette_from_picture", "image-plus"], ["swap_colors", "arrow-left-right"],
 	["transparent_color", "eraser"], ["fit", "scan"], ["actual", "ratio"], ["flip_view", "flip-horizontal"],
 	["copy", "copy"], ["paste", "clipboard-paste"], ["paste_image", "clipboard-paste"], ["delete", "trash-2"], ["add_layer", "spline+"],
 	["next_frame", "chevron-right"], ["prev_frame", "chevron-left"], ["play", "play"], ["history", "history"],
@@ -289,13 +290,13 @@ static var TOOLBAR_ITEMS := [  # installed plugins add theirs (_load_plugins)
 	["marquee", "square-dashed"], ["select_all", "square-dashed-mouse-pointer"], ["deselect", "square-x"], ["invert_selection", "flip-horizontal"],
 	["fill_selection", "paint-bucket"], ["brush_tool", "brush"], ["airbrush_tool", "wind"], ["toggle_panels", "maximize"], ["toggle_tools", "panel-left"], ["toggle_layers", "panel-right"], ["add_frame", "plus"], ["duplicate_frame", "copy-plus"], ["paper_color", "palette"], ["paper_toggle", "square-dashed"], ["stroke_selection", "square"], ["balloon_around_text", "message-circle"], ["import_frames", "images"], ["import_video", "film"], ["new_from_movie", "clapperboard"], ["new_from_clipboard", "clipboard-paste"], ["save_duplicate", "copy-plus"], ["revert", "history"], ["import_svg", "spline"], ["copy_svg", "copy"], ["paste_here", "clipboard-paste"], ["eyedrop_source", "pipette"], ["eyedrop_area", "pipette"], ["eyedrop_skip", "pipette"], ["unit", "ruler"], ["proof_intent", "printer"], ["smart_shape", "shapes"], ["undo_steps", "history"], ["show_paths", "spline"], ["camera_path", "spline-pointer"], ["field_guides", "focus"], ["webtoon_screen", "smartphone"], ["focus_target", "locate-fixed"], ["draw_along_ruler", "pencil-line"], ["snap_menu", "magnet"], ["ruler_from_line", "ruler"], ["navigator_frame", "scan"], ["show_tones", "grid-3x3"], ["print_size", "printer"], ["grid_divisions", "grid-3x3"], ["grid_offset", "grid-3x3"], ["tone_offset", "move"], ["export_colors", "share"], ["submit_loader", "image-plus"], ["grid_size", "grid-3x3"], ["snap_grid", "magnet"], ["snap_objects", "magnet"], ["blend_next", "blend"], ["frame_gutter", "unfold-horizontal"], ["frame_border", "square"], ["pick_layer_at", "mouse-pointer-click"], ["polygon_sides", "shapes"], ["tone_from_selection", "grid-3x3"], ["tone_density", "blend"], ["clear_pixels", "eraser"], ["transform_pixels", "scaling"], ["mesh_transform", "grid-3x3"], ["puppet_warp", "person-standing"],
 	["canvas_size", "crop"], ["rotate_left", "rotate-ccw"], ["rotate_right", "rotate-cw"], ["new_folder", "folder-plus"],
-	["brush_settings", "brush"], ["tool_sections", "eye"], ["cels_interval", "repeat"], ["split_clip", "scissors"], ["subtool_duplicate", "copy-plus"], ["subtool_rename", "pencil-line"], ["subtool_save", "save"], ["subtool_reset", "rotate-ccw"], ["subtool_delete", "trash-2"], ["taper_unit", "ruler"], ["turn_lock", "lock"], ["ruler_linear", "ruler"], ["ruler_radial", "focus"], ["ruler_ellipse", "circle"], ["ruler_rectangle", "square"], ["ruler_radial_curve", "wind"], ["ruler_multiple_curve", "waves"], ["themes", "palette"], ["workspaces", "layout-dashboard"], ["folio", "hash"], ["story", "book-open"], ["restyle_texts", "brush"], ["story_info", "info"], ["goto_page", "hash"], ["inner_border", "square-dashed"], ["canvas_band", "unfold-vertical"], ["preflight", "list-checks"], ["book_preview", "book-open"], ["special_chars", "omega"], ["layer_search", "search"], ["pick_several", "layers"], ["layer_keys", "key-round"], ["layer_comps", "layers-2"], ["remote", "smartphone"], ["pose_props", "box"], ["pose_body", "sun"], ["pose_scan", "camera"], ["colorize_hints", "sparkles"], ["pose_scan_hand", "hand"], ["file_object", "file-image"], ["print", "printer"], ["file_objects_reload", "refresh-cw"], ["item_bank", "archive"], ["timesheet", "grid-3x3"], ["shade_assist", "lamp"], ["pose_library", "library"], ["spread_view", "book-open"], ["fit_toggle", "scan"], ["tab_next", "chevron-right"], ["tab_prev", "chevron-left"], ["tab_close", "x"], ["brush_reset", "rotate-ccw"], ["about", "info"], ["tool_help", "lightbulb"], ["brush_feel_ink", "pen-tool"], ["brush_feel_liner", "pencil-line"], ["brush_feel_brushpen", "brush"], ["brush_feel_sketch", "pencil-line"], ["brush_feel_marker", "highlighter"], ["reselect", "history"], ["expand_selection", "expand"],
+	["brush_settings", "brush"], ["tool_sections", "eye"], ["cels_interval", "repeat"], ["split_clip", "scissors"], ["subtool_duplicate", "copy-plus"], ["subtool_rename", "pencil-line"], ["subtool_save", "save"], ["subtool_reset", "rotate-ccw"], ["subtool_delete", "trash-2"], ["taper_unit", "ruler"], ["turn_lock", "lock"], ["ruler_linear", "ruler"], ["ruler_radial", "focus"], ["ruler_ellipse", "circle"], ["ruler_rectangle", "square"], ["ruler_radial_curve", "wind"], ["ruler_multiple_curve", "waves"], ["themes", "palette"], ["workspaces", "layout-dashboard"], ["folio", "hash"], ["story", "book-open"], ["restyle_texts", "brush"], ["story_info", "info"], ["goto_page", "hash"], ["inner_border", "square-dashed"], ["canvas_band", "unfold-vertical"], ["preflight", "list-checks"], ["book_preview", "book-open"], ["special_chars", "omega"], ["layer_search", "search"], ["pick_several", "layers"], ["layer_keys", "key-round"], ["layer_comps", "layers-2"], ["remote", "smartphone"], ["pose_props", "box"], ["pose_body", "sun"], ["pose_scan", "camera"], ["colorize_hints", "sparkles"], ["pose_scan_hand", "hand"], ["file_object", "file-image"], ["print", "printer"], ["file_objects_reload", "refresh-cw"], ["item_bank", "archive"], ["timesheet", "grid-3x3"], ["shade_assist", "lamp"], ["pose_library", "library"], ["spread_view", "book-open"], ["fit_toggle", "scan"], ["tab_next", "chevron-right"], ["tab_prev", "chevron-left"], ["tab_close", "x"], ["brush_reset", "rotate-ccw"], ["about", "info"], ["tool_help", "lightbulb"], ["manual", "book-open"], ["brush_feel_ink", "pen-tool"], ["brush_feel_liner", "pencil-line"], ["brush_feel_brushpen", "brush"], ["brush_feel_sketch", "pencil-line"], ["brush_feel_marker", "highlighter"], ["reselect", "history"], ["expand_selection", "expand"],
 	["shrink_selection", "shrink"], ["border_selection", "circle-dashed"], ["blur_selection", "droplet"], ["delete_outside", "crop"],
 	["mask_from_selection", "square-dashed"], ["mask_selection", "square-dashed"], ["selection_add_layer", "circle-plus"], ["selection_sub_layer", "circle-minus"], ["selection_and_layer", "blend"], ["solo_layer", "eye"], ["ungroup_folder", "folder-open"], ["transfer_down", "arrow-down"], ["merge_visible", "merge"], ["mask_on", "eye-off"], ["mask_link", "link"], ["selection_from_layer", "scan"], ["selection_to_layer", "square-dashed"], ["vectorize", "spline"], ["brightness_to_opacity", "blend"],
 	["crop_to_selection", "crop"], ["rotate_canvas_cw", "rotate-cw-square"], ["rotate_canvas_ccw", "rotate-ccw-square"],
 	["flip_canvas_h", "flip-horizontal-2"], ["flip_canvas_v", "flip-vertical-2"], ["merge_visible_new", "layers"],
 	["flatten", "layers-2"], ["rasterize", "image-plus"], ["zoom_200", "zoom-in"], ["grid", "grid-3x3"],
-	["reference_image", "images"], ["import_abr", "import"], ["adjust_pressure", "pen-tool"], ["import_clip", "folder-open"], ["import_psd", "folder-open"], ["rename_layer", "square-pen"], ["duplicate_layer", "copy"], ["merge_down", "merge"], ["clear_layer", "eraser"], ["lock_layer", "lock"], ["clip_layer", "paperclip"], ["tone_pattern", "grid-3x3"], ["tone_angle", "rotate-cw"], ["tone_opacity", "circle-dot"], ["filter_layer", "sliders-horizontal"], ["adjust_layer", "sliders-horizontal"], ["add_mask", "square-dashed"], ["edit_mask", "square-dashed"], ["delete_mask", "x"], ["apply_mask", "check"], ["apply_adjust", "merge"], ["color_match", "pipette"], ["show_mask", "eye"], ["alpha_lock", "lock"], ["reference_layer", "scan"], ["draft_layer", "pencil-line"], ["leave_folder", "folder-open"], ["pose_view", "rotate-3d"], ["pose_fingers", "grab"], ["pose_swap_figure", "refresh-cw"], ["pose_copy_figure", "users"], ["pose_hands", "hand"], ["pose_models", "users"], ["pose_hand_library", "hand"], ["pose_mirror", "flip-horizontal"], ["pose_shader", "palette"], ["pose_bone", "bone"], ["pose_lens", "focus"], ["pose_camera", "camera"], ["pose_ortho", "box"], ["pose_manga", "zoom-in"], ["pose_keep_camera", "bookmark-plus"], ["pose_next_camera", "chevron-right"], ["pose_limits", "lock"], ["pose_fog", "cloud"], ["pose_mode", "maximize"], ["pose_paint", "brush"], ["pose_export_panorama", "globe"], ["pose_refocus", "locate-fixed"], ["pose_hide_picked", "eye-off"], ["pose_objects", "list"], ["pose_shadows", "sun"], ["pose_shift", "move"], ["pose_panorama", "image-plus"], ["pose_copies", "copy-plus"], ["pose_match_ruler", "ruler"], ["pose_add_box", "box"], ["pose_add_ball", "circle"], ["pose_add_cylinder", "cylinder"], ["pose_add_floor", "square"], ["pose_add_room", "layout-dashboard"], ["pose_import_model", "import"], ["pose_prop_bigger", "zoom-in"], ["pose_prop_smaller", "minimize-2"], ["pose_prop_turn", "rotate-cw"], ["pose_prop_delete", "trash-2"], ["pose_figure", "person-standing"], ["pose_distance", "zoom-in"], ["pose_reset", "rotate-ccw"], ["add_raster_layer", "brush+"], ["delete_layer", "trash-2"], ["layer_up", "arrow-up"], ["layer_down", "arrow-down"],
+	["reference_image", "images"], ["import_abr", "import"], ["adjust_pressure", "pen-tool"], ["import_clip", "folder-open"], ["import_psd", "folder-open"], ["rename_layer", "square-pen"], ["duplicate_layer", "copy"], ["merge_down", "merge"], ["clear_layer", "eraser"], ["lock_layer", "lock"], ["clip_layer", "paperclip"], ["tone_pattern", "grid-3x3"], ["tone_angle", "rotate-cw"], ["tone_opacity", "circle-dot"], ["filter_layer", "sliders-horizontal"], ["adjust_layer", "sliders-horizontal"], ["add_mask", "square-dashed"], ["edit_mask", "square-dashed"], ["delete_mask", "x"], ["apply_mask", "check"], ["apply_adjust", "merge"], ["color_match", "pipette"], ["show_mask", "eye"], ["alpha_lock", "lock"], ["reference_layer", "scan"], ["draft_layer", "pencil-line"], ["leave_folder", "folder-open"], ["pose_view", "rotate-3d"], ["pose_fingers", "grab"], ["pose_swap_figure", "refresh-cw"], ["pose_copy_figure", "users"], ["pose_hands", "hand"], ["pose_models", "users"], ["pose_hair", "scissors"], ["pose_hand_library", "hand"], ["pose_mirror", "flip-horizontal"], ["pose_shader", "palette"], ["pose_bone", "bone"], ["pose_lens", "focus"], ["pose_camera", "camera"], ["pose_ortho", "box"], ["pose_manga", "zoom-in"], ["pose_keep_camera", "bookmark-plus"], ["pose_next_camera", "chevron-right"], ["pose_limits", "lock"], ["pose_fog", "cloud"], ["pose_mode", "maximize"], ["pose_paint", "brush"], ["pose_export_panorama", "globe"], ["pose_refocus", "locate-fixed"], ["pose_hide_picked", "eye-off"], ["pose_objects", "list"], ["pose_shadows", "sun"], ["pose_shift", "move"], ["pose_panorama", "image-plus"], ["pose_copies", "copy-plus"], ["pose_match_ruler", "ruler"], ["pose_add_box", "box"], ["pose_add_ball", "circle"], ["pose_add_cylinder", "cylinder"], ["pose_add_floor", "square"], ["pose_add_room", "layout-dashboard"], ["pose_import_model", "import"], ["pose_prop_bigger", "zoom-in"], ["pose_prop_smaller", "minimize-2"], ["pose_prop_turn", "rotate-cw"], ["pose_prop_delete", "trash-2"], ["pose_figure", "person-standing"], ["pose_distance", "zoom-in"], ["pose_reset", "rotate-ccw"], ["add_raster_layer", "brush+"], ["delete_layer", "trash-2"], ["layer_up", "arrow-up"], ["layer_down", "arrow-down"],
 	["auto_record", "circle-dot"], ["import_audio", "music"], ["remove_audio", "volume-x"], ["camera_ease", "spline"], ["camera_key", "video"], ["hold_cel", "arrow-right"], ["range_start", "chevron-left"], ["range_end", "chevron-right"], ["specify_cel", "repeat"], ["new_cel", "file-plus"], ["replay_pen", "play"], ["light_table", "lamp"], ["perspective_grid", "grid-3x3"], ["onion_range", "layers"], ["frame_hold", "timer"], ["approx_axis", "palette"], ["command_bar_edit", "settings"], ["page_rulers", "ruler"], ["snap_guides", "magnet"], ["clear_guides", "x"], ["import_colors", "import"], ["next_color_set", "palette"], ["delete_color_set", "trash-2"], ["extract_line", "scan-line"], ["balloon_ellipse", "circle"], ["balloon_rect", "message-square"], ["balloon_square", "square"], ["balloon_rough", "pencil-line"], ["balloon_flash", "zap"], ["balloon_cloud", "cloud"], ["balloon_free", "pen-tool"], ["balloon_thought", "message-circle-more"], ["balloon_bend", "spline"], ["ruler_curve", "spline"], ["ruler_parallel", "equal"], ["ruler_concentric", "circle-dot"],
 	["ruler_symmetry", "flip-horizontal"], ["ruler_perspective", "ruler"], ["ruler_remove", "x"], ["quick_access_edit", "settings"], ["pigment_mix", "palette"], ["symmetry_lines", "sparkles"], ["navigator", "scan"], ["vector_magnet", "magnet"], ["layer_color", "palette"], ["expression_color", "blend"], ["clip_to_panel", "layout-dashboard"], ["border_effect", "square-dashed"], ["watercolor_edge", "droplet"], ["watercolor_settings", "sliders-horizontal"], ["tones_to_grey", "blend"], ["delete_empty_layers", "trash-2"], ["delete_hidden_layers", "eye-off"], ["hide_drafts", "pencil-line"],
 	["materials", "library"], ["material_save", "bookmark-plus"], ["material_import", "image-plus"],
@@ -314,7 +315,7 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"pen": "Pen", "select": "Select", "eraser": "Eraser (toggle)", "fill": "Fill",
 	"size_up": "Brush size up", "size_down": "Brush size down", "opacity_up": "Brush opacity up (10%)", "line_brush": "Give the picked lines the brush in use", "short_lines": "Delete short lines (the picked ones, or the layer's)", "opacity_down": "Brush opacity down (10%)",
 	"zoom_in": "Zoom in", "zoom_out": "Zoom out", "fit": "Fit page", "actual": "Actual size (100%)",
-	"flip_view": "Flip the view", "color_mode": "The drawing's colour mode: colour, grey or monochrome (black and white out)", "cmyk_proof": "CMYK proof: the page as it would print", "proof_profile": "CMYK proof: the printer profile (.icc) it goes through", "proof_intent": "CMYK proof: rendering intent", "palette": "Popup palette", "eyedropper": "Eyedropper (under the pen)", "eyedrop_tap": "Eyedropper: tap or drag on the picture to pick a colour", "fast_palette": "Fast palette: collect colours off the picture", "toggle_timeline": "Animation timeline", "hand_tool": "Hand: drag the page with one finger or the pen",
+	"flip_view": "Flip the view", "color_mode": "The drawing's colour mode: colour, grey or monochrome (black and white out)", "cmyk_proof": "CMYK proof: the page as it would print", "proof_profile": "CMYK proof: the printer profile (.icc) it goes through", "proof_intent": "CMYK proof: rendering intent", "palette": "Popup palette", "radial_menu": "Radial menu: eight commands round the pen", "palette_from_picture": "Colour set from a picture", "eyedropper": "Eyedropper (under the pen)", "eyedrop_tap": "Eyedropper: tap or drag on the picture to pick a colour", "fast_palette": "Fast palette: collect colours off the picture", "toggle_timeline": "Animation timeline", "hand_tool": "Hand: drag the page with one finger or the pen",
 	"add_layer": "New layer", "delete": "Delete selection", "export": "Export...", "submit_loader": "Submit as Pawlette loader...",
 	"copy": "Copy", "cut": "Cut", "paste": "Paste", "paste_here": "Paste to shown position", "copy_svg": "Copy vectors as SVG", "import_svg": "Import SVG as vector lines", "align_left": "Align left", "align_hcentre": "Align centres across", "align_right": "Align right", "align_top": "Align tops", "align_vcentre": "Align middles", "align_bottom": "Align bottoms", "spread_h": "Distribute across", "spread_v": "Distribute up and down", "paste_image": "Paste a picture from the system clipboard", "duplicate": "Duplicate", "shape": "Shape tool",
 	"history": "Undo history", "new_page": "New page", "revert": "Revert to the drawing as it was opened", "save_duplicate": "Save a duplicate in the gallery", "new_from_clipboard": "New drawing from the clipboard's picture", "gallery": "Gallery", "open_file": "Open file...",
@@ -347,11 +348,11 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"subtool_mark": "Pick (several: share, delete or move together)", "subtool_up": "Move up the list", "subtool_down": "Move down the list",
 	"taper_unit": "Tapers by length or by a share of the stroke",
 	"spread_view": "Two pages side by side (spread view)",
-	"pose_library": "3D poses: apply a kept one, or keep this one", "cels_interval": "Cels at regular intervals (on ones, twos, threes, fours)", "split_clip": "Split clip: the animated layer cut at this frame into two layers", "pose_models": "3D figure: PoseForge's models", "pose_hand_library": "3D hands: PoseForge's hand poses", "pose_mirror": "3D: mirror the pose", "pose_shader": "3D shading: realistic, toon, outline, flat, clay", "pose_bone": "3D bone inspector: the picked bone's turn", "layer_keys": "Keyframes on this layer: move, size, turn, opacity over frames", "layer_comps": "Layer comps: the layers' visibility, opacity and blend kept by name", "remote": "Phone as remote: shortcut buttons on a phone on the same Wi-Fi", "pose_props": "3D objects: PoseForge's props (weapons, furniture, scenery...)", "pose_body": "3D light direction and body shape (head, arms, legs, height)", "pose_scan": "3D pose from a photo (read on this device)", "colorize_hints": "Colour from hints: dabs on this layer spread up to the lines (no AI)", "pose_scan_hand": "3D hand from a photo (read on this device)", "file_object": "File object: a picture as a layer that follows its file", "file_objects_reload": "Reload file objects", "item_bank": "Item bank: the files this drawing refers to", "print": "Print the page", "timesheet": "Timesheet: every animated layer's cels, frame by frame",
+	"pose_library": "3D poses: apply a kept one, or keep this one", "cels_interval": "Cels at regular intervals (on ones, twos, threes, fours)", "split_clip": "Split clip: the animated layer cut at this frame into two layers", "pose_models": "3D figure: choose a model", "pose_hair": "3D figure: hairstyle", "pose_hand_library": "3D hands: hand poses", "pose_mirror": "3D: mirror the pose", "pose_shader": "3D shading: realistic, toon, outline, flat, clay", "pose_bone": "3D bone inspector: the picked bone's turn", "layer_keys": "Keyframes on this layer: move, size, turn, opacity over frames", "layer_comps": "Layer comps: the layers' visibility, opacity and blend kept by name", "remote": "Phone as remote: shortcut buttons on a phone on the same Wi-Fi", "pose_props": "3D objects (weapons, furniture, scenery...)", "pose_body": "3D light direction and body shape (head, arms, legs, height)", "pose_scan": "3D pose from a photo (read on this device)", "colorize_hints": "Colour from hints: dabs on this layer spread up to the lines (no AI)", "pose_scan_hand": "3D hand from a photo (read on this device)", "file_object": "File object: a picture as a layer that follows its file", "file_objects_reload": "Reload file objects", "item_bank": "Item bank: the files this drawing refers to", "print": "Print the page", "timesheet": "Timesheet: every animated layer's cels, frame by frame",
 	"shade_assist": "Shading assist (shadows from flat colours)",
 	"themes": "Theme: the app's colours", "workspaces": "Workspaces: panel layouts kept by name", "tool_sections": "Choose which tool option sections show", "folio": "Page numbers (folio)", "story": "Story editor: every page's text in one list", "story_info": "Story information: work, chapter, author, outside the bleed", "goto_page": "Go to a page by its number", "canvas_band": "Change canvas height: a band put in or taken out (webtoon)", "inner_border": "Inner border: where panels are laid out (and snap to)", "preflight": "Check before printing: trim, text near the edge, page sizes, colour", "book_preview": "Book preview: the pages as the bound book opens", "restyle_texts": "Set the picked texts (else the layer's) in the text tool's look", "special_chars": "Special characters, typed where the caret is", "layer_search": "Find layers by name, kind or blend mode", "pick_several": "Pick several layers (tap them)",
 	"ruler_linear": "Linear ruler (a straight edge)", "ruler_radial": "Radial lines ruler (towards a centre)", "ruler_ellipse": "Ellipse ruler (figure ruler)", "ruler_rectangle": "Rectangle ruler (figure ruler)", "ruler_radial_curve": "Radial curve ruler", "ruler_multiple_curve": "Multiple curve ruler",
-	"turn_lock": "Lock turning the page with two fingers", "fit_toggle": "Fit the page / 100%", "tab_next": "Next drawing tab", "tab_prev": "Previous drawing tab", "tab_close": "Close the drawing's tab", "about": "About Pawlette", "tool_help": "How to use the tool in use",
+	"turn_lock": "Lock turning the page with two fingers", "fit_toggle": "Fit the page / 100%", "tab_next": "Next drawing tab", "tab_prev": "Previous drawing tab", "tab_close": "Close the drawing's tab", "about": "About Pawlette", "tool_help": "How to use the tool in use", "manual": "User manual",
 	"brush_reset": "Brush back to its defaults", "brush_feel_ink": "Draw as: clean ink (G-pen)", "brush_feel_liner": "Draw as: fine liner (mapping pen)",
 	"brush_feel_brushpen": "Draw as: brush pen", "brush_feel_sketch": "Draw as: sketch pencil", "brush_feel_marker": "Draw as: marker",
 	"subtool_export": "Share sub tool (.dgbrush)", "import_brush": "Import shared brushes (.dgbrush)",
@@ -999,18 +1000,22 @@ const REPO_URL := "https://github.com/doctor-utsugi/pawlette"
 
 
 ## Pawlette's version, licence and a thanks to those who support it.
-## How the tool in use works: a few lines and the fingers' gestures (the tool info box, the bulb).
+## The manual at the tool in use (the tool info box, the bulb).
 func _show_tool_help() -> void:
+	_open_manual("tool-" + ToolHelp.IDS[tool])
+	print("PENTOOLHELP tool=%d" % tool)
+
+
+## The user manual, at a chapter or section ("": where it was left).
+func _open_manual(anchor := "") -> void:
 	if modal:
 		modal.close()
-	var help := ToolHelp.of(tool)
-	var ask := ChoicePanel.new()
-	modal = ask
-	add_child(ask)
-	ask.chosen.connect(func(_answer: String) -> void: modal = null)
-	ask.open(help[0], help[1], [["Got it", "close", "Help_close", "check"]], ui_scale, "close")
+	var panel := ManualPanel.new()
+	modal = panel
+	add_child(panel)
+	panel.closed.connect(_on_modal_closed)
+	panel.open(anchor, ui_scale, desktop)
 	_report_buttons.call_deferred()
-	print("PENTOOLHELP tool=%d" % tool)
 
 
 func _show_about() -> void:
@@ -1073,8 +1078,7 @@ func _ask_support() -> void:
 		if answer == "support":
 			OS.shell_open(SUPPORT_URL)
 		print("PENSUPPORT %s" % answer))
-	ask.open("Support Pawlette", "If you bought Pawlette, thank you! If you built it yourself and it helps you draw, "
-			+ "please consider buying it or leaving a tip: a very small team keeps it going.", [
+	ask.open("Support Pawlette", "If Pawlette helps you draw, please consider leaving a tip. A very small team keeps it going.", [
 			["Support Pawlette on Ko-fi", "support", "Support_yes", "heart"], ["Not now", "later", "Support_later", "x"]], ui_scale, "later")
 	_report_buttons.call_deferred()
 	print("PENSUPPORT asked")
@@ -3240,16 +3244,17 @@ func _build_rail() -> void:
 	# The colour sets: the user's own and those read from files, one at a
 	# time; + keeps the pen's colour in it, - drops the last.
 	var set_page := VBoxContainer.new()
-	var set_row := HFlowContainer.new()  # onto a second line in a narrow dock
-	set_page.add_child(set_row)
-	set_button = _button("Mine", _run_action.bind("next_color_set"), set_row, "Color_set")
+	set_button = _button("Mine", _run_action.bind("next_color_set"), set_page, "Color_set")
 	set_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	set_button.clip_text = true
+	var set_row := HFlowContainer.new()  # onto a second line in a narrow dock
+	set_page.add_child(set_row)
 	# Keep (the colour in use, into the set) and drop (its last), then
 	# import and delete: one row under the swatches.
 	_button("Keep the colour in use in this set", _keep_color, set_row, "Keep_color")
 	_button("Drop this set's last colour", _drop_color, set_row, "Drop_color")
 	_button("Import colour set", _run_action.bind("import_colors"), set_row, "Import_colors")
+	_button("Colours from a picture", _run_action.bind("palette_from_picture"), set_row, "Palette_from_picture")
 	_button("Delete this colour set", _run_action.bind("delete_color_set"), set_row, "Delete_color_set")
 	own_scroll = ScrollContainer.new()
 	own_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -3375,7 +3380,7 @@ const ICONS := {
 	"Layer_up": "arrow-up", "Layer_down": "arrow-down", "Layer_menu": "ellipsis",
 	"Rename_layer": "pencil-line", "Duplicate_layer": "copy", "Merge_down": "merge", "Clear_layer": "circle-slash",
 	"Lock_layer": "lock", "Clip_layer": "paperclip", "Tone_pattern": "grid-3x3", "Tone_angle": "rotate-cw", "Tone_opacity": "circle-dot",
-	"Import_colors": "import", "Delete_color_set": "trash-2", "Filter_layer": "wand-sparkles", "Extract_line": "scan-line", "Adjust_layer": "sliders-horizontal", "Add_mask": "square-dashed",
+	"Import_colors": "import", "Palette_from_picture": "image-plus", "Delete_color_set": "trash-2", "Filter_layer": "wand-sparkles", "Extract_line": "scan-line", "Adjust_layer": "sliders-horizontal", "Add_mask": "square-dashed",
 	"Edit_mask": "square-pen", "Delete_mask": "square-x", "Apply_mask": "square-check", "Apply_adjust": "merge", "Color_match": "pipette", "Show_mask": "eye", "Mask_on": "eye-off", "Mask_link": "link", "Vectorize": "spline", "Pose_view": "rotate-3d", "Pose_distance": "zoom-in", "Pose_lens": "focus", "Pose_hand_library": "hand", "Pose_camera": "camera", "Pose_ortho": "box", "Pose_manga": "zoom-in", "Pose_keep_camera": "bookmark-plus", "Pose_next_camera": "chevron-right", "Pose_limits": "lock", "Pose_fog": "cloud", "Pose_mode": "maximize", "Pose_refocus": "locate-fixed", "Pose_objects": "list", "Pose_shadows": "sun", "Pose_shift": "move", "Pose_panorama": "image-plus", "Pose_copies": "copy-plus", "Pose_mirror": "flip-horizontal", "Pose_shader": "palette", "Pose_bone": "bone", "Pose_models": "users", "Pose_match_ruler": "ruler", "Pose_hands": "hand", "Pose_fingers": "grab", "Menu_layer_up": "arrow-up", "Menu_layer_down": "arrow-down", "Menu_delete_layer": "trash-2", "Pose_copy_figure": "users", "Pose_swap_figure": "refresh-cw", "Pose_add_box": "box", "Pose_add_ball": "circle", "Pose_add_cylinder": "cylinder", "Pose_add_floor": "square", "Pose_add_room": "layout-dashboard", "Pose_props": "box", "Pose_body": "sun", "Pose_scan": "camera", "Pose_scan_hand": "hand", "Pose_import_model": "import", "Pose_prop_bigger": "zoom-in", "Pose_prop_smaller": "minimize-2", "Pose_prop_turn": "rotate-cw", "Pose_prop_delete": "trash-2", "Pose_figure": "person-standing", "Pose_library": "library",
 	"Brush_settings": "brush", "Vector_magnet": "magnet", "Pose_reset": "rotate-ccw", "Alpha_lock": "lock", "Reference_layer": "scan", "Draft_layer": "pencil-line",
 	"Layer_color": "palette", "Border_effect": "square-dashed", "Watercolor_edge": "droplet", "Watercolor_settings": "sliders-horizontal", "Ruler_fisheye": "circle-dot", "Tones_to_grey": "blend", "Tone_offset": "move", "Expression_color": "blend", "Folder_panel": "layout-dashboard", "Recolor_layer": "paint-bucket",
@@ -3408,7 +3413,7 @@ const ICON_ONLY := ["Undo", "Redo", "Cmd_flip_view", "Symmetry", "Hand", "Eyedro
 	"Sel_select_all", "Sel_deselect", "Sel_reselect", "Sel_invert_selection", "Sel_expand_selection", "Sel_shrink_selection", "Sel_border_selection",
 	"Sel_blur_selection", "Sel_fill_selection", "Sel_clear_pixels", "Sel_delete_outside", "Sel_transform_pixels", "Sel_mesh_transform", "Sel_puppet_warp", "Sel_mask_from_selection", "Mask_quick", "Clip_quick", "Lock_quick", "Pose_view", "Pose_distance", "Pose_lens", "Pose_match_ruler", "Pose_hands", "Pose_figure", "Pose_library", "Pose_reset", "Pose_add_box", "Pose_add_ball", "Pose_add_cylinder", "Pose_add_floor", "Pose_add_room", "Pose_props", "Pose_body", "Pose_scan", "Pose_scan_hand", "Pose_import_model", "Pose_prop_bigger", "Pose_prop_smaller", "Pose_prop_turn", "Pose_prop_delete", "Pose_fingers", "Pose_copy_figure", "Pose_swap_figure", "Sel_tone_from_selection", "Sel_tone_density", "Sel_stroke_selection", "Mode_recolor", "Shape_polyline", "Shape_curve", "Shape_spline", "Shape_bezier", "Shape_polygon",
 	"Vector_magnet", "Mode_move", "Mode_bend", "Mode_points", "Point_delete", "Point_corner", "Point_cut", "Point_opacity", "Mode_fatten", "Mode_thin", "Mode_pinch", "Mode_rewidth", "Smooth", "Simplify", "Join", "Delete", "Flip_H", "Line_brush", "Short_lines", "To_polyline", "To_curve",
-	"Flip_V", "Copy", "Paste", "Dup", "Ruler_Par", "Ruler_Conc", "Ruler_Sym", "Ruler_Curve", "Ruler_Line", "Ruler_Radial", "Ruler_Ellipse", "Ruler_Rect", "Ruler_Radial_curve", "Ruler_Multi_curve", "Ruler_Par_curve", "Ruler_Cross", "Ruler_Guide", "Ruler_remove", "Ruler_grid", "Ruler_shown", "Ruler_layer", "Ruler_next", "Import_colors", "Delete_color_set", "Keep_color", "Drop_color", "Balloon_ellipse", "Balloon_rect", "Balloon_square", "Balloon_rough", "Balloon_flash", "Balloon_cloud", "Balloon_free", "Balloon_thought", "Balloon_around_text", "Shape_line", "Shape_rect", "Shape_ellipse", "Shape_speed", "Shape_focus", "Shape_flash", "Shape_effect_density", "Shape_effect_band", "Shape_effect_jitter", "Shape_stream", "Shape_effect_widths", "Shape_effect_curve", "Shape_effect_bundle", "Shape_effect_outline", "Shape_effect_oval"]
+	"Flip_V", "Copy", "Paste", "Dup", "Ruler_Par", "Ruler_Conc", "Ruler_Sym", "Ruler_Curve", "Ruler_Line", "Ruler_Radial", "Ruler_Ellipse", "Ruler_Rect", "Ruler_Radial_curve", "Ruler_Multi_curve", "Ruler_Par_curve", "Ruler_Cross", "Ruler_Guide", "Ruler_remove", "Ruler_grid", "Ruler_shown", "Ruler_layer", "Ruler_next", "Import_colors", "Palette_from_picture", "Delete_color_set", "Keep_color", "Drop_color", "Balloon_ellipse", "Balloon_rect", "Balloon_square", "Balloon_rough", "Balloon_flash", "Balloon_cloud", "Balloon_free", "Balloon_thought", "Balloon_around_text", "Shape_line", "Shape_rect", "Shape_ellipse", "Shape_speed", "Shape_focus", "Shape_flash", "Shape_effect_density", "Shape_effect_band", "Shape_effect_jitter", "Shape_stream", "Shape_effect_widths", "Shape_effect_curve", "Shape_effect_bundle", "Shape_effect_outline", "Shape_effect_oval"]
 ## dp: icon buttons in the docks. 31 compact (dense as CSP's palettes), 40 standard, 48 large
 ## (Settings > Interface > Controls, set at start-up).
 static var TOUCH := 31.0
@@ -8223,7 +8228,9 @@ func _build_layer_panel() -> void:
 		current.opacity = v / 100.0
 		if current.kind == "folder":
 			_apply_folders())
-	layer_opacity.released.connect(func(_v: float) -> void: _log_op("layer_opacity"))
+	layer_opacity.released.connect(func(_v: float) -> void:
+		_log_op("layer_opacity")
+		_refresh_layers())  # the row says the opacity under its name
 	box.add_child(layer_opacity)
 	var props := HBoxContainer.new()
 	box.add_child(props)
@@ -10172,6 +10179,39 @@ func _toggle_mask_on() -> void:
 	_log_op("mask_on")
 
 
+# --- Radial menu ----------------------------------------------------------------
+
+func _open_radial(at: Vector2) -> void:
+	if radial:
+		radial.close()
+		return
+	var icons := {}
+	for item: Array in TOOLBAR_ITEMS:
+		icons[item[0]] = item[1]
+	var entries: Array = settings.get_value("interface", "radial_menu").map(func(a: String) -> Array:
+		return [a, icons.get(a, "sparkles"), str(ACTIONS.get(a, a)).get_slice(":", 0)])
+	radial = RadialMenu.new()
+	radial.chosen.connect(func(action: String) -> void: _run_action.call_deferred(action))
+	radial.change_wanted.connect(func(slot: int) -> void: _pick_radial_slot.call_deferred(slot, at))
+	radial.closed.connect(func() -> void:
+		radial = null
+		_report_buttons.call_deferred())
+	add_child(radial)
+	radial.open(at, entries, ui_scale)
+	_report_buttons.call_deferred()
+	print("PENRADIAL open")
+
+
+func _pick_radial_slot(slot: int, at: Vector2) -> void:
+	var now: Array = settings.get_value("interface", "radial_menu").duplicate()
+	var ids: Array = TOOLBAR_ITEMS.map(func(item: Array) -> String: return item[0]).filter(func(a: String) -> bool: return a != "radial_menu")
+	var names := ids.map(func(a: String) -> String: return str(ACTIONS.get(a, a)).get_slice(":", 0))
+	PickPanel.of(self, "Command for this slot", ids, names, now[slot] if slot < now.size() else "", func(a: String) -> void:
+		now[slot] = a
+		settings.set_value("interface", "radial_menu", now)
+		_open_radial(at))
+
+
 # --- Popup palette --------------------------------------------------------------
 
 ## Krita's popup palette, under the pen: brushes, colours, canvas rotation.
@@ -10605,6 +10645,8 @@ func _run_action(action: String) -> void:
 		"proof_profile": _pick_proof_profile()
 		"color_mode": _pick_color_mode()
 		"palette": _open_palette(get_viewport().get_mouse_position())
+		"radial_menu": _open_radial(get_viewport().get_mouse_position())
+		"palette_from_picture": _palette_from_picture()
 		"eyedropper": _pick_color(_color_on_screen(hover_at))
 		"fast_palette": _toggle_fast_palette()
 		"eyedrop_tap":
@@ -10783,6 +10825,7 @@ func _run_action(action: String) -> void:
 		"shade_assist": _open_shading()
 		"pose_library": _open_pose_library(get_global_mouse_position())
 		"pose_models": _open_pose_browser("models")
+		"pose_hair": _open_pose_browser("hair")
 		"pose_hand_library": _open_pose_browser("hand")
 		"pose_mirror": _mirror_pose()
 		"pose_shader": _pick_pose_shader()
@@ -10812,6 +10855,7 @@ func _run_action(action: String) -> void:
 		"brush_reset": _reset_brush()
 		"about": _show_about()
 		"tool_help": _show_tool_help()
+		"manual": _open_manual()
 		"brush_feel_ink", "brush_feel_liner", "brush_feel_brushpen", "brush_feel_sketch", "brush_feel_marker":
 			_apply_feel(action.trim_prefix("brush_feel_"))
 		"subtool_export": _export_subtool(_subtool_popup_target())
@@ -10935,6 +10979,8 @@ func _side_action(at: Vector2) -> void:
 	var action: String = settings.get_value("gestures", "side_button" if side_which == 1 else "side_button_2")
 	if action == "palette":
 		_open_palette(at)  # under the pen, not the cursor
+	elif action == "radial_menu":
+		_open_radial(at)
 	elif action != "none":
 		_run_action(action)
 
@@ -11028,6 +11074,7 @@ func _fill_plugin_menu() -> void:
 ## A plugin installed or deleted: menus and bars built again with what there is.
 func _reload_plugins() -> void:
 	PoseLibrary.forget()
+	PoseHair.forget()
 	AnimLibrary.forget()
 	PropLibrary.forget()
 	_load_plugins()
@@ -11065,6 +11112,9 @@ func _run_plugin(key: String) -> void:
 		return
 	var plugin: Dictionary = plugins_installed[key]["plugin"]
 	var action: Dictionary = plugins_installed[key]["action"]
+	if plugin["engine"] == "cloud_image":
+		_ask_cloud(plugin, action)
+		return
 	var job := {"name": action["name"], "input": action["input"], "out": int(action.get("params", {}).get("out_scale", 1))}
 	var input: Image
 	var most := 12.0  # megapixels taken in
@@ -11084,28 +11134,125 @@ func _run_plugin(key: String) -> void:
 	if input.get_width() * input.get_height() > most * 1000000.0:
 		_hint("Too large for this plugin: %d megapixels at most" % int(most))
 		return
-	var model: Dictionary = plugin["model"]
-	var weights := FileAccess.get_file_as_bytes(str(plugin["dir"]).path_join(model["file"]))
+	job["engine"] = plugin["engine"]
 	job["size"] = input.get_size() * int(job["out"])
-	job["id"] = Upscale.start(weights, input.get_data(), input.get_width(), input.get_height(), int(model["tile"]), int(model["overlap"]),
-			int(model["scale"]), int(job["out"]), maxi(1, OS.get_processor_count() / 2))  # half the cores: drawing goes on
+	job["id"] = _start_engine(plugin, action, input, int(job["out"]))
 	if job["id"] == 0:
 		_hint("The plugin could not start")
 		return
 	job["started"] = Time.get_ticks_msec()
 	_plugin_job = job
-	_plugin_cancel = Button.new()
-	_plugin_cancel.text = "Cancel " + str(job["name"]).to_lower()
-	_plugin_cancel.focus_mode = Control.FOCUS_NONE
-	_plugin_cancel.custom_minimum_size.y = 34 * ui_scale
-	_plugin_cancel.set_meta("ui_name", "Plugin_cancel")
-	_plugin_cancel.pressed.connect(func() -> void: Upscale.cancel(_plugin_job.get("id", 0)))
-	add_child(_plugin_cancel)
+	_plugin_cancel = _cancel_button("Cancel " + str(job["name"]).to_lower(), func() -> void: Upscale.cancel(_plugin_job.get("id", 0)))
 	print("PENPLUGIN start %s size=%dx%d" % [key, input.get_width(), input.get_height()])
 
 
+func _start_engine(plugin: Dictionary, action: Dictionary, input: Image, out: int) -> int:
+	var w := input.get_width()
+	var h := input.get_height()
+	if plugin["engine"] == "flats":
+		return Upscale.start_flats(input.get_data(), w, h, int(action.get("params", {}).get("gap", 3)))
+	var model: Dictionary = plugin["model"]
+	var weights := FileAccess.get_file_as_bytes(str(plugin["dir"]).path_join(model["file"]))
+	if plugin["engine"] == "matte":
+		var mean: Array = model["mean"]
+		var std: Array = model["std"]
+		return Upscale.start_matte(weights, input.get_data(), w, h, int(model["tile"]),
+				Vector3(mean[0], mean[1], mean[2]), Vector3(std[0], std[1], std[2]))
+	return Upscale.start(weights, input.get_data(), w, h, int(model["tile"]), int(model["overlap"]),
+			int(model["scale"]), out, maxi(1, OS.get_processor_count() / 2))  # half the cores: drawing goes on
+
+
+## The user's own service, key and words first; nothing leaves before Send.
+func _ask_cloud(plugin: Dictionary, action: Dictionary) -> void:
+	if modal:
+		modal.close()
+	var panel := AiPanel.new()
+	modal = panel
+	add_child(panel)
+	panel.closed.connect(_on_modal_closed)
+	panel.sent.connect(_send_cloud.bind(action))
+	panel.open(str(action["name"]), plugin.get("providers", {}), str(action.get("params", {}).get("prompt", "")), ui_scale)
+	_report_buttons.call_deferred()
+
+
+func _send_cloud(provider: String, model: String, key: String, prompt: String, action: Dictionary) -> void:
+	var source := current
+	var at := Vector2i.ZERO
+	var input: Image
+	if action["input"] == "page":
+		input = await _render_page(true, view.paper_shown)
+		input.convert(Image.FORMAT_RGBA8)
+	else:
+		var drawn := source.area().intersection(Rect2i(Vector2i.ZERO, source.page_px()))
+		if source.kind in ["adjust", "folder", "frames", "pose"] or not drawn.has_area():
+			_hint("Pick a layer with a picture on it")
+			return
+		input = _layer_image(source).get_region(drawn)
+		at = drawn.position
+	var service := AiImage.new()
+	add_child(service)
+	var size := input.get_size()
+	var asked_in := doc_path
+	service.done.connect(func(result: Image, error: String) -> void:
+		_plugin_job = {}
+		_plugin_cancel.queue_free()
+		_plugin_cancel = null
+		service.queue_free()
+		if result == null:
+			_hint(error)
+			return
+		result.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
+		if doc_path != asked_in:
+			_hint("The drawing it was for is no longer open: the picture was dropped")
+		elif action["input"] == "page":
+			_lay_cloud_page(result)
+		else:
+			_lay_plugin_layer(result, source, at, str(action["name"]), " (AI)"))
+	var error := service.send(provider, model, key, prompt, input)
+	if error != "":
+		service.queue_free()
+		_hint(error)
+		return
+	_plugin_job = {"cloud": true}
+	_plugin_cancel = _cancel_button("Cancel " + str(action["name"]).to_lower(), func() -> void:
+		service.cancel()
+		service.queue_free()
+		_plugin_job = {}
+		_plugin_cancel.queue_free()
+		_plugin_cancel = null)
+	_plugin_cancel.position = Vector2((get_viewport_rect().size.x - _plugin_cancel.get_combined_minimum_size().x) * 0.5, top_panel.get_global_rect().end.y + 8 * ui_scale)
+	_hint("Sent to %s, waiting for the picture..." % AiImage.COMPANY[provider])
+	print("PENPLUGIN cloud %s size=%dx%d" % [provider, size.x, size.y])
+
+
+func _cancel_button(text: String, act: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size.y = 34 * ui_scale
+	b.set_meta("ui_name", "Plugin_cancel")
+	b.pressed.connect(act)
+	add_child(b)
+	return b
+
+
+## The whole drawing redone: a layer of its own on top, nothing hidden.
+func _lay_cloud_page(result: Image) -> void:
+	_checkpoint()
+	var page := current.page_px()
+	var whole := Image.create(page.x, page.y, false, Image.FORMAT_RGBA8)
+	whole.blit_rect(result, Rect2i(Vector2i.ZERO, result.get_size()), Vector2i.ZERO)
+	var layer := _make_layer("AI picture", "raster")
+	_insert_layer(layer, layers.size())
+	_fill_layer(layer, whole)
+	_restack()
+	_refresh_layers()
+	_log_op("plugin")
+	_hint("The picture is on a new layer on top")
+
+
 func _poll_plugin() -> void:
-	if _plugin_job.is_empty():
+	if _plugin_job.is_empty() or _plugin_job.has("cloud"):
 		return
 	var id: int = _plugin_job["id"]
 	var part: float = Upscale.progress(id)
@@ -11133,11 +11280,13 @@ func _poll_plugin() -> void:
 	var result := Image.create_from_data(px.x, px.y, false, Image.FORMAT_RGBA8, data)
 	if job["input"] == "page":
 		_save_plugin_picture(result, int(job["out"]))
+	elif job["engine"] == "flats":
+		_lay_flats(result, job["source"], job["at"])
 	else:
-		_lay_plugin_layer(result, job["source"], job["at"], job["name"])
+		_lay_plugin_layer(result, job["source"], job["at"], job["name"], " (cut out)" if job["engine"] == "matte" else "")
 
 
-func _lay_plugin_layer(result: Image, source: Layer, at: Vector2i, name: String) -> void:
+func _lay_plugin_layer(result: Image, source: Layer, at: Vector2i, name: String, suffix := "") -> void:
 	if not layers.has(source):
 		_hint("%s: its layer is gone, the result was dropped" % name)
 		return
@@ -11145,7 +11294,7 @@ func _lay_plugin_layer(result: Image, source: Layer, at: Vector2i, name: String)
 	var page := source.page_px()
 	var whole := Image.create(page.x, page.y, false, Image.FORMAT_RGBA8)
 	whole.blit_rect(result, Rect2i(Vector2i.ZERO, result.get_size()), at)
-	var layer := _make_layer(source.title + " (clean)", "raster")
+	var layer := _make_layer(source.title + (suffix if suffix != "" else " (clean)"), "raster")
 	_insert_layer(layer, layers.find(source) + 1)
 	layer.blend = source.blend
 	layer.opacity = source.opacity
@@ -11156,6 +11305,28 @@ func _lay_plugin_layer(result: Image, source: Layer, at: Vector2i, name: String)
 	_refresh_layers()
 	_log_op("plugin")
 	_hint("%s: on a new layer, the original hidden under it" % name)
+
+
+## Flats go under their lines, which stay shown; over opaque art (a scan) they multiply.
+func _lay_flats(result: Image, source: Layer, at: Vector2i) -> void:
+	if not layers.has(source):
+		_hint("Flat colours: the line layer is gone, the result was dropped")
+		return
+	var lines := _layer_image(source).get_region(Rect2i(at, result.get_size()))
+	var scan := lines.detect_alpha() == Image.ALPHA_NONE
+	_checkpoint()
+	var page := source.page_px()
+	var whole := Image.create(page.x, page.y, false, Image.FORMAT_RGBA8)
+	whole.blit_rect(result, Rect2i(Vector2i.ZERO, result.get_size()), at)
+	var layer := _make_layer(source.title + " (flats)", "raster")
+	_insert_layer(layer, layers.find(source) + (1 if scan else 0))
+	if scan:
+		layer.blend = "multiply"
+	_fill_layer(layer, whole)
+	_restack()
+	_refresh_layers()
+	_log_op("plugin")
+	_hint("Flat colours: on a new layer %s the lines" % ("over" if scan else "under"))
 
 
 func _save_plugin_picture(img: Image, scale: int) -> void:
@@ -14600,6 +14771,9 @@ func _open_pose_browser(start: String) -> void:
 	panel.pose_chosen.connect(_apply_library_pose)
 	panel.prop_chosen.connect(_pose_add_prop)
 	panel.model_chosen.connect(_set_pose_model)
+	panel.hair_chosen.connect(_set_pose_hair)
+	if current.pose().has("model"):
+		panel.hair = current.pose().get("hair", "")
 	panel.can_add = current.pose().has("model")
 	panel.model_added.connect(_pose_add_figure)
 	panel.anim_frame.connect(_apply_anim_frame)
@@ -14608,10 +14782,10 @@ func _open_pose_browser(start: String) -> void:
 	_report_buttons.call_deferred()
 
 
-## A PoseForge library pose on the figure: a hand pose on its hands alone, a body pose whole.
+## A library pose on the figure: a hand pose on its hands alone, a body pose whole.
 func _apply_library_pose(entry: Dictionary) -> void:
 	if current.kind != "pose" or current.pose() == null or not current.pose().has("model"):
-		_hint("PoseForge's poses are for its figures: pick one under Models first")
+		_hint("Library poses are for the figures: pick one under Figures first")
 		return
 	var turns: Dictionary = entry["bones"].duplicate() if entry.has("bones") else PoseLibrary.bones_of(entry)
 	_pose_edit(func(p: Dictionary) -> Dictionary:
@@ -14709,6 +14883,15 @@ func _set_pose_model(id: String) -> void:
 		next["model"] = id
 		return next, "pose_model")
 	print("PENPOSELIB model=%s" % id)
+
+
+func _set_pose_hair(id: String) -> void:
+	_pose_edit(func(p: Dictionary) -> Dictionary:
+		var next := p.duplicate(true)
+		next["hair"] = id
+		next["hair_fit"] = {}  # a new style starts fitted to the head
+		return next, "pose_hair")
+	print("PENPOSELIB hair=%s" % id)
 
 
 ## Another PoseForge figure in the scene, of model `id`, standing in its rest pose beside the
@@ -15449,7 +15632,11 @@ func _load_colors(path: String) -> void:
 		_hint("No colours found in that file (.gpl, .aco and .cls are read)")
 		print("PENCOLORSET error=empty path=%s" % path)
 		return
-	var name := _picked_name(path, "Set")
+	_add_color_set(_picked_name(path, "Set"), got)
+
+
+## A new set under `name` (numbered if taken), shown.
+func _add_color_set(name: String, got: Array[Color]) -> void:
 	var sets: Dictionary = settings.get_value("colors", "sets").duplicate()
 	var unique := name
 	var n := 2
@@ -15463,6 +15650,28 @@ func _load_colors(path: String) -> void:
 	color_station.show_page("sets")  # to see what came in
 	_hint("%d colours from %s" % [got.size(), unique])
 	print("PENCOLORSET set=%s colors=%d" % [unique, got.size()])
+
+
+## The main colours of the page or of a picture file, as a colour set.
+func _palette_from_picture() -> void:
+	PickPanel.ask(self, "Colours from which picture?", ["This page", "A picture file..."], -1, func(k: int) -> void:
+		if k == 0:
+			_colors_from(await _render_page(), "Page colours")
+		else:
+			_pick_file("Picture", PackedStringArray(["*.png", "*.jpg", "*.jpeg", "*.webp"]), func(path: String) -> void:
+				var img := _decode_image(path)
+				if img == null:
+					_toast("That picture could not be read", "triangle-alert")
+				else:
+					_colors_from(img, _picked_name(path, "Picture"))))
+
+
+func _colors_from(img: Image, name: String) -> void:
+	var got := ColorSets.from_image(img, 12)
+	if got.is_empty():
+		_hint("That picture has no colours to take")
+		return
+	_add_color_set(name, got)
 
 
 ## The colour set showing written out, as .gpl (GIMP, Krita, Inkscape) or .aco (Photoshop).
@@ -16160,7 +16369,7 @@ func _open_gallery() -> void:
 	_report_buttons.call_deferred()
 
 
-const OPENABLE := ["can", "dgc", "psd", "clip", "png", "jpg", "jpeg", "webp"]
+const OPENABLE := ["can", "dgc", "psd", "clip", "ora", "png", "jpg", "jpeg", "webp"]
 
 
 ## Any file Pawlette reads, picked: a drawing opens as itself, the rest as a new drawing.
@@ -16184,6 +16393,8 @@ func _open_file_path(path: String) -> void:
 		_load_psd(path)
 	elif text.begins_with("CSFCHUNK"):
 		_load_clip(path)
+	elif _is_open_raster(path):
+		_load_ora(path)
 	elif head.size() > 3 and (head[0] == 0x89 and head[1] == 0x50 or head[0] == 0xFF and head[1] == 0xD8) or text.begins_with("RIFF"):
 		_open_picture(path)
 	elif Document.load(path).is_empty():
@@ -16359,6 +16570,10 @@ func _export_as(format: String, opts := {}) -> void:
 			var parts := []
 			await _psd_parts(null, parts)
 			data = Formats.psd(int(view.page_size.x), int(view.page_size.y), parts, (await _render_page()).get_data())
+		"ora":
+			var parts := []
+			await _psd_parts(null, parts)
+			data = OpenRaster.write(Vector2i(view.page_size), parts, await _render_page())
 		"clip":
 			data = await _clip_file(stem)
 		"pdf":
@@ -16760,11 +16975,9 @@ func _epub(title: String) -> PackedByteArray:
 	var tmp := "user://epub_export.epub"
 	var zip := ZIPPacker.new()
 	zip.open(tmp)
-	zip.compression_level = ZIPPacker.COMPRESSION_NONE
-	zip.start_file("mimetype")
+	zip.start_file("mimetype")  # first, then stored by store_first
 	zip.write_file("application/epub+zip".to_utf8_buffer())
 	zip.close_file()
-	zip.compression_level = ZIPPacker.COMPRESSION_DEFAULT
 	var put := func(path: String, text: String) -> void:
 		zip.start_file(path)
 		zip.write_file(text.to_utf8_buffer())
@@ -16792,7 +17005,7 @@ func _epub(title: String) -> PackedByteArray:
 			% [w, h, '<meta name="primary-writing-mode" content="horizontal-rl"/>' if _bound_right() else ""]
 	put.call("OEBPS/content.opf", '<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id" prefix="rendition: http://www.idpf.org/vocab/rendition/#">\n<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">%s</dc:identifier><dc:title>%s</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">%s</meta><meta property="rendition:layout">pre-paginated</meta><meta property="rendition:spread">auto</meta>%s</metadata>\n<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\n%s</manifest>\n<spine%s>\n%s</spine>\n</package>\n' % [id, safe_title, modified, kindle, manifest, ' page-progression-direction="rtl"' if _bound_right() else "", spine])
 	zip.close()
-	var data := FileAccess.get_file_as_bytes(tmp)
+	var data := OpenRaster.store_first(FileAccess.get_file_as_bytes(tmp), "application/epub+zip".to_utf8_buffer())
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
 	print("PENEPUB pages=%d size=%dx%d bytes=%d" % [pages.size(), w, h, data.size()])
 	return data
@@ -18039,7 +18252,8 @@ func _paste_template(entry: Dictionary) -> void:
 func _scene_items(p: Dictionary) -> Array:
 	var items: Array = p.get("props", []).duplicate(true)
 	if p.get("figure", true) and p.has("model"):
-		items.append({"kind": "pfigure", "model": p["model"], "bones": p.get("bones", {}).duplicate(), "at": Vector3(p.get("offset", Vector3.ZERO)), "size": 1.0, "yaw": 0.0})
+		items.append({"kind": "pfigure", "model": p["model"], "bones": p.get("bones", {}).duplicate(), "at": Vector3(p.get("offset", Vector3.ZERO)), "size": 1.0, "yaw": 0.0,
+				"hair": p.get("hair", ""), "hair_fit": p.get("hair_fit", {}).duplicate()})
 	elif p.get("figure", true):
 		items.append({"kind": "figure", "joints": current.pose_view.figure_joints(), "at": Vector3(p.get("offset", Vector3.ZERO)), "size": 1.0, "yaw": 0.0})
 	return items
@@ -21761,13 +21975,13 @@ func _pose_add(kind: String, model := PackedByteArray()) -> void:
 		return next, "pose_add")
 
 
-## One of PoseForge's props, kept in the drawing by its id, at its own size beside the figure.
+## A library object, kept in the drawing by its id, at its own size beside the figure.
 func _pose_add_prop(id: String) -> void:
 	var bytes := PropLibrary.bytes(id)
 	if bytes.is_empty() or PoseView.model_scene(bytes) == null:
 		_hint("That object could not be read")
 		return
-	var tall := clampf(PoseView.model_height(bytes) / 100.0, 0.05, 60.0)  # PoseForge's props are in centimetres
+	var tall := clampf(PoseView.model_height(bytes) / 100.0, 0.05, 60.0)  # the objects are in centimetres
 	_pose_edit(func(p: Dictionary) -> Dictionary:
 		var next := p.duplicate(true)
 		var props: Array = next.get("props", []).duplicate()
@@ -22215,6 +22429,7 @@ func _copy_pose_figure() -> void:
 			var next := p.duplicate(true)
 			var props: Array = next.get("props", []).duplicate()
 			props.append({"kind": "pfigure", "model": p["model"], "bones": p.get("bones", {}).duplicate(), "at": Vector3(p["offset"]) + Vector3(1.2, 0, 0),
+					"hair": p.get("hair", ""), "hair_fit": p.get("hair_fit", {}).duplicate(),
 					"size": 1.0, "yaw": float(p.get("turn", 0.0))})
 			next["props"] = props
 			next["picked"] = props.size() - 1
@@ -22245,7 +22460,12 @@ func _swap_pose_figure() -> void:
 		_pose_edit(func(q: Dictionary) -> Dictionary:  # the copy and the figure change places, each keeping its model and pose
 			var next := q.duplicate(true)
 			var copy: Dictionary = next["props"][i]
-			var was := {"model": q["model"], "bones": q.get("bones", {}), "at": Vector3(q["offset"]), "turn": float(q.get("turn", 0.0)), "pose_id": q.get("pose_id", "")}
+			var was := {"model": q["model"], "bones": q.get("bones", {}), "at": Vector3(q["offset"]), "turn": float(q.get("turn", 0.0)), "pose_id": q.get("pose_id", ""),
+					"hair": q.get("hair", ""), "hair_fit": q.get("hair_fit", {})}
+			next["hair"] = copy.get("hair", "")
+			next["hair_fit"] = copy.get("hair_fit", {})
+			copy["hair"] = was["hair"]
+			copy["hair_fit"] = was["hair_fit"]
 			next["model"] = copy["model"]
 			next["bones"] = copy.get("bones", {})
 			next["offset"] = copy["at"]
@@ -22364,7 +22584,7 @@ const MENUS := [
 	["Animation", [["Timeline", "@timeline"], ["Timesheet", "timesheet"], ["Cels at regular intervals", "cels_interval"], ["Split clip at this frame", "split_clip"], ["Animate layer", "@animate"], [], ["Add frame", "@add_frame"],
 			["Duplicate frame", "@dup_frame"], ["Delete frame", "@delete_frame"], [],
 			["Next frame", "next_frame"], ["Previous frame", "prev_frame"], ["Play / stop", "play"]]],
-	["Help", [["About Pawlette...", "about"]]],
+	["Help", [["User manual...", "manual"], ["About Pawlette...", "about"]]],
 ]
 
 
@@ -22389,7 +22609,9 @@ func _fill_menu_bar() -> void:
 		for entry: Array in group[1]:
 			from_plugins.append(["%s: %s" % [group[0], entry[0]], entry[1]])
 	from_plugins.append(["Manage plugins...", "manage_plugins"])
-	for menu: Array in MENUS + [["Plugins", from_plugins]]:
+	var menus := MENUS.duplicate()
+	menus.insert(menus.size() - 1, ["Plugins", from_plugins])  # Help stays last
+	for menu: Array in menus:
 		var popup := PopupMenu.new()
 		popup.name = menu[0]
 		var ids := []
@@ -22465,6 +22687,8 @@ func _apply_layout_mode() -> void:
 		_show_tool_info()  # a button's name from phone mode, not left standing
 	_apply_ui_mode()
 	_apply_desktop_dock()
+	if current:
+		_refresh_layers()  # their height goes by `desktop`, known only now at start
 	_report_buttons.call_deferred()
 
 
@@ -25368,7 +25592,10 @@ func _brush_rows(list: VBoxContainer, these: Array) -> void:
 		name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name.tooltip_text = brush.title
 		row.add_child(name)
-		row.add_child(_edited_mark(brush))
+		var mark := _edited_mark(brush)
+		row.add_child(mark)
+		b.draw.connect(func() -> void:  # the accent's dot would vanish into a picked row
+			mark.texture = UiTheme.tinted("circle-dot", Color.WHITE if b.button_pressed else UiTheme.ACCENT, roundi(12 * ui_scale)))
 
 
 func _open_brush_settings() -> void:
@@ -26741,6 +26968,22 @@ func _open_layered(got: Dictionary, source: String, tag: String) -> void:
 	var notes: PackedStringArray = got["notes"]
 	_hint("%d layers from %s%s" % [at, source, (": " + "; ".join(notes)) if not notes.is_empty() else ""])
 	print("%s layers=%d size=%dx%d notes=%s" % [tag, at, got["width"], got["height"], notes])
+
+
+## An .ora is a zip with a stack.xml (Pawlette's own drawings are zips without one).
+static func _is_open_raster(path: String) -> bool:
+	var zip := ZIPReader.new()
+	return zip.open(path) == OK and zip.file_exists("stack.xml")
+
+
+func _load_ora(path: String) -> void:
+	var got := OpenRaster.read(path)
+	if got["error"] != "" or got["layers"].is_empty():
+		_hint("Cannot open that OpenRaster file: %s" % (got["error"] if got["error"] != "" else "no layers"))
+		print("PENORA_IMPORT error=%s" % got["error"])
+		return
+	_open_layered(got, "OpenRaster", "PENORA_IMPORT")
+	_log_op("import_ora")
 
 
 ## A Photoshop file opened as a new drawing, as _load_clip does: its pixel

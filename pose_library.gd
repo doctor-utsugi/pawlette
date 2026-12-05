@@ -1,8 +1,8 @@
 class_name PoseLibrary
 extends RefCounted
 
-## Figures and poses (per bone Euler XYZ turns): the app's own in FREE, plus the pose library
-## plugin's (res://pose3d stands in for it in a development tree).
+## Figures and poses (per bone Euler XYZ turns): the app's own in FREE, the pose library plugin's
+## (res://pose3d stands in for it in a development tree) and the figures of model packs.
 
 const SOURCE := "res://pose3d"
 const FREE := "res://figures"  # tools/figures/make_figures.py
@@ -11,6 +11,7 @@ const FREE_MODEL := "free_man"
 
 static var _dir := ""
 static var _models: Array = []
+static var _packed := {}  # model id -> the model pack folder it is in
 static var _index := {}  # {"bones": [names], "thumbs": base url, "poses": [{id, name, category, description, thumb, set, at, n}]}
 static var _scenes := {}  # model id -> PackedScene
 static var _thumb_at := {}  # thumbnail file name -> [its thumbs.bin, open, offset, size]
@@ -28,6 +29,7 @@ static func dir() -> String:
 static func forget() -> void:
 	_dir = ""
 	_models = []
+	_packed = {}
 	_index = {}
 	_scenes = {}
 	_thumb_at = {}
@@ -39,19 +41,37 @@ static func models() -> Array:
 		for from: String in [FREE, dir()]:
 			if FileAccess.file_exists(from + "/models.json"):
 				_models.append_array(JSON.parse_string(FileAccess.get_file_as_string(from + "/models.json")))
+		for from: String in Plugins.dirs_of("model_pack"):
+			_add_pack(from)
 		_models = _models.filter(func(m: Dictionary) -> bool: return _has_model(m["id"]))
 	return _models
+
+
+static func _add_pack(from: String) -> void:
+	if not FileAccess.file_exists(from.path_join("models.json")):
+		return
+	var listed: Variant = JSON.parse_string(FileAccess.get_file_as_string(from.path_join("models.json")))
+	for m: Variant in listed if listed is Array else []:
+		if not (m is Dictionary and m.get("name") is String and m.get("category") is String):
+			continue
+		var id := str(m.get("id", ""))
+		if Plugins.safe_file(id + ".glb") and not id.begins_with("free_") and not _packed.has(id):
+			_packed[id] = from
+			_models.append(m)
 
 
 static func model_path(id: String) -> String:
 	if id.begins_with("free_"):
 		return "%s/%s.glb" % [FREE, id]
+	models()  # fills _packed
+	if _packed.has(id):
+		return str(_packed[id]).path_join(id + ".glb")
 	return "%s/models/%s.glb" % [SOURCE, id] if dir() == SOURCE else dir().path_join(id + ".glb")
 
 
 ## Whether the figure is part of the app's own files, loaded as any resource.
 static func _built_in(id: String) -> bool:
-	return id.begins_with("free_") or dir() == SOURCE
+	return id.begins_with("free_") or (dir() == SOURCE and not _packed.has(id))
 
 
 static func _has_model(id: String) -> bool:
@@ -63,9 +83,18 @@ static func model_thumb(id: String) -> Texture2D:
 	if _built_in(id):
 		var path := "%s/%s.png" % [FREE, id] if id.begins_with("free_") else "%s/model_thumbs/%s.png" % [SOURCE, id]
 		return load(path) if ResourceLoader.exists(path) else null
-	var file := dir().path_join(id + ".png")
+	var file := model_path(id).get_basename() + ".png"
 	var img := Image.load_from_file(file) if FileAccess.file_exists(file) else null
 	return ImageTexture.create_from_image(img) if img else null
+
+
+## The kinds of figure there are, in the order the list has them.
+static func model_categories() -> Array:
+	var out := []
+	for m: Dictionary in models():
+		if not out.has(m["category"]):
+			out.append(m["category"])
+	return out
 
 
 static func has_models() -> bool:

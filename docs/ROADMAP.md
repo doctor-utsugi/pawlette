@@ -85,6 +85,7 @@ aberration).
 | Item | Effort | How |
 |---|---|---|
 | Animation depth | S | In place: per-frame holds, per-layer held cels, onion skin up to 3 frames, a light table, camera keys with smooth or even glides, sound on the timeline (waveform, played in time, in the MP4), timeline thumbnails, PNG frames and MP4 export, animation folders (the layers in one share a cel timing, line and colour held together), cel specification (a frame shows an earlier cel: cycles without copies), camera rotation (a key keeps the canvas's turn, frames between turn the shorter way) |
+| 3D objects as layers | M | Import a loose 3D model (a chair, a table, a prop) as its own layer, not only through a 3D pose layer: either an "Import 3D model" entry beside 3D pose, or rename the layer kind to 3D object, so a figure is just one kind of 3D layer |
 | 3D depth | L | In place: the mannequin, and objects round it (box, ball, cylinder, floor, room, a .glb model) moved over the ground, sized, turned. a lens from long to very wide, hands with fingers in four shapes. more figures (the mannequin copied in, posed, as another), fingers bent one by one (a slider each), a copied figure posed again (it and the mannequin change places). 3D materials: a scene's objects and figures kept in the library's 3D tab and dropped onto a pose layer (or a new one). PoseForge's 1343 props in the app (39 MB packed, an Objects tab, each at its own size), its pose thumbnails bundled (no network) |
 
 ## P3: files and scale

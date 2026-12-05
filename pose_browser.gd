@@ -13,8 +13,10 @@ signal anim_frame(anim: Dictionary, frame: int, first: bool)
 signal anim_released
 signal save_requested(gallery: PoseGallery, whole: bool)
 signal scene_chosen(entry: Dictionary)
+signal hair_chosen(id: String)
 
 var store: Settings
+var hair: Variant = null  # the posed figure's hairstyle, for the Hair tab
 var can_add := false  # a "+" on each figure, for another one in the scene
 
 
@@ -92,7 +94,11 @@ func open(current_model: String, ui_scale: float, start_tab := "body", desktop :
 	gallery.scene_chosen.connect(func(entry: Dictionary) -> void: scene_chosen.emit(entry))
 	gallery.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	middle.add_child(gallery)
+	gallery.hair = hair
 	gallery.build(current_model, ui_scale, start_tab)
+	gallery.hair_chosen.connect(func(id: String) -> void:
+		hair_chosen.emit(id)
+		close())
 	gallery.model_added.connect(func(id: String) -> void:
 		model_added.emit(id)
 		close())

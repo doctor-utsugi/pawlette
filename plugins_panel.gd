@@ -35,6 +35,7 @@ func open(scale: float, desktop := false) -> void:
 	_store.listed.connect(func(_entries: Array, error: String) -> void:
 		_note = error
 		_fill())
+	_store.icons_ready.connect(func() -> void: _fill.call_deferred())
 	_store.finished.connect(func(_id: String, error: String) -> void:
 		_note = error
 		changed.emit()
@@ -291,7 +292,7 @@ func _caption(text: String, box: Control) -> void:
 
 ## A card: the plugin's icon, its name and what it is, and room for a button on the right.
 ## Returns [the card's column, the head row, the words].
-func _card(icon_name: String, title_text: String, detail: String) -> Array:
+func _card(icon_name: String, title_text: String, detail: String, own: Texture2D = null) -> Array:
 	var card := PanelContainer.new()
 	var skin := _flat(UiTheme.DOCK.lightened(0.07 if UiTheme.dark else 0.7), 14, 16)
 	skin.border_color = Color(UiTheme.EDGE, 0.8)
@@ -305,15 +306,16 @@ func _card(icon_name: String, title_text: String, detail: String) -> Array:
 	head.add_theme_constant_override("separation", roundi(16 * ui_scale))
 	column.add_child(head)
 	var tile := PanelContainer.new()
-	tile.add_theme_stylebox_override("panel", _flat(UiTheme.ACCENT_SOFT, 12, 13))
+	tile.add_theme_stylebox_override("panel", _flat(Color(0, 0, 0, 0), 0, 0) if own else _flat(UiTheme.ACCENT_SOFT, 12, 13))
 	tile.custom_minimum_size = Vector2.ONE * 54 * ui_scale
 	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(tile)
 	var picture := TextureRect.new()
-	picture.texture = UiTheme.icon(icon_name)
+	picture.texture = own if own else UiTheme.icon(icon_name)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	picture.modulate = UiTheme.ACCENT
+	picture.modulate = Color.WHITE if own else UiTheme.ACCENT
+	picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	tile.add_child(picture)
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -346,13 +348,19 @@ func _chips(words: VBoxContainer, texts: Array) -> void:
 		row.add_child(l)
 
 
+## The plugin's own picture, else the catalog's for a copy installed before it had one.
+func _own_icon(m: Dictionary) -> Texture2D:
+	var own := Plugins.icon_at(str(m["dir"]).path_join(str(m.get("icon", "")))) if m.has("icon") else null
+	return own if own else _store.icon_of(m["id"])
+
+
 func _installed_card(m: Dictionary) -> void:
 	var size_text := Plugins.readable_size(Plugins.size_of(m))
 	var actions: Array = m.get("actions", [])
 	var icon_name := str(actions[0].get("icon", "sparkles")) if not actions.is_empty() else "box"
 	var on: bool = not m["id"] in Plugins.disabled_ids()
 	var parts := _card(icon_name if UiTheme.icon(icon_name) else "sparkles", m["name"],
-			"Version %d · %s%s%s" % [int(m.get("version", 1)), size_text, " · came with the app" if m["bundled"] else "", "" if on else " · off"])
+			"Version %d · %s%s%s" % [int(m.get("version", 1)), size_text, " · came with the app" if m["bundled"] else "", "" if on else " · off"], _own_icon(m))
 	if not on:
 		parts[2].modulate.a = 0.55
 	var toggle := SwitchButton.of(on, (Vector2(42, 24) if _desktop else Vector2(54, 32)) * ui_scale)
@@ -390,7 +398,7 @@ func _installed_card(m: Dictionary) -> void:
 
 
 func _bundled_card(m: Dictionary) -> void:
-	var parts := _card("sparkles", m["name"], str(m.get("summary", "")))
+	var parts := _card("sparkles", m["name"], str(m.get("summary", "")), _own_icon(m))
 	_chips(parts[2], [Plugins.readable_size(Plugins.size_of(m)), "came with the app"])
 	var back := _button("Get", "Plugin_get_" + m["id"], parts[1])
 	back.theme_type_variation = "PrimaryButton"
@@ -403,7 +411,7 @@ func _bundled_card(m: Dictionary) -> void:
 func _offer_card(e: Dictionary, have: int) -> void:
 	var id: String = e["id"]
 	var size_text := Plugins.readable_size(PluginStore.size_of(e))
-	var parts := _card("scaling" if id.contains("upscale") else "sparkles", str(e.get("name", id)), str(e.get("summary", "")))
+	var parts := _card("box" if e["engine"] == "model_pack" else "scaling" if id.contains("upscale") else "sparkles", str(e.get("name", id)), str(e.get("summary", "")), _store.icon_of(id))
 	if _store.downloading == id:
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", roundi(10 * ui_scale))

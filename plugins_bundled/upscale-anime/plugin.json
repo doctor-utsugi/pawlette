@@ -4,6 +4,7 @@
   "name": "Upscale and clean",
   "summary": "Removes noise and enlarges drawings",
   "licence": "BSD-3-Clause",
+  "icon": "icon.png",
   "engine": "tiled_image",
   "model": {"file": "model.onnx", "scale": 4, "tile": 192, "overlap": 8},
   "files": ["plugin.json", "model.onnx", "LICENSE"],

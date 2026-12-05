@@ -1,10 +1,10 @@
 # Pawlette
 
-A drawing app for pen tablets, after Clip Studio Paint's vector ink: every
-stroke stays editable (width, colour, smoothing, moving, an eraser that cuts
-back to the nearest crossing), on layers, with brushes that answer pressure
-through editable pressure curves. Android first; the same project builds for
-Linux, Windows and macOS.
+A drawing app for pen tablets with editable vector ink. Every stroke stays
+editable (width, colour, smoothing, moving, and an eraser that cuts back to
+the nearest crossing) on layers, with brushes that respond to pressure
+through editable pressure curves. Built first for Android, the same project
+also builds for Linux, Windows and macOS.
 
 Godot 4.7 draws the UI and the ink; the vector geometry is a Rust extension
 (`native/`). On Android the pen and the fingers reach the canvas through the
@@ -14,8 +14,10 @@ during a pinch.
 
 ## Building
 
-Pawlette is paid software whose source code you may build for your own use
-(see `LICENSE`). Only the desktop builds are documented and supported here:
+Pawlette is free on Windows, macOS and Linux. The Android and Apple mobile
+versions are paid and will be sold in their app stores. You can also build the
+app yourself from the source (see `LICENSE`). Only the desktop builds are
+documented and supported here:
 
 ```
 cd native && cargo build --release      # the Rust extension (Rust stable)
@@ -52,9 +54,18 @@ godot --headless --path . -s tests/run.gd   # geometry, files, brushes, curves
 
 ## Licence
 
-Pawlette is proprietary: (c) 2026 Doctor Utsugi, all rights reserved. The
-source is public so you can read it and build it for yourself, as the
-`LICENSE` describes; distributing builds is not allowed.
+Pawlette is free software under the GNU General Public License, version 3 (see
+`LICENSE`). You can use, study, change and share it, including forks. If you
+distribute it or a changed version, whether free or paid, you must publish its
+source under the same licence.
+
+Copyright (c) 2026 Doctor Utsugi. As the copyright holder, Doctor Utsugi also
+publishes Pawlette on other terms, including the paid Android and Apple mobile
+versions in app stores.
+
+The name "Pawlette" and its logo are not covered by the GPL. Forks must use
+their own name and logo and must not present themselves as Pawlette. To send a
+contribution, see `CONTRIBUTING.md`.
 
 The components it is built on keep their own licences; see
 `THIRD_PARTY_NOTICES.md`. The interface's icons are
