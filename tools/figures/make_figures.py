@@ -19,6 +19,7 @@ from PIL import Image
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import anime  # noqa: E402
+import furry  # noqa: E402
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / "figures"
 SIDES = (("Left", "L"), ("Right", "R"))
@@ -240,8 +241,8 @@ def reshape(v, joints, weight, shape):
 
 
 def anime_parts(data, v, weight, style):
-    """surfaces() in a suit, with the anime face and hair in place of the plain eyes."""
-    parts = surfaces(data, v, weight)[:3]  # skin, suit and the eyeballs
+    """surfaces() with the anime face and hair in place of the plain eyes."""
+    parts = surfaces(data, v)[:2]  # skin and the eyeballs
     _, verts, tris, source = parts[0]
     head = verts[weight[source][:, [INDEX["Head"], INDEX["HeadTop_End"]]].sum(axis=1) > 0.5]
     drawn = anime.eyes_on(data, v, style, anime.Surface(verts, tris))
@@ -273,6 +274,76 @@ def smoothed(data, v, weight, rounds=150):
         np.add.at(total, edges[:, 0], out[edges[:, 1]])
         move = inside & (count > 0)
         out[move] += step * (total[move] / count[move, None] - out[move])
+    return out
+
+
+NIPPLES = (8454, 1782)  # the base mesh's vertex at each nipple's tip
+TIP, NEAR = 0.55, 0.8  # decimetres: flattened inside TIP, smoothed fading out past it
+
+
+def without_nipples(data, v):
+    """The chest evened out where the nipples were, so no figure shows them."""
+    edges = np.array([(f[k], f[(k + 1) % len(f)]) for f in data.faces["body"] for k in range(len(f))])
+    edges = np.concatenate([edges, edges[:, ::-1]])
+    count = np.bincount(edges[:, 0], minlength=len(v))
+    tip, near = np.zeros(len(v), bool), np.zeros(len(v))
+    for i in NIPPLES:
+        far = np.linalg.norm(v - v[i], axis=1)
+        tip |= far < TIP
+        near = np.maximum(near, np.clip(1.5 - far / NEAR, 0, 1))
+    tip &= count > 0
+    near[count == 0] = 0
+    out = v.copy()
+
+    def towards_neighbours():
+        total = np.zeros_like(out)
+        np.add.at(total, edges[:, 0], out[edges[:, 1]])
+        return total / np.maximum(count, 1)[:, None] - out
+
+    for _ in range(120):  # the tip flattened into the breast's curve
+        out[tip] += 0.5 * towards_neighbours()[tip]
+    for k in range(500):  # then smoothed round it without shrinking (Taubin)
+        out += ((0.6 if k % 2 == 0 else -0.62) * near)[:, None] * towards_neighbours()
+    return out
+
+
+GUIDE_TRUNK = ("Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder")
+# Laid out like the grid bodysuit in AdorkaStock's pose reference: 4 rings from the hips to the
+# chest, 5 down each leg, 4 down each arm; 8 lines round the trunk, 2 round each limb.
+GUIDE_TRUNK_RINGS, GUIDE_TRUNK_ROUND = 3.7, 8  # ring spacing: hip to shoulder joint over 3.7
+# (chain, ring spacing as a share of its length, first ring's offset in spacings, rings, lines round, facing)
+GUIDE_LIMBS = ((("Arm", "ForeArm", "Hand"), 1 / 4.0, 0.6, 4, 2, (0.0, 1.0, 0.0)),
+               (("UpLeg", "Leg", "Foot"), 1 / 5.6, 0.83, 5, 2, (0.0, 0.0, 1.0)))
+
+
+def guides(v, joints, weight):
+    """Where the guide lines fall on each vertex, as the app's shader reads its UV2: a line
+    wherever x or y is a whole number. x counts rings along the trunk or the limb (kept between
+    rings past the last one), y the lines round it, starting at the back; y is -1 where no line
+    is drawn (head, hands, feet)."""
+    bone = np.argmax(weight, axis=1)
+    out = np.full((len(v), 2), -1.0)
+    trunk = np.isin(bone, [INDEX[b] for b in GUIDE_TRUNK])
+    middle = v[np.isin(bone, [INDEX[b] for b in ("Spine", "Spine1")]), 2].mean()
+    hip, shoulder = joints["LeftUpLeg"][1], joints["LeftArm"][1]
+    out[trunk, 0] = np.clip((v[trunk, 1] - hip) / ((shoulder - hip) / GUIDE_TRUNK_RINGS), -0.5, 3.5)
+    out[trunk, 1] = (np.arctan2(v[trunk, 0], v[trunk, 2] - middle) / (2 * np.pi) + 0.5) * GUIDE_TRUNK_ROUND
+    for side in ("Left", "Right"):
+        for chain, share, offset, rings, round_, facing in GUIDE_LIMBS:
+            pairs = list(zip(chain, chain[1:]))
+            length = sum(np.linalg.norm(joints[side + b] - joints[side + a]) for a, b in pairs)
+            step, done = length * share, 0.0
+            for upper, lower in pairs:
+                a, b = joints[side + upper], joints[side + lower]
+                axis = (b - a) / np.linalg.norm(b - a)
+                front = np.array(facing) - np.dot(facing, axis) * axis
+                front /= np.linalg.norm(front)
+                across = np.cross(axis, front)
+                here = bone == INDEX[side + upper]
+                r = v[here] - a
+                out[here, 0] = np.clip((done + r @ axis) / step - offset, -0.5, rings - 0.5)
+                out[here, 1] = (np.arctan2(r @ across, r @ front) / (2 * np.pi) + 0.5) * round_
+                done += np.linalg.norm(b - a)
     return out
 
 
@@ -344,7 +415,7 @@ COLOURS = {"skin": (0.62, 0.47, 0.39), "eye": (0.85, 0.85, 0.84), "iris": (0.12,
 ANIME_COLOURS = {"skin": (0.78, 0.57, 0.47), "iris": (0.035, 0.09, 0.2)}
 
 
-def write_glb(path, parts, joints, weight, colours=COLOURS):
+def write_glb(path, parts, joints, weight, colours=COLOURS, guide=None):
     blob = bytearray()
     views, accessors = [], []
 
@@ -367,13 +438,17 @@ def write_glb(path, parts, joints, weight, colours=COLOURS):
         picked = np.take_along_axis(w, top, axis=1)
         picked /= picked.sum(axis=1, keepdims=True)
         top[picked == 0] = 0
+        attributes = {
+            "POSITION": add((verts * 0.1).astype("<f4"), "VEC3", 5126, True),
+            "NORMAL": add(normals(verts, tris).astype("<f4"), "VEC3", 5126),
+            "JOINTS_0": add(top.astype("<u2"), "VEC4", 5123),
+            "WEIGHTS_0": add(picked.astype("<f4"), "VEC4", 5126),
+        }
+        if guide is not None and material in ("skin", "front", "nose"):
+            attributes["TEXCOORD_0"] = add(np.zeros((len(verts), 2), "<f4"), "VEC2", 5126)  # glTF needs it before TEXCOORD_1
+            attributes["TEXCOORD_1"] = add(guide[source].astype("<f4"), "VEC2", 5126)
         (hair if material.startswith("hair") else primitives).append({
-            "attributes": {
-                "POSITION": add((verts * 0.1).astype("<f4"), "VEC3", 5126, True),
-                "NORMAL": add(normals(verts, tris).astype("<f4"), "VEC3", 5126),
-                "JOINTS_0": add(top.astype("<u2"), "VEC4", 5123),
-                "WEIGHTS_0": add(picked.astype("<f4"), "VEC4", 5126),
-            },
+            "attributes": attributes,
             "indices": add(tris.astype("<u4").reshape(-1), "SCALAR", 5125),
             "material": len(materials),
         })
@@ -646,17 +721,41 @@ FIGURES = [
                                                              "shape": {"head": 1.05, "legs": 1.06}}),
     ("free_anime_man", "Anime man", "anime", {"body": {"gender": 1, "muscle": 0.5, "weight": 0.35, "ideal": 1.0, "extra": [(ANIME_HEAD, 0.6), (TOON_HEAD, 0.3)]},
                                               "shape": {"head": 1.06, "legs": 1.1}, "anime": "man", "doll": True}),
+    ("free_furry_wolf", "Wolf", "furry", {"body": {"gender": 1, "muscle": 0.7, "ideal": 0.7}, "furry": "wolf"}),
+    ("free_furry_fox", "Fox", "furry", {"body": {"gender": 0, "weight": 0.3, "ideal": 0.6}, "furry": "fox"}),
+    ("free_furry_cat", "Cat", "furry", {"body": {"gender": 0, "muscle": 0.4, "weight": 0.15, "ideal": 0.5}, "furry": "cat"}),
+    ("free_furry_dog", "Dog", "furry", {"body": {"gender": 1, "ideal": 0.4}, "furry": "dog"}),
+    ("free_furry_rabbit", "Rabbit", "furry", {"body": {"gender": 0, "ideal": 0.4}, "furry": "rabbit"}),
+    ("free_furry_bear", "Bear", "furry", {"body": {"gender": 1, "muscle": 0.6, "weight": 0.9}, "furry": "bear"}),
     ("free_anime_woman", "Anime woman", "anime", {"body": {"gender": 0, "weight": 0.4, "ideal": 1.0, "extra": [(ANIME_F, 1.0)]},
                                                   "shape": {"head": 1.06, "legs": 1.1}, "anime": "woman", "doll": True}),
 ]
 
 
+def coated(data, parts, weight, share, species):
+    """The skin split into the coat, its lighter front and the nose, and their colours."""
+    out = []
+    for material, verts, tris, source in parts:
+        if material != "skin":
+            out.append((material, verts, tris, source))
+            continue
+        front, nose = furry.coat(data, verts, weight, INDEX, share, tris, source)
+        verts = even_edge(verts, tris, front)
+        out += [("skin", verts, tris[~front & ~nose], source), ("front", verts, tris[front & ~nose], source),
+                ("nose", verts, tris[nose], source)]
+    look = furry.SPECIES[species]
+    return out, {**COLOURS, "skin": look["coat"], "front": look["front"], "nose": furry.NOSE}
+
+
 def main():
     data = Data(sys.argv[1])
+    only = sys.argv[2] if len(sys.argv) > 2 else ""  # just the figures whose id has this, no poses
     OUT.mkdir(exist_ok=True)
     shown = []
     rest = None
     for ident, name, category, recipe in FIGURES:
+        if only and only not in ident:
+            continue
         v, joints, weight, turns = figure(data, recipe)
         v, joints = reshape(v, joints, weight, recipe.get("shape"))
         # Feet on the floor, between them at the origin.
@@ -664,20 +763,35 @@ def main():
         v, joints = v - floor, {b: p - floor for b, p in joints.items()}
         if recipe.get("doll"):
             v = smoothed(data, v, weight)
+        v = without_nipples(data, v)
+        share = None
+        if "furry" in recipe:
+            v = smoothed(data, v, weight)  # a coat over it, no anatomy
+            v, share = furry.muzzle(data, v, weight, INDEX, recipe["furry"])
         colours = COLOURS
         if "anime" in recipe:
             v = anime.face(data, v, recipe["anime"])
             parts, colours = anime_parts(data, v, weight, recipe["anime"]), {**COLOURS, **ANIME_COLOURS}
         else:
             parts = surfaces(data, v, weight if recipe.get("doll") else None)
-        write_glb(OUT / f"{ident}.glb", parts, joints, weight, colours)
+        if share is not None:
+            parts, colours = coated(data, parts, weight, share, recipe["furry"])
+        write_glb(OUT / f"{ident}.glb", parts, joints, weight, colours, guides(v, joints, weight))
         render(parts, 256, colours=colours).save(OUT / f"{ident}.png")
         shown.append({"id": ident, "name": name, "category": category})
+        if "furry" in recipe:  # worn unless changed
+            shown[-1].update({k: furry.SPECIES[recipe["furry"]][k] for k in ("ears", "tail")})
         if rest is None:
             rest = (v, joints, weight, turns)
         print("figure", ident)
     listed = OUT / "models.json"  # figures made by others (convert_styloo.py) stay listed
-    shown += [m for m in json.loads(listed.read_text()) if "by" in m] if listed.exists() else []
+    before = json.loads(listed.read_text()) if listed.exists() else []
+    if only:
+        made = {m["id"]: m for m in shown}
+        kept = [made.pop(m["id"], m) for m in before]
+        listed.write_text(json.dumps(kept + list(made.values()), indent=1))
+        return
+    shown += [m for m in before if "by" in m]
     listed.write_text(json.dumps(shown, indent=1))
 
     v, joints, weight, turns = rest

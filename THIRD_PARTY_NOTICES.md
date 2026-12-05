@@ -59,7 +59,9 @@ apply to them, not Pawlette's licence.
   MakeHuman's CC0 data (the base mesh, rig, weights and morph targets of
   `makehumancommunity/mpfb2`, and the cartoon01, poses01 and poses02 asset packs).
 - **Chibi figures and hairstyles** (`figures/free_chibi*`, `figures/hair/`) are converted by `tools/figures/convert_styloo.py`
-  from "Chibi Characters" by styloo, CC0 1.0 as stated on <https://styloo.itch.io/chibi>
+  from "Chibi Characters" by styloo, CC0 1.0 as stated on <https://styloo.itch.io/chibi>; the plain ones
+  by `tools/figures/make_chibi_doll.py`. The broad chibi's hair is "Anime Hair 2" by neutralize, CC BY 4.0,
+  <https://sketchfab.com/3d-models/anime-hair-2-648b24e89b6648f58e85559105097915>, tinted brown
   (read 5 December 2026).
 
 ## Fonts (SIL Open Font License 1.1)

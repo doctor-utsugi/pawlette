@@ -23,6 +23,7 @@ var _bar: ProgressBar  # the download under way
 var _note := ""  # what went wrong, or how the list stands
 var _shown := "Installed"
 var _unpacking: Thread  # a zip being installed
+var _search: LineEdit
 
 
 func open(scale: float, desktop := false) -> void:
@@ -155,6 +156,13 @@ func _frame(view: Vector2) -> void:
 	shut.custom_minimum_size.x = 40 * ui_scale
 	shut.tooltip_text = "Close"
 	shut.pressed.connect(close)
+	_search = LineEdit.new()
+	_search.placeholder_text = "Search plugins"
+	_search.clear_button_enabled = true
+	_search.custom_minimum_size.y = 40 * ui_scale
+	_search.set_meta("ui_name", "Plugins_search")
+	_search.text_changed.connect(func(_text: String) -> void: _fill())
+	page.add_child(_search)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -244,12 +252,15 @@ func _fill() -> void:
 		var total := 0
 		for m: Dictionary in here:
 			total += Plugins.size_of(m)
-			_installed_card(m)
+			if _wanted(m):
+				_installed_card(m)
 		_line_under.text = "%d on this device, %s." % [here.size(), Plugins.readable_size(total)]
 		_footer.text = "Deleting a plugin never touches your drawings."
 		_line_under.visible = true
 		if here.is_empty():
 			_words("No plugin installed. Browse to get one.")
+		elif _rows.get_child_count() == 0:
+			_words("No plugin matches \"%s\"." % _search.text.strip_edges())
 		return
 	_line_under.visible = false
 	var url := PluginStore.catalog_url()
@@ -260,11 +271,23 @@ func _fill() -> void:
 	var offered := {}
 	for e: Dictionary in _store.entries:
 		offered[e["id"]] = true
-		_offer_card(e, have.get(e["id"], 0))
+		if _wanted(e):
+			_offer_card(e, have.get(e["id"], 0))
 	# Bundled ones deleted come back without the network.
 	for m: Dictionary in Plugins.bundled():
-		if not have.has(m["id"]) and not offered.has(m["id"]):
+		if not have.has(m["id"]) and not offered.has(m["id"]) and _wanted(m):
 			_bundled_card(m)
+	if _rows.get_child_count() == 0 and _search.text.strip_edges() != "":
+		_words("No plugin matches \"%s\"." % _search.text.strip_edges())
+
+
+## Whether a plugin matches every word typed in the search.
+func _wanted(m: Dictionary) -> bool:
+	var text := " ".join([str(m.get("id", "")), str(m.get("name", "")), str(m.get("summary", "")), str(m.get("engine", ""))]).to_lower()
+	for word in _search.text.to_lower().split(" ", false):
+		if not text.contains(word):
+			return false
+	return true
 
 
 func _words(text: String) -> void:

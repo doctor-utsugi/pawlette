@@ -1,0 +1,82 @@
+[
+ {
+  "id": "ears_cat",
+  "name": "Cat ears",
+  "kind": "ears"
+ },
+ {
+  "id": "ears_fox",
+  "name": "Fox ears",
+  "kind": "ears"
+ },
+ {
+  "id": "ears_wolf",
+  "name": "Wolf ears",
+  "kind": "ears"
+ },
+ {
+  "id": "ears_anime_cat",
+  "name": "Anime cat ears",
+  "kind": "ears"
+ },
+ {
+  "id": "ears_anime_fox",
+  "name": "Anime fox ears",
+  "kind": "ears"
+ },
+ {
+  "id": "ears_kitten",
+  "name": "Kitten ears",
+  "kind": "ears"
+ },
+ {
+  "id": "ears_mouse",
+  "name": "Mouse ears",
+  "kind": "ears"
+ },
+ {
+  "id": "ears_rabbit",
+  "name": "Rabbit ears",
+  "kind": "ears"
+ },
+ {
+  "id": "ears_bear",
+  "name": "Round ears",
+  "kind": "ears"
+ },
+ {
+  "id": "ears_dog",
+  "name": "Floppy ears",
+  "kind": "ears"
+ },
+ {
+  "id": "tail_cat",
+  "name": "Cat tail",
+  "kind": "tail"
+ },
+ {
+  "id": "tail_fox",
+  "name": "Fox tail",
+  "kind": "tail"
+ },
+ {
+  "id": "tail_wolf",
+  "name": "Wolf tail",
+  "kind": "tail"
+ },
+ {
+  "id": "tail_lizard",
+  "name": "Lizard tail",
+  "kind": "tail"
+ },
+ {
+  "id": "tail_rabbit",
+  "name": "Bunny tail",
+  "kind": "tail"
+ },
+ {
+  "id": "tail_bear",
+  "name": "Stub tail",
+  "kind": "tail"
+ }
+]

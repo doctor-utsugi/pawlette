@@ -20,7 +20,9 @@ var hair: Variant = null  # the posed figure's hairstyle, for the Hair tab
 var can_add := false  # a "+" on each figure, for another one in the scene
 
 
-const WINDOW := Vector2(1000, 700)  # dp, room allowing
+const WINDOW := Vector2(1000, 700)  # dp, at least, room allowing
+const LARGEST := Vector2(1700, 1150)  # dp, so a big monitor does not get a wall of thumbnails
+const SHARE := 0.92  # of the window it takes otherwise
 
 
 func open(current_model: String, ui_scale: float, start_tab := "body", desktop := false) -> void:
@@ -28,7 +30,7 @@ func open(current_model: String, ui_scale: float, start_tab := "body", desktop :
 	size = get_viewport_rect().size
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var full := OS.get_name() == "Android"
-	var area := size if full else (WINDOW * ui_scale).min(size - Vector2(48, 48) * ui_scale)
+	var area := size if full else (size * SHARE).clamp(WINDOW * ui_scale, LARGEST * ui_scale).min(size - Vector2(48, 48) * ui_scale)
 	var touch := (36.0 if desktop else 50.0) * ui_scale
 	var narrow := area.x / ui_scale < 560.0  # tabs on top then, as docked in 3D mode
 

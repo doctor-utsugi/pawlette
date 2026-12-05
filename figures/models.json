@@ -76,8 +76,56 @@
  },
  {
   "id": "free_chibi",
-  "name": "Chibi ninja",
+  "name": "Chibi",
   "category": "chibi",
   "by": "styloo"
+ },
+ {
+  "id": "free_chibi_broad",
+  "name": "Chibi, broad",
+  "category": "chibi",
+  "by": "styloo"
+ },
+ {
+  "id": "free_furry_wolf",
+  "name": "Wolf",
+  "category": "furry",
+  "ears": "ears_wolf",
+  "tail": "tail_wolf"
+ },
+ {
+  "id": "free_furry_fox",
+  "name": "Fox",
+  "category": "furry",
+  "ears": "ears_fox",
+  "tail": "tail_fox"
+ },
+ {
+  "id": "free_furry_cat",
+  "name": "Cat",
+  "category": "furry",
+  "ears": "ears_cat",
+  "tail": "tail_cat"
+ },
+ {
+  "id": "free_furry_dog",
+  "name": "Dog",
+  "category": "furry",
+  "ears": "ears_dog",
+  "tail": "tail_wolf"
+ },
+ {
+  "id": "free_furry_rabbit",
+  "name": "Rabbit",
+  "category": "furry",
+  "ears": "ears_rabbit",
+  "tail": "tail_rabbit"
+ },
+ {
+  "id": "free_furry_bear",
+  "name": "Bear",
+  "category": "furry",
+  "ears": "ears_bear",
+  "tail": "tail_bear"
  }
 ]

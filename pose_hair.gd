@@ -7,6 +7,7 @@ extends RefCounted
 const DIR := "res://figures/hair"
 const NONE := "none"  # bald: a figure made with hair hides it
 const NODE := "PawHair"
+const WORN := ["PawHair", "PawEars", "PawTail"]  # what a figure is dressed in here, not measured
 const SKINS := ["character", "skin"]  # the surfaces that give a head its size, hats and helmets aside
 
 static var _list: Array = []
@@ -122,17 +123,36 @@ static func dress(model: Node3D, sk: Skeleton3D, bones: Dictionary, id: String, 
 
 ## The box round the head at rest, in the skeleton's space.
 static func _head_box(model: Node3D, sk: Skeleton3D, head: int, top: int) -> AABB:
+	var got: Variant = bone_box(model, sk, [head, top])
+	if got != null:
+		return got
+	# No skinned head to measure: the bones say how tall it is.
+	var at := sk.get_bone_global_rest(head).origin
+	var tall := (sk.get_bone_global_rest(top).origin - at).length() if top >= 0 else 0.2
+	return AABB(at - Vector3(tall * 0.4, 0, tall * 0.45), Vector3(tall * 0.8, tall, tall * 0.9))
+
+
+## The box round the vertices mostly on `bones` at rest, in the skeleton's space: the skin's
+## if there is any (hats and helmets aside), null if none follows them.
+static func bone_box(model: Node3D, sk: Skeleton3D, bones: Array) -> Variant:
+	var found := bone_boxes(model, sk, bones, WORN)
+	return found.get(true, found.get(false))
+
+
+## The same boxes, the skin's under true and the rest's (hair, hats) under false, leaving out
+## the meshes named in `skip` and those hidden.
+static func bone_boxes(model: Node3D, sk: Skeleton3D, bones: Array, skip: Array) -> Dictionary:
 	var found := {}  # whether from a skin surface -> [min, max]
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		if mi.name == NODE or mi.skin == null:
+		if String(mi.name) in skip or mi.skin == null or not mi.visible:
 			continue
-		var heads := []  # the skin's bind indices that are the head or the crown
+		var ours := []  # the skin's bind indices that are one of `bones`
 		var place := Transform3D.IDENTITY  # the mesh's own space -> the skeleton's, at rest
 		for b in mi.skin.get_bind_count():
 			var named := mi.skin.get_bind_name(b)
 			var bone := sk.find_bone(named) if named != &"" else mi.skin.get_bind_bone(b)
-			if bone == head or (top >= 0 and bone == top):
-				heads.append(b)
+			if bone >= 0 and bone in bones:
+				ours.append(b)
 				place = sk.get_bone_global_rest(bone) * mi.skin.get_bind_pose(b)
 		for s in mi.mesh.get_surface_count():
 			var arrays := mi.mesh.surface_get_arrays(s)
@@ -147,7 +167,7 @@ static func _head_box(model: Node3D, sk: Skeleton3D, head: int, top: int) -> AAB
 			for i in points.size():
 				var share := 0.0
 				for k in per:
-					if int(joints[i * per + k]) in heads:
+					if int(joints[i * per + k]) in ours:
 						share += weights[i * per + k]
 				if share <= 0.5:
 					continue
@@ -155,13 +175,10 @@ static func _head_box(model: Node3D, sk: Skeleton3D, head: int, top: int) -> AAB
 				if not found.has(skin):
 					found[skin] = [point, point]
 				found[skin] = [Vector3(found[skin][0]).min(point), Vector3(found[skin][1]).max(point)]
-	var got: Variant = found.get(true, found.get(false))
-	if got != null:
-		return AABB(got[0], got[1] - got[0])
-	# No skinned head to measure: the bones say how tall it is.
-	var at := sk.get_bone_global_rest(head).origin
-	var tall := (sk.get_bone_global_rest(top).origin - at).length() if top >= 0 else 0.2
-	return AABB(at - Vector3(tall * 0.4, 0, tall * 0.45), Vector3(tall * 0.8, tall, tall * 0.9))
+	var boxes := {}
+	for skin: bool in found:
+		boxes[skin] = AABB(found[skin][0], found[skin][1] - found[skin][0])
+	return boxes
 
 
 ## <id>.bin: "PHAI", vertex and triangle counts, then positions, normals, uvs, indices.

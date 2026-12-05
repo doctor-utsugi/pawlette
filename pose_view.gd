@@ -121,6 +121,7 @@ var _ground := 0.0  # the model's feet at rest, scaled: lifted by this to stand 
 ## (a warm matcap). Each keeps the model's colour and texture.
 const SHADERS := ["realistic", "toon", "outline", "flat", "clay"]
 var _shader := ""
+var _guided := true  # the guide lines drawn on the figures that carry them
 var _originals := {}  # MeshInstance3D -> its materials, by surface
 static var _matcap: Texture2D
 var _lights: Array[Node3D] = []  # the mannequin's light, or PoseForge's, as the figure shown wants
@@ -473,7 +474,15 @@ func _shade(mode: String) -> void:
 			_originals[mi] = mats
 		for k in mi.mesh.get_surface_count():
 			var base: Material = _originals[mi][k]
-			mi.set_surface_override_material(k, null if mode == "realistic" else _shaded(base, mode))
+			var shown: Material = null if mode == "realistic" else _shaded(base, mode)
+			if _guided and base and mi.mesh.surface_get_format(k) & Mesh.ARRAY_FORMAT_TEX_UV2:
+				shown = (shown if shown else base).duplicate()
+				var last := shown
+				while last.next_pass:
+					last.next_pass = last.next_pass.duplicate()
+					last = last.next_pass
+				last.next_pass = _guide_material()
+			mi.set_surface_override_material(k, shown)
 
 
 func _shaded(base: Material, mode: String) -> Material:
@@ -512,6 +521,41 @@ func _shaded(base: Material, mode: String) -> Material:
 
 
 static var _clay: Shader
+static var _guide: ShaderMaterial
+
+
+## Lines over the skin like a reference bodysuit's: rings round the trunk and each limb, and
+## lines down the front, sides and back. The figure's UV2 says where (make_figures.py guides()).
+static func _guide_material() -> ShaderMaterial:
+	if _guide == null:
+		var shader := Shader.new()
+		shader.code = """shader_type spatial;
+render_mode unshaded, depth_draw_never, cull_back;
+uniform vec4 ink : source_color = vec4(0.24, 0.42, 0.94, 1.0);
+uniform float pixels = 1.3;  // the line's width on screen
+void vertex() {
+	VERTEX += NORMAL * 0.001;  // just over the skin it follows
+}
+float line(float t) {
+	float d = abs(fract(t + 0.5) - 0.5) / max(fwidth(t), 1e-5);
+	return 1.0 - smoothstep(pixels * 0.5, pixels * 0.5 + 1.0, d);
+}
+void fragment() {
+	if (UV2.y < -0.5) {
+		discard;
+	}
+	float a = max(line(UV2.x), line(UV2.y));  // the seam at the back falls on a line
+	if (a < 0.01) {
+		discard;
+	}
+	ALBEDO = ink.rgb;
+	ALPHA = a * ink.a;
+}
+"""
+		_guide = ShaderMaterial.new()
+		_guide.shader = shader
+		_guide.render_priority = 1
+	return _guide
 
 
 static func _clay_shader() -> Shader:
@@ -581,6 +625,11 @@ func apply(pose: Variant) -> void:
 			_apply_shape(pose.get("shape", {}))
 			if PoseHair.dress(model, skeleton, _bone, String(pose.get("hair", "")), pose.get("hair_fit", {})):
 				_shader = ""  # the new hair is shaded with the rest
+			if PoseParts.dress(model, skeleton, _bone, String(pose.get("ears", "")), String(pose.get("tail", ""))):
+				_shader = ""
+			if bool(pose.get("guides", true)) != _guided:
+				_guided = not _guided
+				_shader = ""
 			_shade(String(pose.get("shader", "realistic")))
 			var tall := float(pose.get("shape", {}).get("height", 1.0))
 			model.scale = Vector3.ONE * _fit_k * tall
@@ -658,6 +707,7 @@ func _sync_props(props: Array) -> void:
 				var map := bone_map(found[0])
 				pose_bones(found[0], map, p.get("bones", {}))
 				PoseHair.dress(inner, found[0], map, String(p.get("hair", "")), p.get("hair_fit", {}))
+				PoseParts.dress(inner, found[0], map, String(p.get("ears", "")), String(p.get("tail", "")))
 
 
 # --- Painting on 3D (CSP 4.0) ---------------------------------------------------------------
