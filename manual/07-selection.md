@@ -44,6 +44,8 @@ Copy, cut and paste work on the selection as usual.
 
 **Transform** (Ctrl+T) moves, scales and turns the selected pixels, to resize a head or tilt an object. **Mesh** bends them on a grid, to fit a pattern to folded cloth. **Puppet** places pins that you drag to bend the picture, to pose an arm again. Apply or cancel when you are done.
 
+Drag a corner to resize from the opposite corner, keeping the proportions. With Shift, width and height move on their own; with Alt, it resizes from the middle. To pull one corner by itself, hold Ctrl or switch **Distort corners** on. Drag inside to move and the round handle to turn. Undo takes back one change at a time, and with none left it cancels the transform.
+
 - **Interpolation**: nearest keeps hard pixels, bilinear and bicubic are smooth, smart smoothing keeps line art crisp when enlarging.
 - **Mesh grid**: 3 to 20 points a side. More points give finer bends.
 - **X, Y, Width, Height, Turn, Skew** and the flips: type exact values when things must match.

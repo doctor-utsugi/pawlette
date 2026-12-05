@@ -35,9 +35,9 @@ Black on the top layer changes nothing.
 - **Lighten**: keeps the lighter value of each channel.
 - **Lighter Color**: keeps whichever colour is lighter as a whole.
 - **Add**: adds the two colours. Use it for lamps, sparks and glints.
-- **Add Glow**: for glows. At present it gives the same result as Add.
+- **Add Glow**: like Add, but half-transparent paint glows brighter.
 - **Color Dodge**: brightens and raises contrast. Use it for strong highlights on metal or water.
-- **Glow Dodge**: for glows. At present it gives the same result as Color Dodge.
+- **Glow Dodge**: like Color Dodge, with softer edges where the paint is half transparent.
 
 ## Contrast modes {#blend-contrast}
 

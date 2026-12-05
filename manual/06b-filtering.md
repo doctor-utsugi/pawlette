@@ -82,7 +82,7 @@ Filters with a centre (zoom, spin, whirlpool and others) let you tap the page to
 - **Line width** (-10 to 10): thickens or thins raster lines. Use it when scanned or finished line art came out too light or too heavy.
 - **Remove dust** (largest speck size): erases small separate blobs, for scanner dirt. Dots in your drawing that are small enough go too, and faint traces can remain.
 - **Smoothing** (radius 1 or 2): removes grain. Edges stay sharper than with a blur.
-- **Remove tone (dots to grey)** (dot spacing): turns a printed screentone back into grey. It works by blurring, so it softens lines on the same layer as well.
+- **Remove tone (dots to grey)** (dot spacing): turns a printed screentone back into grey. Solid black areas and lines with straight stretches longer than the dots stay sharp, along with the dots they run through; small marks and tight curls are averaged with the rest.
 - **Remove JPEG noise** (tolerance): evens out the blocks and speckle of a badly compressed picture you imported.
 
 ## Adjustment layers {#adjustments}

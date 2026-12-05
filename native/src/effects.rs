@@ -444,3 +444,137 @@ pub fn inflate(rgba: &[u8], w: usize, h: usize, size: f32, depth: f32) -> Vec<u8
     }
     out
 }
+
+/// The two shifts, about a dot spacing long, that lay a screen's ink back on itself best.
+fn screen_shifts(ink: &[bool], w: usize, h: usize, cell: f32) -> [(isize, isize); 2] {
+    let reach = (cell * 1.6).ceil() as isize;
+    let inked: Vec<usize> = (0..ink.len()).filter(|i| ink[*i]).collect();
+    let samples: Vec<usize> = inked.iter().step_by((inked.len() / 3000).max(1)).copied().collect();
+    let hit = |i: usize, dx: isize, dy: isize| {
+        let (x, y) = ((i % w) as isize + dx, (i / w) as isize + dy);
+        x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h && ink[y as usize * w + x as usize]
+    };
+    let mut found: Vec<(usize, isize, isize)> = Vec::new();
+    for dy in 0..=reach {
+        for dx in -reach..=reach {
+            let long = ((dx * dx + dy * dy) as f32).sqrt();
+            if (dy == 0 && dx <= 0) || long < cell * 0.6 || long > cell * 1.6 {
+                continue;
+            }
+            let score = samples.iter().map(|&i| hit(i, dx, dy) as usize + hit(i, -dx, -dy) as usize).sum();
+            found.push((score, dx, dy));
+        }
+    }
+    found.sort_by_key(|f| (std::cmp::Reverse(f.0), f.1 * f.1 + f.2 * f.2));
+    let first = found.first().map_or((cell as isize, 0), |f| (f.1, f.2));
+    let apart = |f: &(usize, isize, isize)| {
+        let cross = (first.0 * f.2 - first.1 * f.1).abs() as f32;
+        cross > 0.6 * (((first.0 * first.0 + first.1 * first.1) * (f.1 * f.1 + f.2 * f.2)) as f32).sqrt()
+    };
+    let second = found.iter().find(|f| apart(f)).map_or((-first.1, first.0), |f| (f.1, f.2));
+    [first, second]
+}
+
+/// A scanned screentone back to the grey it stood for: the dots averaged over their spacing,
+/// solid areas and straight stretches of line that break the screen's repetition kept.
+pub fn descreen(rgba: &[u8], w: usize, h: usize, cell: f32) -> Vec<u8> {
+    let n = w * h;
+    let cell = cell.max(1.0);
+    let ink: Vec<bool> = rgba.chunks_exact(4)
+        .map(|p| p[3] as f32 * (255.0 - (0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32)) > 100.0 * 255.0)
+        .collect();
+    // Ink the screen does not repeat a spacing away, on at least three of its four sides.
+    let [a, b] = screen_shifts(&ink, w, h, cell);
+    let near = |x: isize, y: isize| {
+        [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)].iter().any(|(dx, dy)| {
+            let (x, y) = (x + dx, y + dy);
+            x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h && ink[y as usize * w + x as usize]
+        })
+    };
+    let odd: Vec<bool> = (0..n).map(|i| {
+        let (x, y) = ((i % w) as isize, (i / w) as isize);
+        ink[i] && [a, (-a.0, -a.1), b, (-b.0, -b.1)].iter().filter(|s| near(x + s.0, y + s.1)).count() <= 1
+    }).collect();
+    let mut keep = vec![false; n];
+    // Solid areas: a square of ink wider than any dot.
+    let side = (cell * 1.2).ceil() as usize;
+    let mut sums = vec![0u32; (w + 1) * (h + 1)];
+    for y in 0..h {
+        for x in 0..w {
+            let i = (y + 1) * (w + 1) + x + 1;
+            sums[i] = ink[y * w + x] as u32 + sums[i - 1] + sums[i - w - 1] - sums[i - w - 2];
+        }
+    }
+    for y in 0..h.saturating_sub(side - 1) {
+        for x in 0..w.saturating_sub(side - 1) {
+            let at = |x: usize, y: usize| sums[y * (w + 1) + x];
+            if (at(x + side, y + side) + at(x, y) - at(x, y + side) - at(x + side, y)) as usize == side * side {
+                for row in y..y + side {
+                    keep[row * w + x..row * w + x + side].fill(true);
+                }
+            }
+        }
+    }
+    let mut run = Vec::new();
+    let longest = (cell * 1.7).max(4.0);
+    for step in 0..16 {
+        let angle = std::f32::consts::PI * step as f32 / 16.0;
+        let (sin, cos) = angle.sin_cos();
+        let flat = cos.abs() >= sin.abs(); // walked along x, else along y
+        let (along, across) = if flat { (w, h) } else { (h, w) };
+        let slope = if flat { sin / cos } else { cos / sin };
+        let enough = (longest / (1.0 + slope * slope).sqrt()).ceil() as usize;
+        let reach = (slope.abs() * along as f32).ceil() as isize + 1;
+        let at = |a: usize, c: isize| (c >= 0 && (c as usize) < across)
+            .then(|| if flat { c as usize * w + a } else { a * w + c as usize });
+        for first in -reach..across as isize + reach {
+            run.clear();
+            for a in 0..=along {
+                let c = first + (a as f32 * slope).round() as isize;
+                let here = (a < along).then(|| at(a, c)).flatten();
+                // A thin line may stray a pixel from the digital one walked.
+                let on = a < along && [0, -1, 1].iter().any(|d| at(a, c + d).is_some_and(|i| ink[i]));
+                if on {
+                    run.push(here);
+                    continue;
+                }
+                let strange = run.iter().flatten().filter(|i| odd[**i]).count();
+                if run.len() >= enough && strange * 7 >= run.len() {
+                    for i in run.iter().flatten() {
+                        keep[*i] |= ink[*i];
+                    }
+                }
+                run.clear();
+            }
+        }
+    }
+    // One pixel more, for the line's soft edge.
+    let core = keep.clone();
+    for y in 0..h {
+        for x in 0..w {
+            if core[y * w + x] {
+                for ny in y.saturating_sub(1)..(y + 2).min(h) {
+                    for nx in x.saturating_sub(1)..(x + 2).min(w) {
+                        let p = &rgba[(ny * w + nx) * 4..];
+                        // Only its greys: bare paper beside a line becomes tone like the rest.
+                        keep[ny * w + nx] |= p[3] > 24 && (p[0] as u32 + p[1] as u32 + p[2] as u32) < 600;
+                    }
+                }
+            }
+        }
+    }
+    let px = super::premultiply(rgba);
+    let share: Vec<f32> = keep.iter().map(|k| if *k { 0.0 } else { 1.0 }).collect();
+    let weight = super::gaussian(&share, w, h, cell * 0.5);
+    let mut out = px.clone();
+    for channel in 0..4 {
+        let only: Vec<f32> = (0..n).map(|i| px[i * 4 + channel] * share[i]).collect();
+        let soft = super::gaussian(&only, w, h, cell * 0.5);
+        for i in 0..n {
+            if !keep[i] && weight[i] > 1e-3 {
+                out[i * 4 + channel] = soft[i] / weight[i];
+            }
+        }
+    }
+    super::unpremultiply(&out)
+}

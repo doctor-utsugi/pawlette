@@ -544,6 +544,7 @@ var _line_map_timer: Timer  # builds it again once the changes stop (undo held d
 var colour_lines_button: Button  # its choice in the pen's drawer
 ## The pixels being transformed: {"layer", "image", "quad", "grab", "from"}; empty when not.
 var pixel_xform := {}
+var xform_distort: Button  # on: a dragged corner moves alone (Ctrl does the same)
 var stroke_before: Image  # the clipped layer's pixels when the stroke began
 var overflow_mask := PackedByteArray()
 var inside_stroke := false  # a colouring stroke: trimmed to its side of the lines at the lift
@@ -2577,6 +2578,13 @@ func _build_rail() -> void:
 	for o in [["Apply", _apply_pixel_xform, "Xform_apply"], ["Cancel", _cancel_pixel_xform, "Xform_cancel"]]:
 		var xb := _button(o[0], o[1], xrow, o[2])
 		xb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	xform_distort = Button.new()
+	xform_distort.text = "Distort corners"
+	xform_distort.toggle_mode = true
+	xform_distort.focus_mode = Control.FOCUS_NONE
+	xform_distort.tooltip_text = "A dragged corner moves on its own instead of resizing (or hold Ctrl)"
+	xform_distort.set_meta("ui_name", "Xform_distort")
+	xform_box.add_child(xform_distort)
 	# CSP's interpolation: how the pixels are resampled when the transform is applied.
 	var interp_b := _button("", Callable(), xform_box, "Xform_interpolation")
 	interp_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2601,6 +2609,7 @@ func _build_rail() -> void:
 			cells_label.call()
 			if pixel_xform.has("mesh") and not pixel_xform.has("pins_from"):  # a mesh being edited: laid again over the piece as it lies
 				_regrid_mesh(v)
+				_xform_forget()
 			_hint(cells_b.text)))
 	# CSP's transform by numbers: size, turn and skew about the piece's
 	# middle (where the corners' drag left it), and flips.
@@ -2620,7 +2629,9 @@ func _build_rail() -> void:
 		sl.custom_minimum_size = Vector2(90, 28) * ui_scale
 		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sl.set_meta("ui_name", "Xform_" + spec[0])
-		sl.value_changed.connect(func(_v: float) -> void: _xform_by_numbers())
+		sl.value_changed.connect(func(_v: float) -> void:
+			_xform_by_numbers()
+			_xform_commit(spec[0]))
 		xgrid.add_child(sl)
 		xform_sliders[spec[0]] = sl
 	var flips := HBoxContainer.new()
@@ -2631,7 +2642,8 @@ func _build_rail() -> void:
 			if pixel_xform.is_empty():
 				return
 			pixel_xform[f[2]] = not pixel_xform.get(f[2], false)
-			_xform_by_numbers(), flips, "Xform_" + f[0].to_lower())
+			_xform_by_numbers()
+			_xform_commit(), flips, "Xform_" + f[0].to_lower())
 		fb.icon = UiTheme.icon(f[1])
 		fb.tooltip_text = "Flip across" if f[2] == "fh" else "Flip up and down"
 		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -5074,6 +5086,7 @@ func _on_pen_up(s: PenSample) -> void:
 		return
 	if not pixel_xform.is_empty():
 		pixel_xform["grab"] = -1
+		_xform_commit()
 		return
 	if marqueeing:
 		_marquee_up()
@@ -7454,6 +7467,10 @@ func _undo() -> void:
 		bez.remove_at(bez.size() - 1)
 		overlay.show_lasso(_bezier_points(bez))
 		return
+	if not pixel_xform.is_empty():  # the floating piece first: its own steps, then the whole of it
+		if not _xform_step("undo", "redo"):
+			_cancel_pixel_xform()
+		return
 	if not poly_points.is_empty():
 		poly_points.remove_at(poly_points.size() - 1)
 		selection.preview = poly_points
@@ -7476,6 +7493,9 @@ func _undo() -> void:
 func _redo() -> void:
 	_fast_off()
 	_settle_pen()
+	if not pixel_xform.is_empty():
+		_xform_step("redo", "undo")
+		return
 	if redo_stack.is_empty():
 		return
 	var snap: Dictionary = redo_stack.pop_back()
@@ -24779,6 +24799,7 @@ func _float_pixels(floating: Image, rr: Rect2, mesh := false, puppet := false) -
 		pixel_xform["mesh"] = pts
 		pixel_xform["mesh_from"] = pts.duplicate()
 		selection.xform_mesh = pts
+	_xform_forget()
 	selection.queue_redraw()
 	xform_box.visible = true
 	_layout.call_deferred()
@@ -24903,7 +24924,10 @@ func _xform_move(p: Vector2) -> void:
 	var grab: int = pixel_xform["grab"]
 	match grab:
 		0, 1, 2, 3:
-			quad[grab] += p - from
+			if xform_distort.button_pressed or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META):
+				quad[grab] += p - from
+			else:
+				quad = _xform_resized(grab, p)
 		4:
 			var c := (quad[0] + quad[1] + quad[2] + quad[3]) * 0.25
 			var turn := (p - c).angle() - (from - c).angle()
@@ -24925,6 +24949,101 @@ func _xform_move(p: Vector2) -> void:
 	var mid := (quad[0] + quad[1] + quad[2] + quad[3]) * 0.25
 	xform_sliders["px"].set_value_quietly(mid.x)
 	xform_sliders["py"].set_value_quietly(mid.y)
+
+
+## A dragged corner resizes the piece from the opposite one (Alt: from its middle), in
+## proportion unless Shift is held.
+func _xform_resized(grab: int, p: Vector2) -> PackedVector2Array:
+	var start: PackedVector2Array = pixel_xform["quad_at_grab"]
+	var o := (grab + 2) % 4
+	var anchor := (start[0] + start[1] + start[2] + start[3]) * 0.25 if Input.is_key_pressed(KEY_ALT) else start[o]
+	var d := start[grab] - anchor
+	if d.length_squared() < 1.0:
+		return start
+	var target := d + (p - Vector2(pixel_xform["grab_at"]))
+	var basis := Transform2D(start[(o + 1) % 4] - start[o], start[(o + 3) % 4] - start[o], Vector2.ZERO)
+	var by := Vector2.ONE * (target.dot(d) / d.length_squared())
+	var free := Input.is_key_pressed(KEY_SHIFT) and absf(basis.determinant()) >= 1.0
+	if free:
+		var c := basis.affine_inverse() * d
+		var t := basis.affine_inverse() * target
+		by = Vector2(t.x / c.x if absf(c.x) > 0.001 else 1.0, t.y / c.y if absf(c.y) > 0.001 else 1.0)
+	for axis in 2:
+		if absf(by[axis]) < 0.02:
+			by[axis] = 0.02
+	var out := PackedVector2Array()
+	for corner in start:
+		var at := corner - anchor
+		out.append(anchor + (basis * ((basis.affine_inverse() * at) * by) if free else at * by.x))
+	# The numbers follow, so a later change to them keeps this size.
+	var was: Dictionary = pixel_xform["now"]["sliders"]
+	var across := 0 if o % 2 == 0 else 1  # the basis axis that runs along the width
+	xform_sliders["sx"].set_value_quietly(was["sx"] * absf(by[across]))
+	xform_sliders["sy"].set_value_quietly(was["sy"] * absf(by[1 - across]))
+	return out
+
+
+## What a step of the transform's own history holds.
+func _xform_state() -> Dictionary:
+	var values := {}
+	for k: String in xform_sliders:
+		values[k] = xform_sliders[k].value
+	var out := {"sliders": values, "fh": pixel_xform.get("fh", false), "fv": pixel_xform.get("fv", false)}
+	for k in ["quad", "mesh", "pins_from"]:
+		if pixel_xform.has(k):
+			out[k] = pixel_xform[k].duplicate()
+	if pixel_xform.has("pins_from"):
+		out["pins"] = selection.pins.duplicate()
+	return out
+
+
+## The history begins at the piece as it is now.
+func _xform_forget() -> void:
+	pixel_xform["undo"] = []
+	pixel_xform["redo"] = []
+	pixel_xform["now"] = _xform_state()
+
+
+## A change is done: one step to undo. Changes to one slider close together are one step.
+func _xform_commit(slider := "") -> void:
+	if pixel_xform.is_empty() or not pixel_xform.has("now"):
+		return
+	var state := _xform_state()
+	if state == pixel_xform["now"]:
+		return
+	var ms := Time.get_ticks_msec()
+	if slider == "" or slider != pixel_xform.get("typed", "") or ms - int(pixel_xform.get("typed_ms", 0)) > 600:
+		pixel_xform["undo"].append(pixel_xform["now"])
+	pixel_xform["typed"] = slider
+	pixel_xform["typed_ms"] = ms
+	pixel_xform["redo"].clear()
+	pixel_xform["now"] = state
+
+
+## Undo or redo while a piece floats; false when there is no step that way.
+func _xform_step(from: String, to: String) -> bool:
+	if pixel_xform[from].is_empty():
+		return false
+	var state: Dictionary = pixel_xform[from].pop_back()
+	pixel_xform[to].append(pixel_xform["now"])
+	pixel_xform["now"] = state
+	pixel_xform["typed"] = ""
+	for k: String in state["sliders"]:
+		xform_sliders[k].set_value_quietly(state["sliders"][k])
+	pixel_xform["fh"] = state["fh"]
+	pixel_xform["fv"] = state["fv"]
+	for k in ["quad", "mesh", "pins_from"]:
+		if state.has(k):
+			pixel_xform[k] = state[k].duplicate()
+	if state.has("quad") and not state.has("mesh"):
+		selection.xform_quad = pixel_xform["quad"]
+	if state.has("mesh"):
+		selection.xform_mesh = pixel_xform["mesh"]
+	if state.has("pins"):
+		selection.pins = state["pins"].duplicate()
+	selection.queue_redraw()
+	print("PENXFORM step to=%s" % to)
+	return true
 
 
 ## Where a point on the warped piece sat before any pin moved: the inverse of the warp, found

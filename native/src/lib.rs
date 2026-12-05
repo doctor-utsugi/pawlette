@@ -1278,7 +1278,7 @@ impl Jobs {
     /// x, y), "median" (radius), "dust" (largest speck in px), "perlin"
     /// (cell px, contrast, seed), "line_width" (px, negative thins), and effects.rs's: "lens_blur" (radius), "artistic"
     /// (levels, edges), "pencil" (edges, shading), "retro_film" (vignette, grain), "crystallize"
-    /// (cell), "normal_map" (depth), "zigzag" (degrees, ridges, centre x, y), "curved" (amount,
+    /// (cell), "descreen" (dot spacing px), "normal_map" (depth), "zigzag" (degrees, ridges, centre x, y), "curved" (amount,
     /// vertical), "geometric" (amount), "jpeg_noise" (tolerance), "quick" (look, amount). Returns its id, or 0 for an op it does
     /// not know.
     #[func]
@@ -1286,7 +1286,7 @@ impl Jobs {
         let op = op.to_string();
         if !["lines", "tone", "blur", "sharpen", "noise", "mosaic", "posterize", "motion_blur", "zoom_blur", "spin_blur",
             "chromatic", "fisheye", "wave", "glow", "shade", "vectorize", "polar", "ripple", "whirl", "median", "dust", "perlin", "line_width",
-            "lens_blur", "artistic", "pencil", "retro_film", "crystallize", "normal_map", "zigzag", "curved", "geometric", "jpeg_noise", "quick", "drop_shadow", "inflate"].contains(&op.as_str()) {
+            "lens_blur", "artistic", "pencil", "retro_film", "crystallize", "normal_map", "zigzag", "curved", "geometric", "jpeg_noise", "quick", "drop_shadow", "inflate", "descreen"].contains(&op.as_str()) {
             return 0;
         }
         let px = rgba.to_vec();
@@ -1315,6 +1315,7 @@ impl Jobs {
             "median" => median_px(&px, w, h, arg(0) as i32),
             "dust" => dust_px(&px, w as usize, h as usize, arg(0) as usize),
             "line_width" => line_width_px(&px, w as usize, h as usize, arg(0)),
+            "descreen" => effects::descreen(&px, w as usize, h as usize, arg(0)),
             "lens_blur" => effects::lens_blur(&px, w as usize, h as usize, arg(0)),
             "artistic" => effects::artistic(&px, w as usize, h as usize, arg(0), arg(1)),
             "pencil" => effects::pencil(&px, w as usize, h as usize, arg(0), arg(1)),

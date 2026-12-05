@@ -50,7 +50,7 @@ A workspace remembers which panels show, their size and the interface in use. Pa
 
 ## Toolbars and quick access {#toolbars}
 
-Choose which buttons appear in the command bar, in the compact toolbar and in **Quick access**. **Auto actions** record a run of commands and replay it with one press. **Tool option sections** hides the options you do not use.
+Choose which buttons appear in the command bar, in the compact toolbar and in **Quick access**. The commands are listed by section; the search box at the top finds one by name. **Auto actions** record a run of commands and replay it with one press. **Tool option sections** hides the options you do not use.
 
 ## Navigator {#navigator}
 

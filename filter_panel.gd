@@ -148,8 +148,8 @@ static func args_for(of: String, p: Dictionary, scale: float) -> Array:
 			return ["jpeg_noise", [p["tolerance"]]]
 		"quick":
 			return ["quick", [roundf(p["look"]), p["amount"] / 100.0]]
-		"descreen":  # a screentone's dots averaged over their own spacing: the grey they stood for
-			return ["blur", [maxf(0.5, p["cell"] * 0.5 * scale)]]
+		"descreen":
+			return ["descreen", [maxf(1.0, p["cell"] * scale)]]
 		"dust":
 			return ["dust", [maxf(1.0, roundf(PI * pow(p["size"] * scale * 0.5, 2.0)))]]  # a speck that wide, as an area
 		"perlin":
