@@ -45,10 +45,13 @@ static func valid(m: Dictionary) -> bool:
 		return ["models.json", "hair.json", "props.json"].any(func(f: String) -> bool: return f in m["files"]) and m["actions"].is_empty()
 	if m["engine"] == "brush_pack":  # more brushes, listed under their own tab
 		return "brushes.json" in m["files"] and m["actions"].is_empty()
-	if m["engine"] == "local_ai":  # on the selection, by the user's own server
+	if m["engine"] == "local_ai":  # on the selection: the user's own server, or the plugin's eraser model
+		var weights: Variant = m.get("model")
+		var has_model: bool = weights is Dictionary and weights.get("file") in m["files"]
 		return not m["actions"].is_empty() and m["actions"].all(func(x: Variant) -> bool:
 				return x is Dictionary and safe_id(str(x.get("id", ""))) and x.get("name") is String \
-						and x.get("input") == "selection" and x.get("kind") == "redraw")
+						and x.get("input") == "selection" \
+						and (x.get("kind") == "redraw" or (x.get("kind") == "erase" and has_model)))
 	if m["engine"] in ["flats", "cloud_image"]:  # no model file: the app's filling, or a service's
 		return m["actions"].all(_action_ok.bind(1))
 	var model: Variant = m.get("model")

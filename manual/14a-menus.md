@@ -127,4 +127,15 @@ The tablet menu also has these.
 The **Plugins** menu holds what installed [plugins](#plugins) add.
 
 - **User manual...** (F1): this manual.
+- **Send feedback...**: reports a fault, an idea or a question to the makers. See [Send feedback](#menu-feedback).
 - **About Pawlette...**: version and credits.
+
+## Send feedback {#menu-feedback}
+
+1. Pick **Something is broken**, **An idea** or **A question**.
+2. **What is it about?** is optional. Write anything, or pick one of the tool and menu names suggested as you type.
+3. Write your message in the large box. It is the only thing required.
+4. Under **Attach**, switch on **Screenshot** or **This drawing** if they help. Both are off until you switch them on.
+5. Press **Send**.
+
+With the message go the Pawlette version, your system and, on a phone or tablet, its model. No name or e-mail address is asked for, so there is no reply. Attachments are kept private.

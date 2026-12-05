@@ -8,6 +8,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 
 const DEFAULTS := {
+	"rate": {"day": "", "days": 0, "saves": 0, "asks": 0, "after": 0},  # see rate_prompt.gd
 	"interface": {
 		"launches": 0,  # how many times the app has started: the desktop asks for support every SUPPORT_EVERY
 		"recent_materials": [],  # [name, path, category] of the materials last used, newest first

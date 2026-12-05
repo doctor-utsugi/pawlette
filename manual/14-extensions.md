@@ -15,12 +15,25 @@ A brush pack adds its own tab to the brush list. Switching it off or deleting it
 
 ## Local AI tools {#local-ai}
 
-**Local AI tools** redraws the selected part of a drawing with [ComfyUI](https://github.com/comfyanonymous/ComfyUI), which you install and start yourself, with at least one checkpoint model.
+**Local AI tools** has two commands in the Plugins menu. Both work on the selection and put the result on a new layer, so the drawing under it stays as it was.
+
+**Erase selected object**
+
+Removes what is inside the selection and fills the gap from what surrounds it. It runs on your own device with a model that comes with the plugin: nothing is installed or sent anywhere.
+
+1. Select the thing to remove, with a little room around it.
+2. Choose **Local AI tools: Erase selected object**.
+
+It does best with small objects over a plain or textured background. The filled part is worked out at 512 pixels, so a large area comes out soft.
+
+**Redraw selection**
+
+Redraws the selected part with [ComfyUI](https://github.com/comfyanonymous/ComfyUI), which you install and start yourself, with at least one checkpoint model.
 
 1. Select the part to change.
-2. Choose **Local AI tools: Redraw selection** in the Plugins menu.
+2. Choose **Local AI tools: Redraw selection**.
 3. Pick the model, write what should be there and set **Change**: low stays close to what is drawn, high redraws it freely.
-4. Press **Redraw**. The result goes on a new layer, inside the selection only.
+4. Press **Redraw**.
 
 The address is http://127.0.0.1:8188, ComfyUI on the same computer. To use it from a tablet, start ComfyUI with `--listen` and write the computer's address. The selected part and some of what surrounds it are sent to that server and nowhere else.
 

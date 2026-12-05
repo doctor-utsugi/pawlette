@@ -290,7 +290,7 @@ static var TOOLBAR_ITEMS := [  # installed plugins add theirs (_load_plugins)
 	["marquee", "square-dashed"], ["select_all", "square-dashed-mouse-pointer"], ["deselect", "square-x"], ["invert_selection", "flip-horizontal"],
 	["fill_selection", "paint-bucket"], ["brush_tool", "brush"], ["airbrush_tool", "wind"], ["toggle_panels", "maximize"], ["toggle_tools", "panel-left"], ["toggle_layers", "panel-right"], ["add_frame", "plus"], ["duplicate_frame", "copy-plus"], ["paper_color", "palette"], ["paper_toggle", "square-dashed"], ["stroke_selection", "square"], ["balloon_around_text", "message-circle"], ["import_frames", "images"], ["import_video", "film"], ["new_from_movie", "clapperboard"], ["new_from_clipboard", "clipboard-paste"], ["save_duplicate", "copy-plus"], ["revert", "history"], ["import_svg", "spline"], ["copy_svg", "copy"], ["paste_here", "clipboard-paste"], ["eyedrop_source", "pipette"], ["eyedrop_area", "pipette"], ["eyedrop_skip", "pipette"], ["unit", "ruler"], ["proof_intent", "printer"], ["smart_shape", "shapes"], ["undo_steps", "history"], ["show_paths", "spline"], ["camera_path", "spline-pointer"], ["field_guides", "focus"], ["webtoon_screen", "smartphone"], ["focus_target", "locate-fixed"], ["draw_along_ruler", "pencil-line"], ["snap_menu", "magnet"], ["ruler_from_line", "ruler"], ["navigator_frame", "scan"], ["show_tones", "grid-3x3"], ["print_size", "printer"], ["grid_divisions", "grid-3x3"], ["grid_offset", "grid-3x3"], ["tone_offset", "move"], ["export_colors", "share"], ["submit_loader", "image-plus"], ["grid_size", "grid-3x3"], ["snap_grid", "magnet"], ["snap_objects", "magnet"], ["blend_next", "blend"], ["frame_gutter", "unfold-horizontal"], ["frame_border", "square"], ["pick_layer_at", "mouse-pointer-click"], ["polygon_sides", "shapes"], ["tone_from_selection", "grid-3x3"], ["tone_density", "blend"], ["clear_pixels", "eraser"], ["transform_pixels", "scaling"], ["mesh_transform", "grid-3x3"], ["puppet_warp", "person-standing"],
 	["canvas_size", "crop"], ["rotate_left", "rotate-ccw"], ["rotate_right", "rotate-cw"], ["new_folder", "folder-plus"],
-	["brush_settings", "brush"], ["tool_sections", "eye"], ["cels_interval", "repeat"], ["split_clip", "scissors"], ["subtool_duplicate", "copy-plus"], ["subtool_rename", "pencil-line"], ["subtool_save", "save"], ["subtool_reset", "rotate-ccw"], ["subtool_delete", "trash-2"], ["taper_unit", "ruler"], ["turn_lock", "lock"], ["ruler_linear", "ruler"], ["ruler_radial", "focus"], ["ruler_ellipse", "circle"], ["ruler_rectangle", "square"], ["ruler_radial_curve", "wind"], ["ruler_multiple_curve", "waves"], ["themes", "palette"], ["workspaces", "layout-dashboard"], ["folio", "hash"], ["story", "book-open"], ["restyle_texts", "brush"], ["story_info", "info"], ["goto_page", "hash"], ["inner_border", "square-dashed"], ["canvas_band", "unfold-vertical"], ["preflight", "list-checks"], ["book_preview", "book-open"], ["special_chars", "omega"], ["layer_search", "search"], ["pick_several", "layers"], ["layer_keys", "key-round"], ["layer_comps", "layers-2"], ["remote", "smartphone"], ["pose_props", "box"], ["pose_body", "sun"], ["pose_scan", "camera"], ["colorize_hints", "sparkles"], ["pose_scan_hand", "hand"], ["file_object", "file-image"], ["print", "printer"], ["file_objects_reload", "refresh-cw"], ["item_bank", "archive"], ["timesheet", "grid-3x3"], ["shade_assist", "lamp"], ["pose_library", "library"], ["spread_view", "book-open"], ["fit_toggle", "scan"], ["tab_next", "chevron-right"], ["tab_prev", "chevron-left"], ["tab_close", "x"], ["brush_reset", "rotate-ccw"], ["about", "info"], ["tool_help", "lightbulb"], ["manual", "book-open"], ["brush_feel_ink", "pen-tool"], ["brush_feel_liner", "pencil-line"], ["brush_feel_brushpen", "brush"], ["brush_feel_sketch", "pencil-line"], ["brush_feel_marker", "highlighter"], ["reselect", "history"], ["expand_selection", "expand"],
+	["brush_settings", "brush"], ["tool_sections", "eye"], ["cels_interval", "repeat"], ["split_clip", "scissors"], ["subtool_duplicate", "copy-plus"], ["subtool_rename", "pencil-line"], ["subtool_save", "save"], ["subtool_reset", "rotate-ccw"], ["subtool_delete", "trash-2"], ["taper_unit", "ruler"], ["turn_lock", "lock"], ["ruler_linear", "ruler"], ["ruler_radial", "focus"], ["ruler_ellipse", "circle"], ["ruler_rectangle", "square"], ["ruler_radial_curve", "wind"], ["ruler_multiple_curve", "waves"], ["themes", "palette"], ["workspaces", "layout-dashboard"], ["folio", "hash"], ["story", "book-open"], ["restyle_texts", "brush"], ["story_info", "info"], ["goto_page", "hash"], ["inner_border", "square-dashed"], ["canvas_band", "unfold-vertical"], ["preflight", "list-checks"], ["book_preview", "book-open"], ["special_chars", "omega"], ["layer_search", "search"], ["pick_several", "layers"], ["layer_keys", "key-round"], ["layer_comps", "layers-2"], ["remote", "smartphone"], ["pose_props", "box"], ["pose_body", "sun"], ["pose_scan", "camera"], ["colorize_hints", "sparkles"], ["pose_scan_hand", "hand"], ["file_object", "file-image"], ["print", "printer"], ["file_objects_reload", "refresh-cw"], ["item_bank", "archive"], ["timesheet", "grid-3x3"], ["shade_assist", "lamp"], ["pose_library", "library"], ["spread_view", "book-open"], ["fit_toggle", "scan"], ["tab_next", "chevron-right"], ["tab_prev", "chevron-left"], ["tab_close", "x"], ["brush_reset", "rotate-ccw"], ["about", "info"], ["tool_help", "lightbulb"], ["manual", "book-open"], ["feedback", "message-square"], ["brush_feel_ink", "pen-tool"], ["brush_feel_liner", "pencil-line"], ["brush_feel_brushpen", "brush"], ["brush_feel_sketch", "pencil-line"], ["brush_feel_marker", "highlighter"], ["reselect", "history"], ["expand_selection", "expand"],
 	["shrink_selection", "shrink"], ["border_selection", "circle-dashed"], ["blur_selection", "droplet"], ["delete_outside", "crop"],
 	["mask_from_selection", "square-dashed"], ["mask_selection", "square-dashed"], ["selection_add_layer", "circle-plus"], ["selection_sub_layer", "circle-minus"], ["selection_and_layer", "blend"], ["solo_layer", "eye"], ["ungroup_folder", "folder-open"], ["transfer_down", "arrow-down"], ["merge_visible", "merge"], ["mask_on", "eye-off"], ["mask_link", "link"], ["selection_from_layer", "scan"], ["selection_to_layer", "square-dashed"], ["vectorize", "spline"], ["brightness_to_opacity", "blend"],
 	["crop_to_selection", "crop"], ["rotate_canvas_cw", "rotate-cw-square"], ["rotate_canvas_ccw", "rotate-ccw-square"],
@@ -352,7 +352,7 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"shade_assist": "Shading assist (shadows from flat colours)",
 	"themes": "Theme: the app's colours", "workspaces": "Workspaces: panel layouts kept by name", "tool_sections": "Choose which tool option sections show", "folio": "Page numbers (folio)", "story": "Story editor: every page's text in one list", "story_info": "Story information: work, chapter, author, outside the bleed", "goto_page": "Go to a page by its number", "canvas_band": "Change canvas height: a band put in or taken out (webtoon)", "inner_border": "Inner border: where panels are laid out (and snap to)", "preflight": "Check before printing: trim, text near the edge, page sizes, colour", "book_preview": "Book preview: the pages as the bound book opens", "restyle_texts": "Set the picked texts (else the layer's) in the text tool's look", "special_chars": "Special characters, typed where the caret is", "layer_search": "Find layers by name, kind or blend mode", "pick_several": "Pick several layers (tap them)",
 	"ruler_linear": "Linear ruler (a straight edge)", "ruler_radial": "Radial lines ruler (towards a centre)", "ruler_ellipse": "Ellipse ruler (figure ruler)", "ruler_rectangle": "Rectangle ruler (figure ruler)", "ruler_radial_curve": "Radial curve ruler", "ruler_multiple_curve": "Multiple curve ruler",
-	"turn_lock": "Lock turning the page with two fingers", "fit_toggle": "Fit the page / 100%", "tab_next": "Next drawing tab", "tab_prev": "Previous drawing tab", "tab_close": "Close the drawing's tab", "about": "About Pawlette", "tool_help": "How to use the tool in use", "manual": "User manual",
+	"turn_lock": "Lock turning the page with two fingers", "fit_toggle": "Fit the page / 100%", "tab_next": "Next drawing tab", "tab_prev": "Previous drawing tab", "tab_close": "Close the drawing's tab", "about": "About Pawlette", "tool_help": "How to use the tool in use", "manual": "User manual", "feedback": "Send feedback",
 	"brush_reset": "Brush back to its defaults", "brush_feel_ink": "Draw as: clean ink (G-pen)", "brush_feel_liner": "Draw as: fine liner (mapping pen)",
 	"brush_feel_brushpen": "Draw as: brush pen", "brush_feel_sketch": "Draw as: sketch pencil", "brush_feel_marker": "Draw as: marker",
 	"subtool_export": "Share sub tool (.dgbrush)", "import_brush": "Import shared brushes (.dgbrush)",
@@ -981,6 +981,9 @@ func _ready() -> void:
 	settings.set_value("interface", "launches", launches)
 	if launches % SUPPORT_EVERY == 0 and not crashed and not e2e_mode and not OS.has_feature("mobile"):
 		_ask_support.call_deferred()  # (the Android app is bought on Google Play: it has paid already)
+	RatePrompt.count_day(settings)
+	if not crashed and not e2e_mode and RatePrompt.due(settings):
+		RatePrompt.ask.call_deferred(self)
 
 
 ## Startup: how long each part of _ready took (PENSTART), to find what makes launching slow.
@@ -1044,6 +1047,34 @@ func _show_about() -> void:
 	ask.open(String(ProjectSettings.get_setting("application/config/version", "")), credit, ui_scale)
 	_report_buttons.call_deferred()
 	print("PENABOUT")
+
+
+## Help > Send feedback. The screen and the drawing are taken before the panel covers them.
+func _show_feedback() -> void:
+	if modal:
+		modal.close()
+	await get_tree().process_frame  # the menu that asked is gone from the next frame drawn
+	await RenderingServer.frame_post_draw
+	var shot := get_viewport().get_texture().get_image()
+	var drawing := PackedByteArray()
+	if not no_drawing:
+		_sync_page()
+		var copy := "user://feedback.can"
+		if Document.save_pages(copy, doc_pages) == OK:
+			drawing = FileAccess.get_file_as_bytes(copy)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(copy))
+	var names: Array = ToolHelp.IDS.map(func(id: String) -> String: return id.capitalize() + " tool")
+	for words: String in ACTIONS.values():
+		var short := words.get_slice(":", 0).strip_edges()
+		if not short in names:
+			names.append(short)
+	var panel := FeedbackPanel.new()
+	modal = panel
+	add_child(panel)
+	panel.closed.connect(_on_modal_closed)
+	panel.open(PackedStringArray(names), shot, doc_path.get_file().get_basename(), drawing, ui_scale)
+	_report_buttons.call_deferred()
+	print("PENFEEDBACK open")
 
 
 ## The licences of what Pawlette is built on: its notices file, then Godot's own components.
@@ -1464,6 +1495,7 @@ func _save_file() -> bool:
 	Drafts.drop(doc_path)
 	unsaved = false
 	_mark_tab()
+	RatePrompt.count_save(settings)
 	return true
 
 
@@ -10858,6 +10890,7 @@ func _run_action(action: String) -> void:
 		"about": _show_about()
 		"tool_help": _show_tool_help()
 		"manual": _open_manual()
+		"feedback": _show_feedback()
 		"brush_feel_ink", "brush_feel_liner", "brush_feel_brushpen", "brush_feel_sketch", "brush_feel_marker":
 			_apply_feel(action.trim_prefix("brush_feel_"))
 		"subtool_export": _export_subtool(_subtool_popup_target())
@@ -11123,7 +11156,10 @@ func _run_plugin(key: String) -> void:
 		_ask_cloud(plugin, action)
 		return
 	if plugin["engine"] == "local_ai":
-		_ask_local(action)
+		if action["kind"] == "erase":
+			_erase_selected(plugin, action)
+		else:
+			_ask_local(action)
 		return
 	var job := {"name": action["name"], "input": action["input"], "out": int(action.get("params", {}).get("out_scale", 1))}
 	var input: Image
@@ -11250,6 +11286,44 @@ func _ask_local(action: Dictionary) -> void:
 	_report_buttons.call_deferred()
 
 
+## The selection filled in from a square of the page round it, by the plugin's own model.
+func _erase_selected(plugin: Dictionary, action: Dictionary) -> void:
+	if not selection.has():
+		_hint("Select what to erase first")
+		return
+	var page := _page_i()
+	var mask: PackedByteArray = selection.mask.duplicate()
+	var rect := selection.rect
+	var side := maxi(maxi(rect.size.x, rect.size.y) * 2, 256)  # as much around it as it is wide
+	var box := Rect2i(rect.get_center() - Vector2i(side, side) / 2, Vector2i(side, side))
+	box.position = box.position.clamp(Vector2i.ZERO, (page - box.size).max(Vector2i.ZERO))
+	box = box.intersection(Rect2i(Vector2i.ZERO, page))
+	var source := current
+	var whole := await _render_page(true, view.paper_shown)
+	whole.convert(Image.FORMAT_RGBA8)
+	var picture := Image.create(box.size.x, box.size.y, false, Image.FORMAT_RGBA8)
+	picture.fill(Color.WHITE)
+	picture.blend_rect(whole, box, Vector2i.ZERO)
+	picture.resize(512, 512, Image.INTERPOLATE_LANCZOS)
+	var cut := PackedByteArray()
+	for y in range(box.position.y, box.end.y):
+		cut.append_array(mask.slice(y * page.x + box.position.x, y * page.x + box.end.x))
+	var marked := Image.create_from_data(box.size.x, box.size.y, false, Image.FORMAT_L8, cut)
+	marked.resize(512, 512, Image.INTERPOLATE_BILINEAR)
+	var holes := marked.get_data()
+	for i in holes.size():
+		holes[i] = 255 if holes[i] > 0 else 0  # a partly selected pixel is filled whole
+	var weights := FileAccess.get_file_as_bytes(str(plugin["dir"]).path_join(plugin["model"]["file"]))
+	var id: int = Upscale.start_inpaint(weights, picture.get_data(), holes)
+	if id == 0:
+		_hint("The plugin could not start")
+		return
+	_plugin_job = {"id": id, "name": action["name"], "engine": "erase", "input": "selection", "size": Vector2i(512, 512),
+			"started": Time.get_ticks_msec(), "source": source, "box": box, "mask": mask, "page": page}
+	_plugin_cancel = _cancel_button("Cancel " + str(action["name"]).to_lower(), func() -> void: Upscale.cancel(_plugin_job.get("id", 0)))
+	print("PENPLUGIN erase box=%s" % box)
+
+
 ## The selection with some of what surrounds it, so what comes back fits in.
 func _send_local(server: String, model: String, prompt: String, strength: float, action: Dictionary) -> void:
 	if not selection.has():
@@ -11293,14 +11367,14 @@ func _send_local(server: String, model: String, prompt: String, strength: float,
 
 
 ## Only the selected pixels, on a layer above the one that was current.
-func _lay_redrawn(result: Image, box: Rect2i, mask: PackedByteArray, source: Layer, name: String) -> void:
+func _lay_redrawn(result: Image, box: Rect2i, mask: PackedByteArray, source: Layer, name: String, title := "Redrawn") -> void:
 	_checkpoint()
 	var page := _page_i()
 	var kept := Image.create_from_data(box.size.x, box.size.y, false, Image.FORMAT_RGBA8,
 			Masks.masked(result.get_data(), box, mask, page.x, false))
 	var whole := Image.create(page.x, page.y, false, Image.FORMAT_RGBA8)
 	whole.blit_rect(kept, Rect2i(Vector2i.ZERO, box.size), box.position)
-	var layer := _make_layer("Redrawn", "raster")
+	var layer := _make_layer(title, "raster")
 	_insert_layer(layer, layers.find(source) + 1)
 	_fill_layer(layer, whole)
 	_restack()
@@ -11362,7 +11436,14 @@ func _poll_plugin() -> void:
 		_hint("%s failed" % job["name"] if failed else "%s cancelled" % job["name"])
 		return
 	var result := Image.create_from_data(px.x, px.y, false, Image.FORMAT_RGBA8, data)
-	if job["input"] == "page":
+	if job["engine"] == "erase":
+		var box: Rect2i = job["box"]
+		result.resize(box.size.x, box.size.y, Image.INTERPOLATE_LANCZOS)
+		if layers.has(job["source"]) and _page_i() == job["page"]:
+			_lay_redrawn(result, box, job["mask"], job["source"], job["name"], "Erased")
+		else:
+			_hint("The drawing it was for has changed: the picture was dropped")
+	elif job["input"] == "page":
 		_save_plugin_picture(result, int(job["out"]))
 	elif job["engine"] == "flats":
 		_lay_flats(result, job["source"], job["at"])
@@ -17383,6 +17464,8 @@ func _write_file(path: String, data: PackedByteArray, format: String) -> void:
 		f.store_buffer(data)
 		f.close()
 	print("PENEXPORT err=%d format=%s bytes=%d path=%s" % [err, format, data.size(), path])
+	if err == OK:
+		RatePrompt.count_save(settings)
 
 
 ## An image from the system's file picker, as a new raster layer above the
@@ -22704,7 +22787,7 @@ const MENUS := [
 	["Animation", [["Timeline", "@timeline"], ["Timesheet", "timesheet"], ["Cels at regular intervals", "cels_interval"], ["Split clip at this frame", "split_clip"], ["Animate layer", "@animate"], [], ["Add frame", "@add_frame"],
 			["Duplicate frame", "@dup_frame"], ["Delete frame", "@delete_frame"], [],
 			["Next frame", "next_frame"], ["Previous frame", "prev_frame"], ["Play / stop", "play"]]],
-	["Help", [["User manual...", "manual"], ["About Pawlette...", "about"]]],
+	["Help", [["User manual...", "manual"], ["Send feedback...", "feedback"], ["About Pawlette...", "about"]]],
 ]
 
 

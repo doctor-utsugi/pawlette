@@ -74,8 +74,13 @@ background. `cloud_image` sends the picture and `params.prompt` to an image serv
 user's own key; `providers.<id>.model` suggests a model. The services' addresses are fixed
 in the app, so a plugin cannot send a key elsewhere.
 
-`local_ai` redraws the selection with a ComfyUI server the user runs: each action has
-`"input": "selection"` and `"kind": "redraw"`. The address comes only from the panel
+`local_ai` works on the selection; every action has `"input": "selection"` and a `kind`.
+
+`"erase"` fills the selection from its surroundings on the device (`native/src/inpaint.rs`). It
+needs `model.file`, an ONNX network taking `1x4x512x512` (`known - 0.5`, then RGB in -1..1
+zeroed where unknown) and returning `1x3x512x512` in -1..1.
+
+`"redraw"` uses a ComfyUI server the user runs. The address comes only from the panel
 (`user://ai_image.cfg`), never from the manifest. `local_ai.gd` builds an inpaint graph of
 stock nodes and takes the result from the server's temp folder.
 

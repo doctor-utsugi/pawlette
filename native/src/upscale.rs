@@ -243,6 +243,24 @@ impl Upscale {
         })
     }
 
+    /// The `local_ai` eraser over a 512 px square: `mask` marks what to fill, a job as `start`'s.
+    #[func]
+    fn start_inpaint(model: PackedByteArray, rgba: PackedByteArray, mask: PackedByteArray) -> i64 {
+        let n = crate::inpaint::SIDE * crate::inpaint::SIDE;
+        let (px, mask) = (rgba.to_vec(), mask.to_vec());
+        if px.len() != n * 4 || mask.len() != n {
+            return 0;
+        }
+        let model = model.to_vec();
+        spawn(move |seen| {
+            crate::inpaint::run(&model, &px, &mask).unwrap_or_else(|e| {
+                eprintln!("PENPLUGIN inpaint failed: {e}");
+                seen.failed.store(true, Ordering::Relaxed);
+                Vec::new()
+            })
+        })
+    }
+
     /// 0..1 of the tiles worked, -1 if the model failed.
     #[func]
     fn progress(id: i64) -> f32 {

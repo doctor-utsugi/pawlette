@@ -1,45 +1,45 @@
-# Send feedback and Rate on Google Play (proposal)
+# Send feedback and Rate on Google Play
 
-Neither is built yet.
+Both are built into the app. The feedback server is not: until it exists, sending fails with a
+message and the text stays in the window.
 
 ## Send feedback (Help menu, every platform)
 
-Fields:
+`feedback_panel.gd`. Three kinds (something is broken, an idea, a question) and:
 
-- **What is failing?** A line edit with typeahead over the tool names and the `ACTIONS` names
-  of `main.gd`. Free text is accepted too.
-- **What happened?** Required.
-- **Attach a screenshot** and **Attach this drawing**: both off by default. The screenshot is
-  taken before the panel opens, so the panel is not in it, and is previewed.
-- Version, system and device model, shown in the panel before sending.
+- **What is it about?** Optional free text, with suggestions from the tool and `ACTIONS` names.
+- **What happened?** The only required field.
+- **Screenshot** and **This drawing**: both off by default. The screenshot is taken before the
+  panel opens. Drawings over 10 MB cannot be attached.
+- Version, system and device model are listed in the panel. No name or e-mail is asked for.
 
-The repository and builds are public, so the app cannot hold a GitHub token. A small endpoint on
-pawlette.art receives the form and holds it:
+It posts `multipart/form-data` to `https://pawlette.art/feedback/` (fields `kind`, `where`,
+`known`, `what`, `platform`, `version`, `system`; files `screenshot`, `drawing`) and expects
+`{"ok": true}` or `{"ok": false, "error": "..."}`.
 
-- It opens the issue in a **private** inbox repository. Reviewed reports are copied to the
-  public repository by hand.
-- GitHub's API cannot attach files to an issue. Attachments stay private, on the server or
-  committed to the inbox repository, and the issue links to them.
-- Limits: size per file (10 MB), requests per address per hour, plain-text fields only.
-- Optional contact e-mail, only to answer.
+## Feedback server (proposed, not built)
 
-Without a server, the fallback is opening `issues/new?title=&body=` in the browser: it needs a
-GitHub account, makes the report public and cannot carry attachments.
+The repository and builds are public, so the app holds no GitHub token. An endpoint on
+pawlette.art holds one that can only write issues in a **private** inbox repository.
 
-Before shipping: the privacy page and Play's Data safety form must say what is sent. The
-privacy page already needs this for Improve with AI and Local AI tools.
+- Labels: kind, platform, version and, when the topic is a known tool, the tool.
+- Attachments stay out of git, which keeps everything forever: they live on the server outside
+  the public web root, behind an unguessable link in the issue, and are deleted after 90 days.
+- Limits: 10 MB per file, requests per address per hour, plain-text fields only.
+
+Before it goes live: the privacy page and Play's Data safety form must say what is sent.
 
 ## Rate on Google Play (Google Play build only, `OS.has_feature("play")`)
 
-- When: at least 5 sessions on different days and 3 saved drawings or exports; at start or
-  after an export, never with a drawing in progress and never after a crash.
-- Buttons: **Rate on Google Play**, **Not now** (ask again after 30 days, twice at most),
-  **Don't ask again**.
+`rate_prompt.gd`.
+
+- When: at start, after 5 different days of use and 3 saves or exports; never after a crash.
+- Buttons: **Rate on Google Play**, **Not now** (asked once more, 30 days later), **Don't ask
+  again**.
 - Opens `market://details?id=com.doctorutsugi.pawlette`, falling back to the https address.
 - The stars are decoration. Asking for a score first and sending only happy users to the store
   is against Play policy.
-- Alternative: Google's In-App Review sheet (rating without leaving the app). It needs a small
-  Android plugin, shows under Google's own quota and must have no question of ours before it.
+- Not used: Google's In-App Review sheet, which needs an Android plugin and its own quota.
 
 ## Google Play: where it stands
 
@@ -52,4 +52,4 @@ Pending:
 - The AAB and screenshots are from October and out of date.
 - One price in the listing notes still says the old figure.
 - The closed test with 12 testers for 14 days.
-- The privacy page update.
+- The Data safety form.

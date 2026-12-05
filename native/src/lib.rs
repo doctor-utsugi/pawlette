@@ -19,6 +19,7 @@ mod icc;
 mod effects;
 mod upscale;
 mod flats;
+mod inpaint;
 mod matte;
 
 use godot::prelude::*;
