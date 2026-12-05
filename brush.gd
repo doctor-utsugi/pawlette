@@ -30,6 +30,7 @@ var speed_curve := ""  # how speed (slow to fast) turns into the effect; "" stra
 var post := 0  # CSP's post correction: smoothing passes over the line once the pen lifts
 var stab := -1.0  # the stabilizer it brings (-1: leaves it as it is); CSP keeps it per brush
 var custom := false  # the user's own, saved in the settings
+var pack := ""  # the brush pack plugin it comes with, "" for none
 var initial := {}  # the user's own: its settings as made or last kept, which a reset goes back to (CSP's initial settings)
 var deco := ""  # the decoration group it is listed under, when not by its kind (see deco_group)
 var category := "Pen"  # CSP's sub tool groups: "Pen", "Sketch", "Paint", "Airbrush", "Decoration" (and "Eraser")

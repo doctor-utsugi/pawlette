@@ -16,11 +16,31 @@ const DIR := "user://tips"  # the user's own tips: from pictures and imported .a
 
 static func texture(name: String) -> Texture2D:
 	if not _cache.has(name):
-		var img := _load_file(name.trim_prefix("file:")) if name.begins_with("file:") else _make(name)
+		var img: Image
+		if name.begins_with("plugin:"):
+			img = _load_pack(name.trim_prefix("plugin:"))
+		else:
+			img = _load_file(name.trim_prefix("file:")) if name.begins_with("file:") else _make(name)
 		var tip: Image = img if img else _make("dot")
 		tip.generate_mipmaps()  # previews and small dabs shrink it a lot
 		_cache[name] = ImageTexture.create_from_image(tip)
 	return _cache[name]
+
+
+## "<plugin id>/<file>.png", a tip that came with a brush pack.
+static func _load_pack(where: String) -> Image:
+	var parts := where.split("/")
+	if parts.size() != 2 or not (Plugins.safe_id(parts[0]) and Plugins.safe_file(parts[1])):
+		return null
+	var path := Plugins.INSTALLED.path_join(where)
+	return Image.load_from_file(path) if FileAccess.file_exists(path) else null
+
+
+## Pack tips read again: a plugin was installed, updated or removed.
+static func forget_packs() -> void:
+	for name: String in _cache.keys():
+		if name.begins_with("plugin:"):
+			_cache.erase(name)
 
 
 static func _load_file(id: String) -> Image:

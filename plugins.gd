@@ -8,7 +8,7 @@ const BUNDLED := "res://plugins_bundled"
 const INSTALLED := "user://plugins"
 const REMOVED := "user://plugins/removed.json"  # bundled ones deleted here
 const DISABLED := "user://plugins/disabled.json"  # installed but switched off
-const ENGINES := ["tiled_image", "flats", "matte", "cloud_image", "pose_library", "model_pack"]
+const ENGINES := ["tiled_image", "flats", "matte", "cloud_image", "pose_library", "model_pack", "brush_pack", "local_ai"]
 
 
 ## The manifest in `dir`, with its "dir" and "bundled"; {} if it is not a plugin this app
@@ -43,6 +43,12 @@ static func valid(m: Dictionary) -> bool:
 		return "models.json" in m["files"] and m["actions"].is_empty()
 	if m["engine"] == "model_pack":  # more figures and hairstyles, listed beside the app's own
 		return ["models.json", "hair.json", "props.json"].any(func(f: String) -> bool: return f in m["files"]) and m["actions"].is_empty()
+	if m["engine"] == "brush_pack":  # more brushes, listed under their own tab
+		return "brushes.json" in m["files"] and m["actions"].is_empty()
+	if m["engine"] == "local_ai":  # on the selection, by the user's own server
+		return not m["actions"].is_empty() and m["actions"].all(func(x: Variant) -> bool:
+				return x is Dictionary and safe_id(str(x.get("id", ""))) and x.get("name") is String \
+						and x.get("input") == "selection" and x.get("kind") == "redraw")
 	if m["engine"] in ["flats", "cloud_image"]:  # no model file: the app's filling, or a service's
 		return m["actions"].all(_action_ok.bind(1))
 	var model: Variant = m.get("model")

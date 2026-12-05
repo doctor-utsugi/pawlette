@@ -48,7 +48,7 @@ static func read(path: String) -> Dictionary:
 		if count > MAX_LAYERS:
 			break
 		var op := xml.get_named_attribute_value_safe("composite-op")
-		var mode: Variant = OPS.find_key(op)
+		var mode: Variant = OPS.find_key(xml.get_named_attribute_value_safe("pawlette-blend") if op == "svg:src-atop" else op)
 		if op != "" and mode == null and op != "svg:src-atop":
 			other_modes = true
 		var node := {"name": xml.get_named_attribute_value_safe("name"),
@@ -137,7 +137,10 @@ static func write(size: Vector2i, parts: Array, merged: Image, tmp := "user://ex
 		var src := "data/layer%d.png" % n
 		n += 1
 		_put(zip, src, img.get_region(used).save_png_to_buffer())
-		lines.append('<layer %s composite-op="%s" src="%s" x="%d" y="%d"/>' % [common, op, src, used.position.x, used.position.y])
+		var mode: String = OPS.get(part.get("blend", "normal"), "svg:src-over")
+		# Clipping takes the one composite-op: a clipped layer's blend rides in our own attribute.
+		var own := ' pawlette-blend="%s"' % mode if op == "svg:src-atop" and mode != "svg:src-over" else ""
+		lines.append('<layer %s composite-op="%s"%s src="%s" x="%d" y="%d"/>' % [common, op, own, src, used.position.x, used.position.y])
 	lines.reverse()
 	var xml := '<?xml version="1.0" encoding="UTF-8"?>\n<image version="0.0.3" w="%d" h="%d">\n<stack>\n%s\n</stack>\n</image>\n' % [size.x, size.y, "\n".join(lines)]
 	_put(zip, "stack.xml", xml.to_utf8_buffer())

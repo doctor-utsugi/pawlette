@@ -142,6 +142,14 @@ func _gui_input(_e: InputEvent) -> void:
 	accept_event()
 
 
+## Enter creates the page as picked, also while a number is being typed.
+func _input(e: InputEvent) -> void:
+	var key := e as InputEventKey
+	if key and key.pressed and not key.echo and key.keycode in [KEY_ENTER, KEY_KP_ENTER] and not is_queued_for_deletion():
+		get_viewport().set_input_as_handled()
+		_create()
+
+
 func _create() -> void:
 	for s: SpinBox in [_w, _h, _dpi, _bleed, _safe]:
 		s.apply()  # a number still being typed counts

@@ -1,7 +1,7 @@
 <!-- icon: sparkles -->
 # Plugins
 
-A plugin adds an action to the Plugins menu, or content to the 3D galleries.
+A plugin adds an action to the Plugins menu, brushes to the brush list, or content to the 3D galleries.
 
 ## Using plugins {#plugins}
 
@@ -10,6 +10,19 @@ A plugin adds an action to the Plugins menu, or content to the 3D galleries.
 ![The plugin catalogue](img/plugins.png)
 
 A model pack adds figures, hairstyles or objects to the 3D galleries, alongside those included with Pawlette.
+
+A brush pack adds its own tab to the brush list. Switching it off or deleting it removes the tab.
+
+## Local AI tools {#local-ai}
+
+**Local AI tools** redraws the selected part of a drawing with [ComfyUI](https://github.com/comfyanonymous/ComfyUI), which you install and start yourself, with at least one checkpoint model.
+
+1. Select the part to change.
+2. Choose **Local AI tools: Redraw selection** in the Plugins menu.
+3. Pick the model, write what should be there and set **Change**: low stays close to what is drawn, high redraws it freely.
+4. Press **Redraw**. The result goes on a new layer, inside the selection only.
+
+The address is http://127.0.0.1:8188, ComfyUI on the same computer. To use it from a tablet, start ComfyUI with `--listen` and write the computer's address. The selected part and some of what surrounds it are sent to that server and nowhere else.
 
 ## Writing a plugin {#write-plugin}
 
@@ -50,7 +63,7 @@ my-plugin/
 | version | A whole number. Raise it to offer an update |
 | files | Every file of the plugin, by plain name, no subfolders |
 | icon | Optional: a square PNG from your files, 256 px a side |
-| actions, input | "layer": the current layer, the result goes on a new layer. "page": the whole picture, saved as a PNG |
+| actions, input | "layer": the current layer, the result goes on a new layer. "page": the whole picture, saved as a PNG. "selection": the selected part (local_ai only) |
 | actions, icon | The name of an icon in the app. Unknown names show a sparkle |
 | actions, slots | "menu" (the Plugins menu), "toolbar" (offered when you edit bars and quick access) |
 
@@ -63,6 +76,8 @@ my-plugin/
 | flats | Fills each area of the line art with its own colour. No model |
 | cloud_image | Sends the picture and a prompt to an image service with the user's own key. No model |
 | model_pack | Adds figures, hairstyles or objects to 3D. No actions |
+| brush_pack | Adds brushes under their own tab. No actions |
+| local_ai | Redraws the selection with the user's own ComfyUI. No model |
 
 **tiled_image** needs `model.file` (ONNX, input 1x3xTxT floats from 0 to 1, output enlarged by `scale`), `model.tile` (T, from 32 to 1024), `model.overlap` (pixels of context on each side that are thrown away) and `model.scale`. `params.out_scale` is how much the result is enlarged, and has to divide `scale`. Transparency does not go through the model.
 
@@ -73,6 +88,10 @@ my-plugin/
 **cloud_image** takes `params.prompt`, and `providers.gemini.model` or `providers.openai.model` to suggest a model. The services' addresses are fixed in the app, so a plugin cannot send a key anywhere else.
 
 **model_pack** carries `models.json` with a .glb and a .png per figure, `hair.json` with a .bin, a .jpg and a .png per hairstyle, or `props.json` with `props.bin` and `props_thumbs.bin`.
+
+**brush_pack** carries `brushes.json`, `{"group": "Nature", "brushes": [...]}`, and the tips as PNGs: white with alpha, square, 256 pixels at most. Each brush has a `title`, a `width`, a `tip_png` and any other brush setting. The group is the tab's name, 12 characters at most.
+
+**local_ai** actions take `"input": "selection"` and `"kind": "redraw"`, and may suggest `params.prompt`. The server's address is the user's to set, never the plugin's.
 
 The app runs ONNX with tract, which does not support every operator, so try your model in the app before publishing. It takes at most 12 megapixels from a layer and 9 from a whole page.
 

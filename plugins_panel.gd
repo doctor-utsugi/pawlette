@@ -392,7 +392,7 @@ func _installed_card(m: Dictionary) -> void:
 		action_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(action_name)
 		var does := Label.new()
-		does.text = "Current layer, result on a new layer" if a.get("input") == "layer" else "Whole page, saved as a picture"
+		does.text = {"layer": "Current layer, result on a new layer", "selection": "Selection, result on a new layer"}.get(a.get("input"), "Whole page, saved as a picture")
 		does.add_theme_color_override("font_color", UiTheme.DIM)
 		line.add_child(does)
 
@@ -411,7 +411,7 @@ func _bundled_card(m: Dictionary) -> void:
 func _offer_card(e: Dictionary, have: int) -> void:
 	var id: String = e["id"]
 	var size_text := Plugins.readable_size(PluginStore.size_of(e))
-	var parts := _card("box" if e["engine"] == "model_pack" else "scaling" if id.contains("upscale") else "sparkles", str(e.get("name", id)), str(e.get("summary", "")), _store.icon_of(id))
+	var parts := _card("box" if e["engine"] == "model_pack" else "brush" if e["engine"] == "brush_pack" else "scaling" if id.contains("upscale") else "sparkles", str(e.get("name", id)), str(e.get("summary", "")), _store.icon_of(id))
 	if _store.downloading == id:
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", roundi(10 * ui_scale))

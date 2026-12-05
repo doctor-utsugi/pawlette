@@ -630,6 +630,7 @@ var sides_button: Button
 var clipboard: Array[Stroke] = []
 var pixel_clipboard: Image  # selected pixels copied from a raster layer, at pixel_clipboard_at on the page
 var pixel_clipboard_at := Vector2i.ZERO
+var _clip_seen := 0  # the system clipboard's stamp when something was last copied here
 var smearing := false  # a blur or smudge stroke is being dragged
 var clone_source := Vector2.INF  # where the copy stamp copies from (page), or INF before one is set
 var clone_offset := Vector2.INF  # from where it paints to where it copies, set by the first stroke after the source
@@ -934,7 +935,7 @@ func _ready() -> void:
 	for b: Brush in brushes:  # the one in use last time
 		if b.title == settings.get_value("interface", "brush"):
 			last = b
-	_show_brush_tab(last.category if last.category in BRUSH_TABS else "Mine")
+	_show_brush_tab(_tab_of(last))
 	_pick_brush(last)
 	_ready_mark("pick_brush")
 	_set_tool(Tool.PEN)
@@ -6459,7 +6460,7 @@ func _follow_layer_pen() -> void:
 		if current_brush == null or current_brush.title != memory["brush"]:
 			for b: Brush in brushes:
 				if b.title == memory["brush"]:
-					_show_brush_tab(b.category if b.category in BRUSH_TABS else "Mine")
+					_show_brush_tab(_tab_of(b))
 					_pick_brush(b)
 					_refresh_colour_lines_button()
 					break
@@ -6484,7 +6485,7 @@ func _ready_to_paint() -> void:
 	_set_tool(Tool.PEN)
 	if current_brush == null or current_brush.erases:
 		var brush: Brush = _painting_brush if _painting_brush in brushes else brushes[0]
-		_show_brush_tab(brush.category if brush.category in BRUSH_TABS else "Mine")
+		_show_brush_tab(_tab_of(brush))
 		_pick_brush(brush)
 	_hint("Back to %s with the colour picked" % (current_brush.title if current_brush else "the pen"))
 
@@ -7223,6 +7224,7 @@ func _copy_area(cut: bool) -> bool:
 		return true
 	clipboard = taken
 	pixel_clipboard = null
+	_copied_here()
 	if not cut:
 		return true
 	_checkpoint()
@@ -11078,6 +11080,11 @@ func _reload_plugins() -> void:
 	AnimLibrary.forget()
 	PropLibrary.forget()
 	_load_plugins()
+	_load_pack_brushes()
+	if current_brush and current_brush not in brushes:  # its pack went, or was read again
+		var again := brushes.filter(func(b: Brush) -> bool: return b.title == current_brush.title)
+		_pick_brush(again[0] if not again.is_empty() else brushes[0])
+	_fill_brush_grids()
 	_fill_plugin_menu()
 	_fit_menu(settings.get_value("interface", "ui_mode") == "compact")
 	_fill_menu_bar()
@@ -11114,6 +11121,9 @@ func _run_plugin(key: String) -> void:
 	var action: Dictionary = plugins_installed[key]["action"]
 	if plugin["engine"] == "cloud_image":
 		_ask_cloud(plugin, action)
+		return
+	if plugin["engine"] == "local_ai":
+		_ask_local(action)
 		return
 	var job := {"name": action["name"], "input": action["input"], "out": int(action.get("params", {}).get("out_scale", 1))}
 	var input: Image
@@ -11223,6 +11233,80 @@ func _send_cloud(provider: String, model: String, key: String, prompt: String, a
 	_plugin_cancel.position = Vector2((get_viewport_rect().size.x - _plugin_cancel.get_combined_minimum_size().x) * 0.5, top_panel.get_global_rect().end.y + 8 * ui_scale)
 	_hint("Sent to %s, waiting for the picture..." % AiImage.COMPANY[provider])
 	print("PENPLUGIN cloud %s size=%dx%d" % [provider, size.x, size.y])
+
+
+func _ask_local(action: Dictionary) -> void:
+	if not selection.has():
+		_hint("Select the part to redraw first")
+		return
+	if modal:
+		modal.close()
+	var panel := LocalAiPanel.new()
+	modal = panel
+	add_child(panel)
+	panel.closed.connect(_on_modal_closed)
+	panel.sent.connect(_send_local.bind(action))
+	panel.open(str(action["name"]), str(action.get("params", {}).get("prompt", "")), ui_scale)
+	_report_buttons.call_deferred()
+
+
+## The selection with some of what surrounds it, so what comes back fits in.
+func _send_local(server: String, model: String, prompt: String, strength: float, action: Dictionary) -> void:
+	if not selection.has():
+		_hint("The selection is gone")
+		return
+	var page := _page_i()
+	var mask: PackedByteArray = selection.mask.duplicate()
+	var pad := maxi(64, maxi(selection.rect.size.x, selection.rect.size.y) * 2 / 5)
+	var box := selection.rect.grow(pad).intersection(Rect2i(Vector2i.ZERO, page))
+	var whole := await _render_page(true, view.paper_shown)
+	whole.convert(Image.FORMAT_RGBA8)
+	var cut := PackedByteArray()
+	for y in range(box.position.y, box.end.y):
+		cut.append_array(mask.slice(y * page.x + box.position.x, y * page.x + box.end.x))
+	var source := current
+	var asked_in := doc_path
+	var service := LocalAi.new()
+	add_child(service)
+	var stop := func() -> void:
+		_plugin_job = {}
+		_plugin_cancel.queue_free()
+		_plugin_cancel = null
+		service.queue_free()
+	service.done.connect(func(result: Image, error: String) -> void:
+		stop.call()
+		if result == null:
+			_hint(error)
+		elif doc_path != asked_in or not layers.has(source) or _page_i() != page:
+			_hint("The drawing it was for has changed: the picture was dropped")
+		else:
+			result.resize(box.size.x, box.size.y, Image.INTERPOLATE_LANCZOS)
+			_lay_redrawn(result, box, mask, source, str(action["name"])))
+	_plugin_job = {"cloud": true}
+	_plugin_cancel = _cancel_button("Cancel " + str(action["name"]).to_lower(), func() -> void:
+		service.cancel()
+		stop.call())
+	_plugin_cancel.position = Vector2((get_viewport_rect().size.x - _plugin_cancel.get_combined_minimum_size().x) * 0.5, top_panel.get_global_rect().end.y + 8 * ui_scale)
+	_hint("ComfyUI is drawing...", false)
+	print("PENPLUGIN local redraw box=%s" % box)
+	service.redraw(server, model, prompt, strength, whole.get_region(box), cut)
+
+
+## Only the selected pixels, on a layer above the one that was current.
+func _lay_redrawn(result: Image, box: Rect2i, mask: PackedByteArray, source: Layer, name: String) -> void:
+	_checkpoint()
+	var page := _page_i()
+	var kept := Image.create_from_data(box.size.x, box.size.y, false, Image.FORMAT_RGBA8,
+			Masks.masked(result.get_data(), box, mask, page.x, false))
+	var whole := Image.create(page.x, page.y, false, Image.FORMAT_RGBA8)
+	whole.blit_rect(kept, Rect2i(Vector2i.ZERO, box.size), box.position)
+	var layer := _make_layer("Redrawn", "raster")
+	_insert_layer(layer, layers.find(source) + 1)
+	_fill_layer(layer, whole)
+	_restack()
+	_refresh_layers()
+	_log_op("plugin")
+	_hint("%s: on a new layer above" % name)
 
 
 func _cancel_button(text: String, act: Callable) -> Button:
@@ -13291,6 +13375,7 @@ func _copy_selection() -> void:
 	if selected:
 		clipboard = _selection()
 		pixel_clipboard = null
+		_copied_here()
 		print("PENCLIP copied=%d" % clipboard.size())
 
 
@@ -13305,6 +13390,7 @@ func _copy_pixels() -> bool:
 			Masks.masked(region.get_data(), r, selection.mask, _page_i().x, false))
 	pixel_clipboard_at = r.position
 	clipboard.clear()
+	_copied_here()
 	print("PENCLIP pixels=%dx%d at=%s" % [r.size.x, r.size.y, r.position])
 	return true
 
@@ -13453,16 +13539,47 @@ func _system_clipboard() -> bool:
 	return DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD)
 
 
+## What the system clipboard holds, told apart: its picture's bytes, else its text.
+func _outside_stamp() -> int:
+	if DisplayServer.clipboard_has_image():
+		var img := DisplayServer.clipboard_get_image()
+		return hash(img.get_data()) if img else 0
+	return DisplayServer.clipboard_get().hash() if DisplayServer.clipboard_has() else 0
+
+
+func _copied_here() -> void:
+	_clip_seen = _outside_stamp() if _system_clipboard() else 0
+
+
+## The picture file a file manager copied (its path or file:// address as text), or "".
+static func _copied_file() -> String:
+	var line := DisplayServer.clipboard_get().strip_edges().get_slice("\n", 0).strip_edges()
+	if line.begins_with("file://"):
+		line = line.trim_prefix("file://").uri_decode()
+	return line if line.get_extension().to_lower() in ["png", "jpg", "jpeg", "webp"] and FileAccess.file_exists(line) else ""
+
+
+## SVG, a picture or a picture file copied in another app; false when there is none.
+func _paste_outside() -> bool:
+	var text := DisplayServer.clipboard_get() if DisplayServer.clipboard_has() else ""
+	if text.strip_edges().begins_with("<") and text.contains("<svg"):
+		_place_svg(text)
+	elif DisplayServer.clipboard_has_image():
+		_paste_image()
+	elif text != "" and _copied_file() != "":
+		_place_image(_copied_file())
+	else:
+		return false
+	return true
+
+
 func _paste(at := Vector2.INF) -> void:
-	if clipboard.is_empty() and _system_clipboard() and DisplayServer.clipboard_has() and DisplayServer.clipboard_get().strip_edges().begins_with("<") \
-			and DisplayServer.clipboard_get().contains("<svg"):
-		_place_svg(DisplayServer.clipboard_get())  # SVG copied here or in another app
-		return
+	# The last thing copied wins: here, or in another app since then.
+	if _system_clipboard() and (clipboard.is_empty() and pixel_clipboard == null or _outside_stamp() != _clip_seen):
+		if _paste_outside():
+			return
 	if clipboard.is_empty() and pixel_clipboard != null:
 		_paste_pixels()
-		return
-	if clipboard.is_empty() and _system_clipboard() and DisplayServer.clipboard_has_image():
-		_paste_image()  # nothing copied here: a picture copied in another app, as CSP pastes one
 		return
 	if clipboard.is_empty() or current.kind == "frames":
 		return
@@ -13486,6 +13603,9 @@ func _paste(at := Vector2.INF) -> void:
 ## A picture from the system's clipboard (copied in a browser, another
 ## app): a raster layer of its own, floating to be placed and sized.
 func _paste_image() -> void:
+	if _system_clipboard() and not DisplayServer.clipboard_has_image() and _copied_file() != "":
+		_place_image(_copied_file())
+		return
 	if not _system_clipboard() or not DisplayServer.clipboard_has_image():
 		_toast("No picture on the clipboard")
 		print("PENPASTE image=none")
@@ -25422,11 +25542,48 @@ func _load_brushes() -> void:
 		_pristine[b.title] = b.to_dict()
 		if brush_edits.has(b.title):
 			b.take(b.to_dict().merged(brush_edits[b.title], true))
+	_load_pack_brushes()
 	for d in settings.get_value("brushes", "custom"):
 		var b := Brush.from_dict(d)
 		if b.initial.is_empty():
 			b.initial = b.to_dict()
 		brushes.append(b)
+
+
+## The brushes of the brush pack plugins, under a tab named by each pack.
+func _load_pack_brushes() -> void:
+	brushes = brushes.filter(func(b: Brush) -> bool: return b.pack == "")
+	TipShapes.forget_packs()
+	var taken := {}
+	for b in brushes:
+		taken[b.title] = true
+	for m: Dictionary in Plugins.enabled():
+		if m["engine"] != "brush_pack":
+			continue
+		var v: Variant = JSON.parse_string(FileAccess.get_file_as_string(str(m["dir"]).path_join("brushes.json")))
+		if not (v is Dictionary and v.get("brushes") is Array):
+			continue
+		var group := str(v.get("group", m["name"])).left(12)
+		for d: Variant in (v["brushes"] as Array).slice(0, 100):
+			if not (d is Dictionary and d.get("title") is String) or taken.has(d["title"]):
+				continue
+			var b := Brush.from_dict(d)
+			b.custom = false
+			b.pack = m["id"]
+			b.category = group
+			var tip := str(d.get("tip_png", ""))
+			if Plugins.safe_file(tip) and tip.ends_with(".png"):
+				b.tip = "plugin:%s/%s" % [m["id"], tip]
+			taken[b.title] = true
+			_pristine[b.title] = b.to_dict()
+			if brush_edits.has(b.title):
+				b.take(b.to_dict().merged(brush_edits[b.title], true))
+			brushes.append(b)
+
+
+## The tab a brush is listed under.
+func _tab_of(b: Brush) -> String:
+	return b.category if b.category in BRUSH_TABS or b.pack != "" else "Mine"
 
 
 func _fill_brush_grids() -> void:
@@ -25441,6 +25598,9 @@ func _fill_brush_grids() -> void:
 	var tabs := HFlowContainer.new()  # a narrow dock: the tabs wrap rather than cut their names
 	brush_grids.add_child(tabs)
 	var groups: Array = BRUSH_TABS.duplicate()
+	for b: Brush in brushes:
+		if b.pack != "" and b.category not in groups:
+			groups.append(b.category)
 	if brushes.any(func(b: Brush) -> bool: return b.custom and b.category not in BRUSH_TABS):
 		groups.append("Mine")
 	if brush_tab not in groups:
@@ -25807,7 +25967,7 @@ func _use_subtool(title: String) -> void:
 	for b: Brush in brushes:
 		if b.title == title:
 			_set_tool(Tool.PEN)
-			_show_brush_tab(b.category if b.category in BRUSH_TABS else "Mine")
+			_show_brush_tab(_tab_of(b))
 			_pick_brush(b)
 			return
 	_hint("%s is no longer among the brushes" % title)
@@ -25926,7 +26086,7 @@ func _duplicate_subtool(b: Brush) -> void:
 		copy.initial = copy.to_dict()
 		brushes.append(copy)
 		_store_subtools()
-		brush_tab = copy.category if copy.category in BRUSH_TABS else "Mine"  # CSP: the copy in its original's group
+		brush_tab = _tab_of(copy)  # CSP: the copy in its original's group
 		_fill_brush_grids()
 		_pick_brush(copy)
 	_report_buttons.call_deferred()
@@ -26162,7 +26322,7 @@ func _import_subtools(path: String) -> void:
 	_store_subtools()
 	_fill_eraser_rows()
 	if last and last in brushes:
-		brush_tab = last.category if last.category in BRUSH_TABS else "Mine"
+		brush_tab = _tab_of(last)
 	_fill_brush_grids()
 	if last:
 		if last in erasers:

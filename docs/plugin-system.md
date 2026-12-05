@@ -56,6 +56,15 @@ what the app ships: `models.json` with a `.glb` and `.png` per figure, and `hair
 `tools/figures/convert_hair.py` builds the hair of the advanced pack, and
 `tools/figures/make_pack.py` then moves the app's extra figures and hairstyles into it.
 
+## Brush packs
+
+The `brush_pack` engine has no actions either. It ships `brushes.json`,
+`{"group": "Nature", "brushes": [...]}`, and the tip PNGs. Each brush takes the keys of
+`Brush.to_dict` plus `tip_png`, the name of one of the pack's files: white with alpha, square,
+256 px at most. The group becomes a tab in the brush list (12 characters at most, 100 brushes
+per pack), and a brush whose title is already taken is skipped. Switching the plugin off
+removes its tab.
+
 ## Engines without a model of their own
 
 `flats` fills every area closed by the lines with its own colour, on a layer under them;
@@ -64,6 +73,11 @@ what the app ships: `models.json` with a `.glb` and `.png` per figure, and `hair
 background. `cloud_image` sends the picture and `params.prompt` to an image service with the
 user's own key; `providers.<id>.model` suggests a model. The services' addresses are fixed
 in the app, so a plugin cannot send a key elsewhere.
+
+`local_ai` redraws the selection with a ComfyUI server the user runs: each action has
+`"input": "selection"` and `"kind": "redraw"`. The address comes only from the panel
+(`user://ai_image.cfg`), never from the manifest. `local_ai.gd` builds an inpaint graph of
+stock nodes and takes the result from the server's temp folder.
 
 ## Switching off
 

@@ -21,14 +21,23 @@ Import pictures, Photoshop files (.psd), Clip Studio drawings (.clip), SVG files
 
 Choose **Export...** and then a format.
 
-- Pictures: PNG, JPG, WebP, BMP, TGA and SVG.
-- With layers: PSD, OpenRaster (.ora) and Clip Studio (.clip).
-- Print: CMYK TIFF, PSD and JPG, PDF and booklet PDF.
-- Comics: every page as pictures, webtoon slices and EPUB.
-- Animation: GIF, video, animated PNG or WebP, frames, sound and timesheets.
-- Others: layers or layer comps as PNG files, sprite sheets, timelapse video and the text of every page.
+- **PNG**: sharp, keeps transparency; the usual choice for online art.
+- **PNG black and white**: pure black and white by threshold, for line art for print.
+- **JPG** and **WebP**: small files for sharing.
+- **BMP** and **TGA**: for programs and games that ask for them.
+- **PSD with layers**: to continue in another program. Masks, clipping and adjustment layers do not carry over.
+- **OpenRaster** and **Clip Studio**: layered files for other drawing programs.
+- **Print TIFF CMYK**, **Print PSD CMYK** (one flat layer) and **Print JPG CMYK**: for a print shop that wants CMYK.
+- **PDF pages** (title, author, page range) and **Booklet PDF**: to read, send or fold and staple.
+- **SVG vector layers**: lines that scale to any size, for logos and cutting.
+- **Each page as PNG or JPG** in a zip, **Webtoon slices** (800 by 1280 to start) and **EPUB**: to publish comics.
+- **Timelapse AVI or MP4**: replay of your drawing. Blend modes, masks and adjustments are not shown in it.
+- **Animation GIF** (also transparent), **Animated PNG**, **Animated WebP** and **Animation video AVI or MP4**: to post a loop.
+- **Frames** as PNG, JPEG or WebP in a zip, **sound WAV**, **Exposure sheet CSV** and **Timesheet XDTS**: to hand animation to editing software or a team.
+- **Every page's text TXT**: to proofread or translate the dialogue.
+- **Each layer comp PNG**, **Sprite sheet** (PNG and JSON) and **Each layer PNG**: variants and game assets.
 
-You can export at 25, 50, 75 or 100 percent, add a watermark and keep your settings as a preset. On a computer, MP4 appears when ffmpeg is installed.
+The window also offers 25, 50, 75 or 100 percent, **Watermark**, **Embed sRGB profile** (keeps colours the same on other screens), **Keep preset** and, for comics, the finished size, with bleed or with crop marks. MP4 needs ffmpeg on a computer; on Android it is built in for timelapses.
 
 ## Printing {#printing}
 
