@@ -37,8 +37,6 @@ var layer_opacity: ValueSlider
 var blend_button: Button
 var blend_grid: GridContainer
 var layer_menu_groups := []  # [caption Label, GridContainer], in LAYER_MENU's order
-var pose_caption: Label
-var pose_grid: GridContainer
 var fingers_box: GridContainer  # a pose layer's fingers, a slider each
 var _finger_drag := false  # a finger slider being dragged: one undo step for the drag
 ## PoseForge's bone inspector for its figures: the bone last taken, its
@@ -49,7 +47,6 @@ var key_sliders := {}
 var _key_drag := false
 const KEY_REST := {"x": 0.0, "y": 0.0, "scale": 1.0, "turn": 0.0, "opacity": 1.0}
 var bone_box: VBoxContainer
-var pose_mode_button: Button  # in the layer dock while a 3D layer is current
 var bone_label: Label
 var bone_sliders: Array[ValueSlider] = []
 var pose_bone := ""  # the bone the inspector shows (PoseForge's name)
@@ -184,6 +181,7 @@ var recording_auto := false
 var auto_steps: Array[String] = []
 var _replaying := false
 var navigator_head: Button
+var dock_sections: DockSections
 var pressure_floor := 0.0  # the least pressure that inks (settings pen/pressure_floor), read as a stroke starts
 var pressure_smooth := 0.0  # how much the pressure is eased from sample to sample, 0..1
 var _pressure_ema := -1.0  # the eased pressure so far this stroke; negative before its first sample
@@ -228,7 +226,7 @@ const EYEDROPPER_HOLD_MS := 500  # a pen held this still this long picks the col
 ## An entry is [label, action or "@command", ui_name].
 const MENU_SECTIONS := [
 	["FILE", [
-		["Drawing", [["New drawing...", "new_page", "New_page"], ["Gallery", "gallery", "Gallery"], ["New from clipboard", "new_from_clipboard", "M_new_clip"], ["Save duplicate", "save_duplicate", "M_save_dup"], ["Revert", "revert", "M_revert"], ["Pages", "pages", "Pages"], ["Save", "save", "M_save"]]],
+		["Drawing", [["New drawing...", "new_page", "New_page"], ["Gallery", "gallery", "Gallery"], ["Open file...", "open_file", "M_open_file"], ["New from clipboard", "new_from_clipboard", "M_new_clip"], ["Save duplicate", "save_duplicate", "M_save_dup"], ["Revert", "revert", "M_revert"], ["Pages", "pages", "Pages"], ["Save", "save", "M_save"]]],
 		["Share", [["Export...", "export", "Export"], ["Sync now", "sync", "Sync"], ["Print...", "print", "M_print"], ["Submit as Pawlette loader...", "submit_loader", "M_loader"]]],
 		["Import", [["Import image (also .psd, .clip)...", "@import", "Import"], ["Reference image...", "reference_image", "Reference"], ["Materials", "materials", "M_materials"], ["Open Photoshop file (.psd)...", "import_psd", "M_psd"], ["Open Clip Studio drawing (.clip)...", "import_clip", "M_clip"], ["Import SVG...", "import_svg", "M_import_svg"], ["Import frames (image sequence)...", "import_frames", "M_import_frames"], ["Import movie (to rotoscope)...", "import_video", "M_import_video"], ["New drawing from a movie...", "new_from_movie", "M_new_from_movie"]]],
 		["App", [["Settings", "settings", "Settings"], ["Adjust pen pressure...", "adjust_pressure", "M_pressure"], ["Keys and shortcuts", "@shortcuts", "Shortcuts"], ["Workspaces...", "workspaces", "M_workspaces"], ["Command bar...", "command_bar_edit", "M_command_bar"], ["Quick access...", "quick_access_edit", "M_quick_access"], ["Phone as remote...", "remote", "M_remote"]]],
@@ -255,6 +253,7 @@ const MENU_SECTIONS := [
 		["Use the selection", [["Delete outside", "delete_outside", "M_delete_out"], ["Stroke selection", "stroke_selection", "M_stroke_sel"], ["New tone from selection", "tone_from_selection", "M_tone"]]],
 	]],
 	["VIEW", [
+		["Panels", [["Tool option sections...", "tool_sections", "M_tool_sections"]]],
 		["Animation", [["Animation timeline", "@timeline", "Animation"], ["Timesheet", "timesheet", "M_timesheet"], ["Camera path", "camera_path", "M_camera_path"]]],
 		["Zoom and turn", [["Fit page", "fit", "M_fit"], ["100%", "actual", "M_100"], ["Flip view", "flip_view", "M_flip_view"], ["200%", "zoom_200", "M_200"], ["Turn left", "rotate_left", "M_turn_l"], ["Turn right", "rotate_right", "M_turn_r"], ["Print size", "print_size", "M_print_size"]]],
 		["Grid, rulers and snapping", [["Grid", "grid", "M_grid"], ["Grid size", "grid_size", "M_grid_size"], ["Grid divisions", "grid_divisions", "M_grid_div"], ["Grid position...", "grid_offset", "M_grid_offset"], ["Snap to grid", "snap_grid", "M_snap_grid"], ["Snap to objects", "snap_objects", "M_snap_objects"], ["Snap...", "snap_menu", "M_snap_menu"], ["Rulers on the edges", "page_rulers", "M_page_rulers"], ["Snap to guides", "snap_guides", "M_snap_guides"], ["Clear guides", "clear_guides", "M_clear_guides"]]],
@@ -290,7 +289,7 @@ static var TOOLBAR_ITEMS := [  # installed plugins add theirs (_load_plugins)
 	["marquee", "square-dashed"], ["select_all", "square-dashed-mouse-pointer"], ["deselect", "square-x"], ["invert_selection", "flip-horizontal"],
 	["fill_selection", "paint-bucket"], ["brush_tool", "brush"], ["airbrush_tool", "wind"], ["toggle_panels", "maximize"], ["toggle_tools", "panel-left"], ["toggle_layers", "panel-right"], ["add_frame", "plus"], ["duplicate_frame", "copy-plus"], ["paper_color", "palette"], ["paper_toggle", "square-dashed"], ["stroke_selection", "square"], ["balloon_around_text", "message-circle"], ["import_frames", "images"], ["import_video", "film"], ["new_from_movie", "clapperboard"], ["new_from_clipboard", "clipboard-paste"], ["save_duplicate", "copy-plus"], ["revert", "history"], ["import_svg", "spline"], ["copy_svg", "copy"], ["paste_here", "clipboard-paste"], ["eyedrop_source", "pipette"], ["eyedrop_area", "pipette"], ["eyedrop_skip", "pipette"], ["unit", "ruler"], ["proof_intent", "printer"], ["smart_shape", "shapes"], ["undo_steps", "history"], ["show_paths", "spline"], ["camera_path", "spline-pointer"], ["field_guides", "focus"], ["webtoon_screen", "smartphone"], ["focus_target", "locate-fixed"], ["draw_along_ruler", "pencil-line"], ["snap_menu", "magnet"], ["ruler_from_line", "ruler"], ["navigator_frame", "scan"], ["show_tones", "grid-3x3"], ["print_size", "printer"], ["grid_divisions", "grid-3x3"], ["grid_offset", "grid-3x3"], ["tone_offset", "move"], ["export_colors", "share"], ["submit_loader", "image-plus"], ["grid_size", "grid-3x3"], ["snap_grid", "magnet"], ["snap_objects", "magnet"], ["blend_next", "blend"], ["frame_gutter", "unfold-horizontal"], ["frame_border", "square"], ["pick_layer_at", "mouse-pointer-click"], ["polygon_sides", "shapes"], ["tone_from_selection", "grid-3x3"], ["tone_density", "blend"], ["clear_pixels", "eraser"], ["transform_pixels", "scaling"], ["mesh_transform", "grid-3x3"], ["puppet_warp", "person-standing"],
 	["canvas_size", "crop"], ["rotate_left", "rotate-ccw"], ["rotate_right", "rotate-cw"], ["new_folder", "folder-plus"],
-	["brush_settings", "brush"], ["cels_interval", "repeat"], ["split_clip", "scissors"], ["subtool_duplicate", "copy-plus"], ["subtool_rename", "pencil-line"], ["subtool_save", "save"], ["subtool_reset", "rotate-ccw"], ["subtool_delete", "trash-2"], ["taper_unit", "ruler"], ["turn_lock", "lock"], ["ruler_linear", "ruler"], ["ruler_radial", "focus"], ["ruler_ellipse", "circle"], ["ruler_rectangle", "square"], ["ruler_radial_curve", "wind"], ["ruler_multiple_curve", "waves"], ["themes", "palette"], ["workspaces", "layout-dashboard"], ["folio", "hash"], ["story", "book-open"], ["restyle_texts", "brush"], ["story_info", "info"], ["goto_page", "hash"], ["inner_border", "square-dashed"], ["canvas_band", "unfold-vertical"], ["preflight", "list-checks"], ["book_preview", "book-open"], ["special_chars", "omega"], ["layer_search", "search"], ["pick_several", "layers"], ["layer_keys", "key-round"], ["layer_comps", "layers-2"], ["remote", "smartphone"], ["pose_props", "box"], ["pose_body", "sun"], ["pose_scan", "camera"], ["colorize_hints", "sparkles"], ["pose_scan_hand", "hand"], ["file_object", "file-image"], ["print", "printer"], ["file_objects_reload", "refresh-cw"], ["item_bank", "archive"], ["timesheet", "grid-3x3"], ["shade_assist", "lamp"], ["pose_library", "library"], ["spread_view", "book-open"], ["fit_toggle", "scan"], ["tab_next", "chevron-right"], ["tab_prev", "chevron-left"], ["tab_close", "x"], ["brush_reset", "rotate-ccw"], ["about", "info"], ["tool_help", "lightbulb"], ["brush_feel_ink", "pen-tool"], ["brush_feel_liner", "pencil-line"], ["brush_feel_brushpen", "brush"], ["brush_feel_sketch", "pencil-line"], ["brush_feel_marker", "highlighter"], ["reselect", "history"], ["expand_selection", "expand"],
+	["brush_settings", "brush"], ["tool_sections", "eye"], ["cels_interval", "repeat"], ["split_clip", "scissors"], ["subtool_duplicate", "copy-plus"], ["subtool_rename", "pencil-line"], ["subtool_save", "save"], ["subtool_reset", "rotate-ccw"], ["subtool_delete", "trash-2"], ["taper_unit", "ruler"], ["turn_lock", "lock"], ["ruler_linear", "ruler"], ["ruler_radial", "focus"], ["ruler_ellipse", "circle"], ["ruler_rectangle", "square"], ["ruler_radial_curve", "wind"], ["ruler_multiple_curve", "waves"], ["themes", "palette"], ["workspaces", "layout-dashboard"], ["folio", "hash"], ["story", "book-open"], ["restyle_texts", "brush"], ["story_info", "info"], ["goto_page", "hash"], ["inner_border", "square-dashed"], ["canvas_band", "unfold-vertical"], ["preflight", "list-checks"], ["book_preview", "book-open"], ["special_chars", "omega"], ["layer_search", "search"], ["pick_several", "layers"], ["layer_keys", "key-round"], ["layer_comps", "layers-2"], ["remote", "smartphone"], ["pose_props", "box"], ["pose_body", "sun"], ["pose_scan", "camera"], ["colorize_hints", "sparkles"], ["pose_scan_hand", "hand"], ["file_object", "file-image"], ["print", "printer"], ["file_objects_reload", "refresh-cw"], ["item_bank", "archive"], ["timesheet", "grid-3x3"], ["shade_assist", "lamp"], ["pose_library", "library"], ["spread_view", "book-open"], ["fit_toggle", "scan"], ["tab_next", "chevron-right"], ["tab_prev", "chevron-left"], ["tab_close", "x"], ["brush_reset", "rotate-ccw"], ["about", "info"], ["tool_help", "lightbulb"], ["brush_feel_ink", "pen-tool"], ["brush_feel_liner", "pencil-line"], ["brush_feel_brushpen", "brush"], ["brush_feel_sketch", "pencil-line"], ["brush_feel_marker", "highlighter"], ["reselect", "history"], ["expand_selection", "expand"],
 	["shrink_selection", "shrink"], ["border_selection", "circle-dashed"], ["blur_selection", "droplet"], ["delete_outside", "crop"],
 	["mask_from_selection", "square-dashed"], ["mask_selection", "square-dashed"], ["selection_add_layer", "circle-plus"], ["selection_sub_layer", "circle-minus"], ["selection_and_layer", "blend"], ["solo_layer", "eye"], ["ungroup_folder", "folder-open"], ["transfer_down", "arrow-down"], ["merge_visible", "merge"], ["mask_on", "eye-off"], ["mask_link", "link"], ["selection_from_layer", "scan"], ["selection_to_layer", "square-dashed"], ["vectorize", "spline"], ["brightness_to_opacity", "blend"],
 	["crop_to_selection", "crop"], ["rotate_canvas_cw", "rotate-cw-square"], ["rotate_canvas_ccw", "rotate-ccw-square"],
@@ -300,7 +299,7 @@ static var TOOLBAR_ITEMS := [  # installed plugins add theirs (_load_plugins)
 	["auto_record", "circle-dot"], ["import_audio", "music"], ["remove_audio", "volume-x"], ["camera_ease", "spline"], ["camera_key", "video"], ["hold_cel", "arrow-right"], ["range_start", "chevron-left"], ["range_end", "chevron-right"], ["specify_cel", "repeat"], ["new_cel", "file-plus"], ["replay_pen", "play"], ["light_table", "lamp"], ["perspective_grid", "grid-3x3"], ["onion_range", "layers"], ["frame_hold", "timer"], ["approx_axis", "palette"], ["command_bar_edit", "settings"], ["page_rulers", "ruler"], ["snap_guides", "magnet"], ["clear_guides", "x"], ["import_colors", "import"], ["next_color_set", "palette"], ["delete_color_set", "trash-2"], ["extract_line", "scan-line"], ["balloon_ellipse", "circle"], ["balloon_rect", "message-square"], ["balloon_square", "square"], ["balloon_rough", "pencil-line"], ["balloon_flash", "zap"], ["balloon_cloud", "cloud"], ["balloon_free", "pen-tool"], ["balloon_thought", "message-circle-more"], ["balloon_bend", "spline"], ["ruler_curve", "spline"], ["ruler_parallel", "equal"], ["ruler_concentric", "circle-dot"],
 	["ruler_symmetry", "flip-horizontal"], ["ruler_perspective", "ruler"], ["ruler_remove", "x"], ["quick_access_edit", "settings"], ["pigment_mix", "palette"], ["symmetry_lines", "sparkles"], ["navigator", "scan"], ["vector_magnet", "magnet"], ["layer_color", "palette"], ["expression_color", "blend"], ["clip_to_panel", "layout-dashboard"], ["border_effect", "square-dashed"], ["watercolor_edge", "droplet"], ["watercolor_settings", "sliders-horizontal"], ["tones_to_grey", "blend"], ["delete_empty_layers", "trash-2"], ["delete_hidden_layers", "eye-off"], ["hide_drafts", "pencil-line"],
 	["materials", "library"], ["material_save", "bookmark-plus"], ["material_import", "image-plus"],
-	["recolor_layer", "paint-bucket"], ["manage_plugins", "import"], ["import_sut", "import"], ["import_brush", "import"], ["subtool_export", "share"], ["mixer", "blend"], ["liquify", "waves"], ["quick_mask", "square-dashed"],
+	["recolor_layer", "paint-bucket"], ["manage_plugins", "import"], ["open_file", "folder-open"], ["import_sut", "import"], ["import_brush", "import"], ["subtool_export", "share"], ["mixer", "blend"], ["liquify", "waves"], ["quick_mask", "square-dashed"],
 ]
 ## The action that selects each tool, for highlighting the one in use.
 const TOOL_ACTIONS := {"pen": Tool.PEN, "select": Tool.SELECT, "eraser": Tool.ERASER, "fill": Tool.FILL,
@@ -318,7 +317,7 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"flip_view": "Flip the view", "color_mode": "The drawing's colour mode: colour, grey or monochrome (black and white out)", "cmyk_proof": "CMYK proof: the page as it would print", "proof_profile": "CMYK proof: the printer profile (.icc) it goes through", "proof_intent": "CMYK proof: rendering intent", "palette": "Popup palette", "eyedropper": "Eyedropper (under the pen)", "eyedrop_tap": "Eyedropper: tap or drag on the picture to pick a colour", "fast_palette": "Fast palette: collect colours off the picture", "toggle_timeline": "Animation timeline", "hand_tool": "Hand: drag the page with one finger or the pen",
 	"add_layer": "New layer", "delete": "Delete selection", "export": "Export...", "submit_loader": "Submit as Pawlette loader...",
 	"copy": "Copy", "cut": "Cut", "paste": "Paste", "paste_here": "Paste to shown position", "copy_svg": "Copy vectors as SVG", "import_svg": "Import SVG as vector lines", "align_left": "Align left", "align_hcentre": "Align centres across", "align_right": "Align right", "align_top": "Align tops", "align_vcentre": "Align middles", "align_bottom": "Align bottoms", "spread_h": "Distribute across", "spread_v": "Distribute up and down", "paste_image": "Paste a picture from the system clipboard", "duplicate": "Duplicate", "shape": "Shape tool",
-	"history": "Undo history", "new_page": "New page", "revert": "Revert to the drawing as it was opened", "save_duplicate": "Save a duplicate in the gallery", "new_from_clipboard": "New drawing from the clipboard's picture", "gallery": "Gallery",
+	"history": "Undo history", "new_page": "New page", "revert": "Revert to the drawing as it was opened", "save_duplicate": "Save a duplicate in the gallery", "new_from_clipboard": "New drawing from the clipboard's picture", "gallery": "Gallery", "open_file": "Open file...",
 	"next_page": "Next page", "prev_page": "Previous page", "pages": "Pages",
 	"settings": "Settings",
 	"next_frame": "Next frame", "prev_frame": "Previous frame", "play": "Play / stop animation",
@@ -337,7 +336,7 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"rotate_canvas_ccw": "Rotate the canvas 90° left", "flip_canvas_h": "Flip the canvas horizontally",
 	"flip_canvas_v": "Flip the canvas vertically", "merge_visible_new": "Merge visible to a new layer",
 	"flatten": "Flatten image", "brush_tool": "Brush (the Paint group)", "airbrush_tool": "Airbrush (the Airbrush group)", "toggle_panels": "Hide or show every panel", "toggle_tools": "Hide or show the tools side", "toggle_layers": "Hide or show the layers and colours", "add_frame": "New frame after this one", "duplicate_frame": "Duplicate this frame", "paper_color": "Paper colour: the main colour", "paper_toggle": "Paper on or off (off: transparent PNG)", "balloon_around_text": "Balloon round the text", "import_frames": "Import an image sequence as frames", "import_video": "Import a movie as frames, to rotoscope", "new_from_movie": "New drawing from a movie: its size, frames and sound", "eyedrop_source": "Eyedropper: from the canvas or the current layer", "eyedrop_area": "Eyedropper: one pixel or the mean of 3, 5 or 9 a side", "eyedrop_skip": "Eyedropper: leave out draft layers, text, the paper, locked layers", "unit": "Unit of length: px, mm, cm, inch, pt, Q", "smart_shape": "Smart Shape: a stroke held still at its end becomes a clean figure", "undo_steps": "Undo steps: how far back history goes", "show_paths": "Show vector paths", "camera_path": "Show the camera's path", "field_guides": "Show field guides in the camera frame", "webtoon_screen": "Webtoon: a phone screen's share of the strip, where the view is", "focus_target": "Focus on the picked lines, the selection or the layer", "draw_along_ruler": "Draw along the picked ruler in the pen", "snap_menu": "Snap: every snap on or off, and how near counts", "ruler_from_line": "Ruler from the picked line", "navigator_frame": "Navigator: the view's frame on or off", "show_tones": "Show tone area", "print_size": "Print size (the page as large as on paper)", "grid_divisions": "Grid: lines between the strong ones", "grid_offset": "Grid position: where its lines cross", "tone_offset": "Tone position: the screen moved under the layer", "export_colors": "Export the colour set showing (.gpl, .aco)", "grid_size": "Grid size", "snap_grid": "Snap to grid", "snap_objects": "Snap to objects: a moved selection lines up with the others, the page and the panels", "rasterize": "Rasterize the layer", "zoom_200": "Zoom 200%", "grid": "Grid",
-	"reference_image": "Reference image", "materials": "Materials", "material_save": "Keep as material", "material_import": "Add material from file", "import_abr": "Import brushes (Photoshop .abr, Krita .kpp/.bundle, GIMP .gbr, SAI .bmp)", "adjust_pressure": "Adjust pen pressure", "import_clip": "Open Clip Studio drawing (.clip)", "import_psd": "Open Photoshop file (.psd)", "rename_layer": "Rename layer", "duplicate_layer": "Duplicate layer", "merge_down": "Merge down", "clear_layer": "Clear layer", "lock_layer": "Lock layer", "clip_layer": "Clip to layer below", "tone_pattern": "Tone pattern", "tone_angle": "Tone angle", "tone_opacity": "Tone: the layer's opacity sets the dot size (CSP's reflect layer opacity)", "filter_layer": "Filter", "adjust_layer": "Adjustment settings", "add_mask": "Add layer mask", "edit_mask": "Edit mask / layer", "delete_mask": "Delete layer mask", "apply_mask": "Apply mask to layer", "apply_adjust": "Apply the adjustment to the layer below (or the picked layers)", "color_match": "Color match: the layer's colours moved towards a picture's", "show_mask": "Show mask area", "alpha_lock": "Lock transparency", "reference_layer": "Reference layer", "draft_layer": "Draft layer", "leave_folder": "Out of folder", "pose_view": "3D view", "pose_fingers": "3D: each finger bent by its own slider", "pose_swap_figure": "3D: pose the picked figure (it and the mannequin change places)", "pose_copy_figure": "3D: copy the mannequin as another figure", "pose_hands": "3D hands: relaxed, open, fist, pointing", "pose_lens": "3D lens: long to wide", "pose_camera": "3D camera: roll and lens...", "pose_ortho": "3D: parallel projection (no perspective)", "pose_manga": "3D: manga perspective (very wide and close)", "pose_keep_camera": "3D: keep this camera", "pose_next_camera": "3D: next kept camera", "pose_limits": "3D: joint limits", "pose_fog": "3D: fog", "pose_mode": "3D mode: the scene full screen, posing tools instead of drawing ones", "pose_paint": "3D: paint on objects with the pen (or pose again)", "pose_export_panorama": "3D: export as panorama image (360°)", "pose_refocus": "3D camera: look at the figure being posed", "pose_hide_picked": "3D: hide or show the picked object", "pose_objects": "3D: object list (pick, hide, delete)", "pose_shadows": "3D: shadows on/off", "pose_shift": "3D: lens shift...", "pose_panorama": "3D: panorama background (or none)", "pose_copies": "3D: equally spaced copies of the picked object", "pose_match_ruler": "3D camera from the perspective ruler", "pose_add_box": "3D: add a box", "pose_add_ball": "3D: add a ball", "pose_add_cylinder": "3D: add a cylinder", "pose_add_floor": "3D: add a floor", "pose_add_room": "3D: add a room", "pose_import_model": "3D: add a model (.glb, .vrm, .obj)...", "pose_prop_bigger": "3D: object bigger", "pose_prop_smaller": "3D: object smaller", "pose_prop_turn": "3D: turn object", "pose_prop_delete": "3D: delete object", "pose_figure": "3D: mannequin on/off", "pose_distance": "3D distance", "pose_reset": "3D reset", "add_raster_layer": "New raster layer", "add_fill_layer": "New fill layer", "image_layer": "Image layer: a picture kept as it is, to scale and turn freely", "import_images": "Batch import: several pictures, a layer each", "image_tile": "Image layer: tile the picture over the page", "add_gradient_layer": "New gradient layer", "delete_layer": "Delete layer", "layer_up": "Layer up", "layer_down": "Layer down",
+	"reference_image": "Reference image", "materials": "Materials", "material_save": "Keep as material", "material_import": "Add material from file", "import_abr": "Import brushes (Photoshop .abr, Krita .kpp/.bundle, GIMP .gbr, SAI .bmp)", "adjust_pressure": "Adjust pen pressure", "import_clip": "Open Clip Studio drawing (.clip)", "import_psd": "Open Photoshop file (.psd)", "rename_layer": "Rename layer", "duplicate_layer": "Duplicate layer", "merge_down": "Merge down", "clear_layer": "Clear layer", "lock_layer": "Lock layer", "clip_layer": "Clip to layer below", "tone_pattern": "Tone pattern", "tone_angle": "Tone angle", "tone_opacity": "Tone: the layer's opacity sets the dot size (CSP's reflect layer opacity)", "filter_layer": "Filter", "adjust_layer": "Adjustment settings", "add_mask": "Add layer mask", "edit_mask": "Edit mask / layer", "delete_mask": "Delete layer mask", "apply_mask": "Apply mask to layer", "apply_adjust": "Apply the adjustment to the layer below (or the picked layers)", "color_match": "Color match: the layer's colours moved towards a picture's", "show_mask": "Show mask area", "alpha_lock": "Lock transparency", "reference_layer": "Reference layer", "draft_layer": "Draft layer", "leave_folder": "Out of folder", "pose_view": "3D view", "pose_fingers": "3D: each finger bent by its own slider", "pose_swap_figure": "3D: pose the picked figure (it and the mannequin change places)", "pose_copy_figure": "3D: copy the mannequin as another figure", "pose_hands": "3D hands: relaxed, open, fist, pointing", "pose_lens": "3D lens: long to wide", "pose_camera": "3D camera: roll and lens...", "pose_ortho": "3D: parallel projection (no perspective)", "pose_manga": "3D: manga perspective (very wide and close)", "pose_keep_camera": "3D: keep this camera", "pose_next_camera": "3D: next kept camera", "pose_limits": "3D: joint limits", "pose_fog": "3D: fog", "pose_mode": "3D controls: the panel and bar of a 3D layer, shown or put away", "pose_paint": "3D: paint on objects with the pen (or pose again)", "pose_export_panorama": "3D: export as panorama image (360°)", "pose_refocus": "3D camera: look at the figure being posed", "pose_hide_picked": "3D: hide or show the picked object", "pose_objects": "3D: object list (pick, hide, delete)", "pose_shadows": "3D: shadows on/off", "pose_shift": "3D: lens shift...", "pose_panorama": "3D: panorama background (or none)", "pose_copies": "3D: equally spaced copies of the picked object", "pose_match_ruler": "3D camera from the perspective ruler", "pose_add_box": "3D: add a box", "pose_add_ball": "3D: add a ball", "pose_add_cylinder": "3D: add a cylinder", "pose_add_floor": "3D: add a floor", "pose_add_room": "3D: add a room", "pose_import_model": "3D: add a model (.glb, .vrm, .obj)...", "pose_prop_bigger": "3D: object bigger", "pose_prop_smaller": "3D: object smaller", "pose_prop_turn": "3D: turn object", "pose_prop_delete": "3D: delete object", "pose_figure": "3D: mannequin on/off", "pose_distance": "3D distance", "pose_reset": "3D reset", "add_raster_layer": "New raster layer", "add_fill_layer": "New fill layer", "image_layer": "Image layer: a picture kept as it is, to scale and turn freely", "import_images": "Batch import: several pictures, a layer each", "image_tile": "Image layer: tile the picture over the page", "add_gradient_layer": "New gradient layer", "delete_layer": "Delete layer", "layer_up": "Layer up", "layer_down": "Layer down",
 	"auto_record": "Record an auto action", "import_audio": "Sound for the animation (mp3, m4a, ogg, wav)", "remove_audio": "Take the animation's sound away", "camera_ease": "Camera glide from this key: smooth or even", "camera_key": "Camera: what the canvas shows, a key at this frame", "hold_cel": "Hold this layer's cel here (or give it its own)", "range_start": "Playback range: from this frame", "range_end": "Playback range: to this frame", "specify_cel": "Cels: show an earlier cel on this frame", "new_cel": "A new cel of its own for this frame", "replay_pen": "Replay recorded pen samples (testing)", "light_table": "Light table: this cel behind every frame", "perspective_grid": "Perspective grid", "onion_range": "Onion skin: off, 1, 2 or 3 frames", "frame_hold": "Hold this frame longer", "approx_axis": "Approximate colours: brightness or saturation", "command_bar_edit": "Edit the command bar", "page_rulers": "Rulers on the canvas edges (drag out guides)", "snap_guides": "Snap to guides", "clear_guides": "Clear the guides", "import_colors": "Import a colour set (.gpl, .aco, .cls)", "next_color_set": "Next colour set", "delete_color_set": "Delete the colour set showing", "extract_line": "Extract line (line and tone)", "balloon_ellipse": "Ellipse balloon", "balloon_rect": "Box balloon", "balloon_square": "Box balloon with square corners", "balloon_rough": "Rough rounded balloon", "balloon_flash": "Flash balloon", "balloon_urchin": "Sea urchin flash: many long thin spikes", "balloon_cloud": "Cloud balloon", "balloon_free": "Balloon pen: a balloon drawn by hand", "balloon_thought": "Thought balloon", "balloon_bend": "Balloon tail: straight or curved", "ruler_curve": "Curve ruler (again: one handle more)", "ruler_parallel": "Parallel line ruler",
 	"ruler_concentric": "Concentric circle ruler", "ruler_symmetry": "Symmetry ruler", "ruler_perspective": "Perspective ruler (2 points)", "ruler_remove": "Remove the ruler", "quick_access_edit": "Edit the quick access buttons", "pigment_mix": "Mix colours as paint (pigment)",
 	"symmetry_lines": "Symmetry ruler: more lines", "navigator": "Navigator", "vector_magnet": "Snap to vector lines", "layer_color": "Layer colour", "expression_color": "Expression colour", "clip_to_panel": "Clip folder to a panel", "border_effect": "Border effect", "watercolor_edge": "Watercolour edge: darker towards the paint's edges", "watercolor_settings": "Watercolour edge settings: width, opacity, darkness, blur", "tones_to_grey": "Tones to grey: every layer's screentone off, shown as grey", "delete_empty_layers": "Delete empty layers", "delete_hidden_layers": "Delete hidden layers", "hide_drafts": "Hide all visible draft layers", "recolor_layer": "Change to drawing colour", "import_sut": "Import Clip Studio brushes (.sut)", "mixer": "Colour mixing brush", "liquify": "Liquify",
@@ -350,7 +349,7 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"spread_view": "Two pages side by side (spread view)",
 	"pose_library": "3D poses: apply a kept one, or keep this one", "cels_interval": "Cels at regular intervals (on ones, twos, threes, fours)", "split_clip": "Split clip: the animated layer cut at this frame into two layers", "pose_models": "3D figure: PoseForge's models", "pose_hand_library": "3D hands: PoseForge's hand poses", "pose_mirror": "3D: mirror the pose", "pose_shader": "3D shading: realistic, toon, outline, flat, clay", "pose_bone": "3D bone inspector: the picked bone's turn", "layer_keys": "Keyframes on this layer: move, size, turn, opacity over frames", "layer_comps": "Layer comps: the layers' visibility, opacity and blend kept by name", "remote": "Phone as remote: shortcut buttons on a phone on the same Wi-Fi", "pose_props": "3D objects: PoseForge's props (weapons, furniture, scenery...)", "pose_body": "3D light direction and body shape (head, arms, legs, height)", "pose_scan": "3D pose from a photo (read on this device)", "colorize_hints": "Colour from hints: dabs on this layer spread up to the lines (no AI)", "pose_scan_hand": "3D hand from a photo (read on this device)", "file_object": "File object: a picture as a layer that follows its file", "file_objects_reload": "Reload file objects", "item_bank": "Item bank: the files this drawing refers to", "print": "Print the page", "timesheet": "Timesheet: every animated layer's cels, frame by frame",
 	"shade_assist": "Shading assist (shadows from flat colours)",
-	"themes": "Theme: the app's colours", "workspaces": "Workspaces: panel layouts kept by name", "folio": "Page numbers (folio)", "story": "Story editor: every page's text in one list", "story_info": "Story information: work, chapter, author, outside the bleed", "goto_page": "Go to a page by its number", "canvas_band": "Change canvas height: a band put in or taken out (webtoon)", "inner_border": "Inner border: where panels are laid out (and snap to)", "preflight": "Check before printing: trim, text near the edge, page sizes, colour", "book_preview": "Book preview: the pages as the bound book opens", "restyle_texts": "Set the picked texts (else the layer's) in the text tool's look", "special_chars": "Special characters, typed where the caret is", "layer_search": "Find layers by name, kind or blend mode", "pick_several": "Pick several layers (tap them)",
+	"themes": "Theme: the app's colours", "workspaces": "Workspaces: panel layouts kept by name", "tool_sections": "Choose which tool option sections show", "folio": "Page numbers (folio)", "story": "Story editor: every page's text in one list", "story_info": "Story information: work, chapter, author, outside the bleed", "goto_page": "Go to a page by its number", "canvas_band": "Change canvas height: a band put in or taken out (webtoon)", "inner_border": "Inner border: where panels are laid out (and snap to)", "preflight": "Check before printing: trim, text near the edge, page sizes, colour", "book_preview": "Book preview: the pages as the bound book opens", "restyle_texts": "Set the picked texts (else the layer's) in the text tool's look", "special_chars": "Special characters, typed where the caret is", "layer_search": "Find layers by name, kind or blend mode", "pick_several": "Pick several layers (tap them)",
 	"ruler_linear": "Linear ruler (a straight edge)", "ruler_radial": "Radial lines ruler (towards a centre)", "ruler_ellipse": "Ellipse ruler (figure ruler)", "ruler_rectangle": "Rectangle ruler (figure ruler)", "ruler_radial_curve": "Radial curve ruler", "ruler_multiple_curve": "Multiple curve ruler",
 	"turn_lock": "Lock turning the page with two fingers", "fit_toggle": "Fit the page / 100%", "tab_next": "Next drawing tab", "tab_prev": "Previous drawing tab", "tab_close": "Close the drawing's tab", "about": "About Pawlette", "tool_help": "How to use the tool in use",
 	"brush_reset": "Brush back to its defaults", "brush_feel_ink": "Draw as: clean ink (G-pen)", "brush_feel_liner": "Draw as: fine liner (mapping pen)",
@@ -507,9 +506,9 @@ var balloon_bend := 0.0  # its tail's bow: 0 straight
 var balloon_look := {"line_on": true, "fill_on": true, "fill_alpha": 1.0, "tail_width": 0.22, "tail_round": false, "tone": 0.0}  # CSP's create balloon settings
 var balloon_box: VBoxContainer
 var shape_kind := "line"  # what the Shape tool draws: line, rect, ellipse, polyline, curve, polygon, speed or focus
-var shape_box: HFlowContainer
-var frame_box: HFlowContainer
-var fill_box: GridContainer
+var shape_box: VBoxContainer
+var frame_box: VBoxContainer
+var fill_box: VBoxContainer
 var eraser_box: VBoxContainer
 var eraser_option_buttons := {}  # Brush property -> its switch under the eraser's settings
 var eraser_scroll: ScrollContainer  # the eraser list, scrolling in what room is left, as the brush list does
@@ -556,9 +555,9 @@ var poly_points := PackedVector2Array()  # the polyline selection's corners so f
 var grid: Node2D  # View > Grid
 var xform_box: VBoxContainer
 var xform_sliders := {}  # CSP's transform by numbers: "sx", "sy" (%), "rot", "kx", "ky" (degrees) -> ValueSlider
-var clone_box: HFlowContainer
-var liquify_box: HFlowContainer
-var smear_box: HFlowContainer  # blur and smudge: whether they take what every shown layer holds
+var clone_box: VBoxContainer
+var liquify_box: VBoxContainer
+var smear_box: VBoxContainer  # blur and smudge: whether they take what every shown layer holds
 var mixer_box: VBoxContainer  # the mixing brush: what it does, how strongly it lays paint and how much it picks up
 var mixer_paint := 0.55
 var mixer_pickup := 0.15
@@ -744,7 +743,7 @@ var brush_list_scroll: ScrollContainer
 var toast: PanelContainer  # the brief word that something happened (a save), or null
 var fit_button: Button
 var turn_lock_button: Button
-var zoom_label: Label  # the view's zoom, top right
+var _scale_said := ""  # the zoom and turn last put in the hint box
 var mirror_button: Button  # beside undo and redo, lit while the view is flipped
 var bar_spacer: Control
 var hint_label: Label  # the name of the tool or button last touched or hovered, top right
@@ -996,6 +995,7 @@ func _ready_mark(part: String) -> void:
 const SUPPORT_EVERY := 20  # launches between the desktop's asks for support
 const SUPPORT_URL := "https://ko-fi.com/doctorutsugi"  # Ko-fi: one-off or monthly
 const SITE_URL := "https://pawlette.art"
+const REPO_URL := "https://github.com/doctor-utsugi/pawlette"
 
 
 ## Pawlette's version, licence and a thanks to those who support it.
@@ -1016,7 +1016,7 @@ func _show_tool_help() -> void:
 func _show_about() -> void:
 	if modal:
 		modal.close()
-	var ask := ChoicePanel.new()
+	var ask := AboutPanel.new()
 	modal = ask
 	add_child(ask)
 	var art := Banners.current()
@@ -1024,20 +1024,18 @@ func _show_about() -> void:
 		modal = null
 		if answer == "art":
 			OS.shell_open(String(art.get("url", "")))
+		elif answer == "github":
+			OS.shell_open(REPO_URL)
 		elif answer == "site":
 			OS.shell_open(SITE_URL)
 		elif answer == "donate":
 			OS.shell_open(SUPPORT_URL)
 		elif answer == "licences":
 			_show_licences.call_deferred())
-	var version: String = ProjectSettings.get_setting("application/config/version", "")
-	var answers := [["Donate on Ko-fi", "donate", "About_donate", "heart"], ["Visit pawlette.art", "site", "About_site", "globe"],
-			["Third-party licences", "licences", "About_licences", "file-text"], ["Close", "close", "About_close", "x"]]
-	if Banners.credit(art) != "" and String(art.get("url", "")).begins_with("https://") and not OS.has_feature("mobile"):
-		answers.insert(0, ["Art of the week: " + Banners.credit(art), "art", "About_art", "image-plus"])
-	ask.open("Pawlette" + (" " + version if version != "" else ""), "A drawing app for pen tablets, made by Doctor Utsugi.\n\n"
-			+ "Thank you to everyone who has bought Pawlette or donated: Pawlette is made by a very small team, and your support is what keeps it going.\n\n"
-			+ "(c) 2026 Doctor Utsugi. All rights reserved.", answers, ui_scale, "close")
+	var credit := ""
+	if String(art.get("url", "")).begins_with("https://") and not OS.has_feature("mobile"):
+		credit = Banners.credit(art)
+	ask.open(String(ProjectSettings.get_setting("application/config/version", "")), credit, ui_scale)
 	_report_buttons.call_deferred()
 	print("PENABOUT")
 
@@ -1188,11 +1186,27 @@ func _load_document(path: String) -> bool:
 
 ## Puts page k of the document on the canvas, replacing what is there.
 func _show_page(k: int) -> void:
+	_veil_page()
 	_clear_canvas()
 	var doc: Dictionary = doc_pages[k]
 	_apply_page_settings(doc)
 	_make_page_layers(doc)
 	_apply_page_after(doc)
+
+
+var _veil: LoadingVeil
+
+
+## The canvas covered until every layer has painted.
+func _veil_page() -> void:
+	if is_instance_valid(_veil) and not _veil.is_queued_for_deletion() and _veil.modulate.a >= 1.0:
+		_veil.again()
+		return
+	_veil = LoadingVeil.new()
+	add_child(_veil)
+	move_child(_veil, view.get_index() + 1)  # over the page, under the docks
+	_veil.open(ui_scale, desk.color, func() -> Rect2: return canvas_rect if canvas_rect.size.x > 0.0 else get_viewport_rect(), func() -> bool: return layers.all(func(l: Layer) -> bool:
+		return l.settled() and (l.mask == null or l.mask.settled())))
 
 
 ## A page's size, rulers, guides and animation timing on the canvas: what
@@ -1499,7 +1513,8 @@ func _save_thumbnail(saving := false) -> void:
 		return  # another drawing opened meanwhile
 	var h := 300
 	img.resize(maxi(1, int(img.get_width() * h / float(img.get_height()))), h, Image.INTERPOLATE_BILINEAR)
-	img.save_png(path.get_basename() + ".png")
+	DirAccess.make_dir_recursive_absolute(Document.thumbnail_of(path).get_base_dir())
+	img.save_png(Document.thumbnail_of(path))
 
 
 ## Empties the canvas: no layers, no history, no selection, no ruler.
@@ -1623,9 +1638,11 @@ func _explain_on_hold(b: Button) -> void:
 		var mine := _explaining
 		if not is_inside_tree():
 			return
+		var id := b.get_instance_id()  # not the button itself: it may be freed before the timer fires
 		get_tree().create_timer(EXPLAIN_AFTER).timeout.connect(func() -> void:
-			if mine == _explaining and is_instance_valid(b) and b.is_visible_in_tree():
-				_explain(b))
+			var held := instance_from_id(id) as Button
+			if mine == _explaining and held != null and held.is_visible_in_tree():
+				_explain(held))
 	var stop := func() -> void: _explaining += 1
 	b.mouse_entered.connect(wait)
 	b.button_down.connect(wait)
@@ -1864,7 +1881,7 @@ func _build_top_bar() -> void:
 	_gap(toolbar)
 	size_slider = ValueSlider.new()
 	size_slider.max_value = MAX_BRUSH_SIZE
-	size_slider.custom_minimum_size = Vector2(150.0 - (TOUCH - 31.0) * 2.5, 0) * ui_scale  # (bigger buttons take the room)
+	size_slider.custom_minimum_size = Vector2(160.0 - (TOUCH - 31.0) * 2.5, 0) * ui_scale  # (bigger buttons take the room)
 	size_slider.value_changed.connect(_on_size_slid)
 	size_slider.released.connect(_on_size_released)
 	size_slider.held_menu = _open_size_palette  # in both shells: the compact one moves this same slider
@@ -1878,7 +1895,7 @@ func _build_top_bar() -> void:
 	opacity_slider.suffix = "%"
 	opacity_slider.value = 100.0
 	opacity_slider.default_value = 100.0
-	opacity_slider.custom_minimum_size = Vector2(120.0 - (TOUCH - 31.0) * 1.5, 0) * ui_scale
+	opacity_slider.custom_minimum_size = Vector2(145.0 - (TOUCH - 31.0) * 1.5, 0) * ui_scale
 	opacity_slider.set_meta("ui_name", "Opacity")
 	opacity_slider.track_color_of = func() -> Color: return sub_color if color_slot == "sub" else main_color
 	opacity_slider.value_changed.connect(func(v: float) -> void:
@@ -1963,16 +1980,6 @@ func _build_top_bar() -> void:
 	bar_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar_spacer.visible = false
 	toolbar.add_child(bar_spacer)
-	# The view's zoom (and turn, when turned), at the end of that corner: its
-	# width fixed so the bar does not shift as the number changes.
-	zoom_label = Label.new()
-	zoom_label.theme_type_variation = "Caption"
-	zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	zoom_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	zoom_label.custom_minimum_size.x = 92 * ui_scale
-	zoom_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	zoom_label.set_meta("ui_name", "Zoom_readout")
-	toolbar.add_child(zoom_label)
 	menu_button = _button("Menu", _toggle_menu)
 	_button("Layers and colours", _toggle_dock.bind("show_layers"), toolbar, "Toggle_layers")
 
@@ -2066,6 +2073,189 @@ func _fit_tool_buttons() -> void:
 
 ## Everything for drawing, CSP-style down the left: tools, size, brush,
 ## pressure curve, colours, and what can be done to a selected stroke.
+## The tools by name, in the order of the Tool enum.
+const TOOL_NAMES := ["Pen", "Select", "Eraser", "Fill", "Panel", "Ruler", "Shape", "Text", "Balloon", "Blur", "Smudge", "Selection", "Mix colour", "Liquify", "Copy stamp"]
+var tool_options_title: Label
+
+
+var options_title: PanelContainer
+var options_over: Control
+var _option_bars: Array = []  # every section bar of the tool panel, in order
+
+
+func _arrange_tool_options() -> void:
+	var touch := TOUCH * ui_scale
+	var go := func(box_: Control, of: String, sections: Array) -> void: ToolSections.arrange(box_, sections, ui_scale, touch, of)
+	var names := func(prefix: String, keys: Array) -> Array: return keys.map(func(k: String) -> String: return prefix + k)
+	go.call(fill_box, "Fill", [
+		{"title": "Fill type", "how": "tiles", "take": names.call("Fill_", ["bucket", "enclose", "unpainted", "lasso", "gradient", "gradient_circle", "gradient_ellipse", "gradient_contour", "gradient_free"])},
+		{"title": "Settings", "rest": true},
+		{"title": "Actions", "how": "pairs", "take": ["Fill_gradient_edit", "Fill_hints"]}])
+	go.call(marquee_box, "Selection", [
+		{"title": "Shape", "how": "tiles", "take": names.call("Marquee_", ["rect", "ellipse", "lasso", "magnetic", "poly", "pen", "unpen", "wand", "gamut", "shrink"])},
+		{"title": "Combine", "how": "pairs", "take": names.call("Marquee_mode_", ["new", "add", "subtract", "intersect"])},
+		{"title": "Settings", "take": ["Marquee_tolerance", "Marquee_grow", "Marquee_antialias"]},
+		{"title": "Actions", "how": "pairs", "take": names.call("Sel_", ["deselect", "transform_pixels", "copy", "cut", "paste", "fill_selection", "clear_pixels", "invert_selection"])},
+		{"title": "More", "how": "fold", "rest": true}])
+	go.call(xform_box, "Transform", [{"title": "Transform", "rest": true}])
+	go.call(clone_box, "Copy stamp", [{"title": "Settings", "rest": true}])
+	go.call(smear_box, "Blur and Smudge", [{"title": "Settings", "rest": true}])
+	go.call(mixer_box, "Mix colour", [{"title": "Settings", "rest": true}])
+	go.call(liquify_box, "Liquify", [
+		{"title": "Liquify", "how": "tiles", "take": names.call("Liquify_", ["push", "expand", "pinch", "twirl_r", "twirl_l", "push_l", "push_r"])},
+		{"title": "Settings", "rest": true}])
+	go.call(eraser_pressure_box, "Eraser", [{"title": "Settings", "rest": true}])
+	go.call(frame_box, "Panel", [
+		{"title": "Panel tool", "how": "tiles", "take": names.call("Frame_mode_", ["cut", "rect", "ellipse", "polygon", "polyline", "free", "adjust", "extend", "divide", "combine", "delete"])},
+		{"title": "Settings", "how": "pairs", "take": ["Frame_gutter", "Frame_border", "Frame_rough", "Frame_sides", "Frame_divide_count"]},
+		{"title": "Page layouts", "how": "tiles", "rest": true}])
+	var shapes := ["line", "rect", "ellipse", "polyline", "curve", "spline", "bezier", "polygon", "speed", "focus", "flash", "stream"]
+	go.call(shape_box, "Shape", [
+		{"title": "Shape", "how": "tiles", "take": names.call("Shape_", shapes)},
+		{"title": "Settings", "how": "pairs", "take": ["Shape_ruler_mode", "Shape_fill", "Shape_corner", "Shape_sides"]},
+		{"title": "Effect lines", "how": "pairs", "rest": true}])
+	go.call(text_box, "Text", [
+		{"title": "Text", "take": ["Text_hint", "Text_tool_size", "Text_tool_font", "Text_tool_latin", "Text_tool_vertical", "Text_tool_wrap"]},
+		{"title": "Actions", "how": "pairs", "take": ["Text_tool_restyle", "Text_tool_options"]},
+		{"title": "Selected text", "rest": true}])
+	go.call(balloon_box, "Balloon", [
+		{"title": "Balloon", "how": "tiles", "take": names.call("Balloon_", ["ellipse", "rect", "square", "rough", "flash", "urchin", "cloud", "thought", "free", "around_text"])},
+		{"title": "Tail", "how": "pairs", "take": ["Balloon_bend", "Balloon_tail", "Balloon_tail_width", "Balloon_tail_round"]},
+		{"title": "Line and fill", "rest": true}])
+	var ruler_actions := ["Ruler_snap", "Ruler_remove", "Ruler_draw_along", "Ruler_from_line", "Ruler_grid"]
+	go.call(ruler_box, "Ruler", [
+		{"title": "Ruler", "how": "tiles", "take": names.call("Ruler_", ["1P", "2P", "3P", "Par", "Conc", "Sym", "Curve", "Line", "Radial", "Ellipse", "Rect", "Radial_curve", "Multi_curve", "Par_curve", "Cross", "Guide"])},
+		{"title": "Actions", "how": "pairs", "take": ruler_actions},
+		{"title": "Settings", "rest": true}])
+	go.call(brush_box, "Pen", [{"title": "Brush", "rest": true}])
+	go.call(taper_box, "Line settings", [{"title": "Settings", "rest": true}])
+	go.call(selection_box, "Select", [
+		{"title": "Edit mode", "how": "tiles", "take": names.call("Mode_", ["move", "bend", "points", "redraw", "fatten", "thin", "pinch", "rewidth", "recolor"])},
+		{"title": "Points", "take": ["Point_delete"]},
+		{"title": "Actions", "take": ["Block_actions"]},
+		{"title": "Line shape", "take": ["Block_shape"]},
+		{"title": "Align", "take": ["Block_align"]},
+		{"title": "Flip and paste", "take": ["Block_flip"], "rest": true}])
+	# The selected stroke's drag modes before its settings.
+	selection_box.get_parent().move_child(selection_box, taper_box.get_index())
+	# The brush list and the eraser list take what height is left.
+	for list_box: Control in [brush_box, brush_box.get_child(0)]:
+		list_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	brush_grids.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var eraser_bar := ToolSections.bar("Eraser", ui_scale)
+	var column := eraser_scroll.get_parent()
+	column.add_child(eraser_bar)
+	column.move_child(eraser_bar, eraser_scroll.get_index())
+	eraser_scroll.visibility_changed.connect(func() -> void: eraser_bar.visible = eraser_scroll.visible)
+	eraser_bar.visible = eraser_scroll.visible
+	_option_bars = column.find_children("*", "PanelContainer", true, false).filter(func(c: Node) -> bool: return c.has_meta("title"))
+	for bar_: PanelContainer in _option_bars:
+		bar_.visibility_changed.connect(func() -> void: options_over.queue_redraw.call_deferred())
+	_option_sections = {}
+	for c in column.find_children("*", "VBoxContainer", true, false):
+		if c.has_meta("key") and not c.is_queued_for_deletion():
+			_option_sections[c.get_meta("key")] = c
+			var bar_ := c.get_child(0) as Control
+			bar_.mouse_filter = Control.MOUSE_FILTER_PASS
+			bar_.gui_input.connect(_on_section_bar_input.bind(c, bar_))
+	_apply_hidden_sections()
+
+
+## Over the list: the bar of the section scrolled into, held at the top, and a
+## short shade at the bottom while more lies below.
+func _draw_options_over() -> void:
+	var top := options_over.get_global_rect().position.y
+	var shown := rail_scroll.get_v_scroll_bar()
+	var wide := options_over.size.x - (shown.size.x if shown.visible else 0.0)
+	var passed: PanelContainer = null
+	for bar_: PanelContainer in _option_bars:
+		if is_instance_valid(bar_) and bar_.is_visible_in_tree() and bar_.get_global_rect().position.y < top - 0.5 \
+				and (bar_.get_parent().get_global_rect().end.y > top + bar_.size.y):
+			passed = bar_
+	if passed:
+		var label: Label = passed.get_meta("label")
+		var sign: Texture2D = passed.get_meta("sign")
+		var font := label.get_theme_font("font")
+		var px := label.get_theme_font_size("font_size")
+		options_over.draw_rect(Rect2(0, 0, wide, passed.size.y), UiTheme.bar_color())
+		var left := 8.0 * ui_scale
+		if sign:
+			options_over.draw_texture(sign, Vector2(left, (passed.size.y - sign.get_height()) * 0.5).round())
+			left += sign.get_width() + 7.0 * ui_scale
+		options_over.draw_string(font, Vector2(left, (passed.size.y - font.get_height(px)) * 0.5 + font.get_ascent(px)), label.text,
+				HORIZONTAL_ALIGNMENT_LEFT, wide - left - 8.0 * ui_scale, px, UiTheme.TEXT)
+	var bar_range := rail_scroll.get_v_scroll_bar()
+	if bar_range.value + bar_range.page < bar_range.max_value - 1.0:
+		var h := 12.0 * ui_scale
+		var y := options_over.size.y
+		options_over.draw_polygon(PackedVector2Array([Vector2(0, y - h), Vector2(wide, y - h), Vector2(wide, y), Vector2(0, y)]),
+				PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.18), Color(0, 0, 0, 0.18)]))
+
+
+var _option_sections := {}  # "Tool/Section" -> its box in the tool panel
+var _bar_presses := 0
+
+
+## A right click on a section's bar, or a press held on it, offers to put the section away.
+func _on_section_bar_input(e: InputEvent, section: Control, bar_: Control) -> void:
+	if not e is InputEventMouseButton:
+		return
+	if e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
+		_open_section_menu(section, bar_)
+		bar_.accept_event()
+	elif e.button_index == MOUSE_BUTTON_LEFT:
+		_bar_presses += 1
+		if not e.pressed:
+			return
+		var mine := _bar_presses
+		var at := bar_.get_global_mouse_position()
+		get_tree().create_timer(0.5).timeout.connect(func() -> void:
+			if mine == _bar_presses and bar_.is_visible_in_tree() and bar_.get_global_mouse_position().distance_to(at) < 10.0 * ui_scale:
+				_open_section_menu(section, bar_))
+
+
+func _open_section_menu(section: Control, bar_: Control) -> void:
+	KnobMenu.open(bar_, [["Hide this section", func() -> void:
+		var hidden: Array = (settings.get_value("interface", "hidden_sections") as Array).duplicate()
+		hidden.append(section.get_meta("key"))
+		settings.set_value("interface", "hidden_sections", hidden)
+		_apply_hidden_sections()
+		_hint("Section hidden: View > Tool option sections brings it back")],
+		["Choose tool option sections...", _open_tool_sections]])
+
+
+func _apply_hidden_sections() -> void:
+	var hidden: Array = settings.get_value("interface", "hidden_sections")
+	for key: String in _option_sections:
+		ToolSections.put_away(_option_sections[key], key in hidden)
+	options_over.queue_redraw.call_deferred()
+
+
+## Settings, at the page where the tool option sections are switched on and off.
+func _open_tool_sections() -> void:
+	SettingsPanel._shown = "View"
+	_open_settings()
+
+
+## The picked row of a brush or eraser list reads white on its blue.
+func _white_when_picked(row: Button, preview: BrushPreview, label: Label) -> void:
+	var plain := preview.color
+	row.draw.connect(func() -> void:
+		var wanted := Color.WHITE if row.button_pressed else plain
+		if preview.color != wanted:
+			preview.color = wanted
+			preview.queue_redraw()
+			if row.button_pressed:
+				label.add_theme_color_override("font_color", Color.WHITE)
+			else:
+				label.remove_theme_color_override("font_color"))
+
+
+func _name_tool_options() -> void:
+	if tool_options_title:
+		tool_options_title.text = "Tool options · " + TOOL_NAMES[tool]
+
+
 func _build_rail() -> void:
 	rail = PanelContainer.new()
 	rail.theme_type_variation = "Dock"
@@ -2084,14 +2274,56 @@ func _build_rail() -> void:
 	tools_edge = _edge_grip("tools", "Tools_edge")
 	layers_edge = _edge_grip("layers", "Layers_edge")
 	# Scrolls when it outgrows the screen rather than running off it.
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 0)
+	rail.add_child(column)
+	# Says what the panel is, and stays put while its options scroll.
+	options_title = PanelContainer.new()
+	var title_skin := StyleBoxFlat.new()
+	title_skin.bg_color = Color(UiTheme.DOCK, 0.0)  # no fill: its square corners would stick out of a rounded panel
+	title_skin.content_margin_left = 6.0 * ui_scale
+	title_skin.content_margin_top = 4.0 * ui_scale
+	title_skin.content_margin_bottom = 6.0 * ui_scale
+	options_title.add_theme_stylebox_override("panel", title_skin)
+	column.add_child(options_title)
+	tool_options_title = Label.new()
+	tool_options_title.clip_text = true
+	tool_options_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	options_title.add_child(tool_options_title)
+	_name_tool_options()
+	var holder := PanelContainer.new()  # the list, and drawn over it the bar of the section scrolled into
+	holder.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(holder)
 	rail_scroll = ScrollContainer.new()
-	rail_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL  # a shade at the edge more lies past
 	rail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	rail.add_child(rail_scroll)
+	rail_scroll.set_meta("scroll_list", true)
+	rail_scroll.set_meta("scroll_thumb", true)  # keeps its own bar, seen while there is more, not the fading pill
+	var lane := StyleBoxFlat.new()
+	lane.bg_color = Color(UiTheme.TEXT, 0.12)
+	lane.content_margin_left = 4.0 * ui_scale
+	lane.content_margin_right = 4.0 * ui_scale
+	lane.set_corner_radius_all(roundi(4 * ui_scale))
+	# Air between the options and the bar: part of the bar's width, left unpainted.
+	lane.content_margin_left += 8.0 * ui_scale
+	lane.expand_margin_left = -8.0 * ui_scale
+	var grabber := lane.duplicate() as StyleBoxFlat
+	grabber.bg_color = Color(UiTheme.TEXT, 0.55)
+	var scrolled := rail_scroll.get_v_scroll_bar()
+	scrolled.add_theme_stylebox_override("scroll", lane)
+	for state: String in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		scrolled.add_theme_stylebox_override(state, grabber)
+	holder.add_child(rail_scroll)
+	options_over = Control.new()
+	options_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	options_over.clip_contents = true
+	options_over.draw.connect(_draw_options_over)
+	holder.add_child(options_over)
+	rail_scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: options_over.queue_redraw())
 	var box := VBoxContainer.new()
 	box.custom_minimum_size.x = 196 * ui_scale
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # the bar's room too while there is none
 	rail_scroll.add_child(box)
-
 	var tools := ButtonGroup.new()
 	# The tools, by their icons, four to a row.
 	# The tools: CSP's narrow strip at the window's edge, beside the panel of
@@ -2130,8 +2362,7 @@ func _build_rail() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_gap(box)
 	# Bucket options, and the gradient, for the Fill tool.
-	fill_box = GridContainer.new()
-	fill_box.columns = 1  # one to a row: their labels say their state
+	fill_box = VBoxContainer.new()
 	box.add_child(fill_box)
 	var fill_group := ButtonGroup.new()
 	for m in [["Bucket", "bucket"], ["Enclose and fill", "enclose"], ["Paint unpainted", "unpainted"], ["Lasso fill", "lasso"],
@@ -2151,7 +2382,7 @@ func _build_rail() -> void:
 			fill_gap = v
 			gap_b.text = "Gap %d" % v))
 	# CSP's area scaling and colour margin, side by side (one row more, not two).
-	var tune := HBoxContainer.new()
+	var tune := VBoxContainer.new()
 	fill_box.add_child(tune)
 	var grow_b := _button("Grow %d" % fill_grow, Callable(), tune, "Fill_grow")
 	grow_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2167,15 +2398,18 @@ func _build_rail() -> void:
 		PickPanel.of(self, "Colour margin", FILL_MARGINS, FILL_MARGINS.map(func(v: float) -> String: return "%d%%" % roundi(v * 100.0)), fill_margin, func(v: float) -> void:
 			fill_margin = v
 			margin_b.text = "Margin %d%%" % roundi(v * 100.0)))
-	var more := HBoxContainer.new()
+	var more := VBoxContainer.new()
 	fill_box.add_child(more)
-	# Icons, their state in the icon and the tooltip: three labels do not fit the dock's width.
+	# Their state in the icon and in the words.
 	var shape_b := _button("", Callable(), more, "Fill_grow_mode")
 	var every_b := _button("", Callable(), more, "Fill_contiguous")
 	var lines_b := _button("", Callable(), more, "Fill_not_on_lines")
 	var show_more := func() -> void:
 		shape_b.icon = UiTheme.icon(["square", "circle", "circle-dot"][fill_grow_mode])
 		shape_b.tooltip_text = "Grows under the lines: " + ["square", "round", "to the darkest pixel"][fill_grow_mode]
+		shape_b.text = ["Grow: square", "Grow: round", "Grow: to darkest"][fill_grow_mode]
+		every_b.text = "Area tapped" if fill_contiguous else "Every area"
+		lines_b.text = "Lines ignored" if fill_not_on_lines else "Lines fill too"
 		every_b.icon = UiTheme.icon("link" if fill_contiguous else "grid-3x3")
 		every_b.tooltip_text = "Fills the area tapped" if fill_contiguous else "Fills every area of the colour tapped"
 		lines_b.icon = UiTheme.icon("circle-slash")
@@ -2367,12 +2601,12 @@ func _build_rail() -> void:
 	# CSP's liquify modes, for the Liquify tool.
 	# The copy stamp: where it copies from, set with a tap after this (or Alt
 	# and a press, as in CSP).
-	clone_box = HFlowContainer.new()
+	clone_box = VBoxContainer.new()
 	box.add_child(clone_box)
 	var csrc := _button("Set source", _run_action.bind("clone_source"), clone_box, "Clone_source")
 	csrc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	csrc.tooltip_text = "The next tap sets where it copies from (or Alt and a press)"
-	smear_box = HFlowContainer.new()
+	smear_box = VBoxContainer.new()
 	box.add_child(smear_box)
 	var refer := _button("Refer to other layers", func() -> void:
 		smear_refer_all = not smear_refer_all
@@ -2400,7 +2634,7 @@ func _build_rail() -> void:
 		ms.set_meta("ui_name", m[2])
 		ms.value_changed.connect(func(v: float) -> void: set(m[1], v / 100.0))
 		mixer_box.add_child(ms)
-	liquify_box = HFlowContainer.new()  # flows to the side's width: no column count to set its least
+	liquify_box = VBoxContainer.new()
 	box.add_child(liquify_box)
 	var liquify_group := ButtonGroup.new()
 	for m in [["Push", "push", "move"], ["Expand", "expand", "expand"], ["Pinch", "pinch", "shrink"], ["Twirl right", "twirl_r", "rotate-cw"], ["Twirl left", "twirl_l", "rotate-ccw"],
@@ -2493,7 +2727,7 @@ func _build_rail() -> void:
 		eraser_option_buttons[option[1]] = ob
 	_show_eraser_pressure()
 	# Panel layouts for the Panel tool.
-	frame_box = HFlowContainer.new()
+	frame_box = VBoxContainer.new()
 	box.add_child(frame_box)
 	for t in [["1", "one"], ["2", "two"], ["3", "three"], ["4-koma", "yonkoma"], ["Grid", "grid"]]:
 		_button(t[0], _frame_template.bind(t[1]), frame_box, "Frames_" + t[1]).size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2544,7 +2778,7 @@ func _build_rail() -> void:
 			frame_divide = v
 			div_b.text = "Divide %d x %d" % [v.x, v.y]))
 	# What the Shape tool draws.
-	shape_box = HFlowContainer.new()
+	shape_box = VBoxContainer.new()
 	box.add_child(shape_box)
 	var shape_group := ButtonGroup.new()
 	for k in [["Line", "line"], ["Rect", "rect"], ["Ellipse", "ellipse"], ["Polyline", "polyline"], ["Curve", "curve"],
@@ -2592,6 +2826,7 @@ func _build_rail() -> void:
 			var v: float = get(spec[1])
 			var value: String = (spec[3] % (v * 100.0 if spec[1] == "effect_jitter" else v)) if spec[1] != "effect_density" else "x" + str(v)
 			eb.tooltip_text = "%s: %s" % [tip, value]
+			eb.text = "%s: %s" % [spec[0], value]
 			if say:
 				_hint("%s: %s" % [spec[0], value])
 		show.call(false)
@@ -2616,15 +2851,17 @@ func _build_rail() -> void:
 			["Middle", "effect_oval", [false, true], ["round", "oval (the drag's box)"]]]:
 		var xb := _button("", Callable(), shape_box, "Shape_" + spec[1])
 		xb.tooltip_text = spec[0]
+		xb.text = "%s: %s" % [spec[0], spec[3][maxi(0, spec[2].find(get(spec[1])))]]
 		xb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		xb.pressed.connect(func() -> void:
 			var vals: Array = spec[2]
 			PickPanel.ask(self, spec[0], spec[3], vals.find(get(spec[1])), func(k: int) -> void:
 				set(spec[1], vals[k])
 				xb.tooltip_text = "%s: %s" % [spec[0], spec[3][k]]
+				xb.text = xb.tooltip_text
 				_hint(xb.tooltip_text)
 				if active_effect:
-					_remake_effect(active_effect)))
+					_remake_effect(active_effect), true))
 		effect_buttons.append(xb)
 	_show_effect_settings()
 	# What the Balloon tool draws: CSP's balloon shapes and a bent tail.
@@ -2633,6 +2870,7 @@ func _build_rail() -> void:
 	text_box = VBoxContainer.new()
 	box.add_child(text_box)
 	var thint := Label.new()
+	thint.set_meta("ui_name", "Text_hint")
 	thint.text = "Tap the page and type; tap a text to edit it, elsewhere to set it"
 	thint.theme_type_variation = "Caption"
 	thint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2649,16 +2887,18 @@ func _build_rail() -> void:
 		text_size = v
 		_style_inline_text())
 	text_box.add_child(text_size_slider)
+	text_font_button = _button("Font", _next_text_font, text_box, "Text_tool_font")  # a line of its own: its name whole
 	var frow := HBoxContainer.new()
 	text_box.add_child(frow)
-	text_font_button = _button("Font", _next_text_font, frow, "Text_tool_font")
 	text_font_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_font_button.clip_text = true
 	text_latin_button = _button("", _next_text_font.bind(true), frow, "Text_tool_latin")
 	text_latin_button.icon = UiTheme.icon("languages")
+	text_latin_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var chars := _button("", _open_chars, frow, "Text_tool_chars")
 	chars.icon = UiTheme.icon("omega")
 	chars.tooltip_text = "Special characters"
+	chars.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var trow := HBoxContainer.new()
 	text_box.add_child(trow)
 	text_vertical_button = _button("Vertical", func() -> void:
@@ -2717,10 +2957,6 @@ func _build_rail() -> void:
 		b.button_pressed = k[1] == balloon_shape
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button("Around text", _run_action.bind("balloon_around_text"), balloon_shapes, "Balloon_around_text").size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var tail_cap := Label.new()
-	tail_cap.text = "TAIL"
-	tail_cap.theme_type_variation = "Caption"
-	balloon_box.add_child(tail_cap)
 	var tails := HBoxContainer.new()
 	balloon_box.add_child(tails)
 	var bend_b := _button("Curved", _run_action.bind("balloon_bend"), tails, "Balloon_bend")
@@ -2748,10 +2984,6 @@ func _build_rail() -> void:
 	round_b.toggled.connect(func(on: bool) -> void:
 		balloon_look["tail_round"] = on
 		_balloon_look_to_selected())
-	var look_cap := Label.new()
-	look_cap.text = "LINE AND FILL"
-	look_cap.theme_type_variation = "Caption"
-	balloon_box.add_child(look_cap)
 	var looks := HBoxContainer.new()
 	balloon_box.add_child(looks)
 	var line_b := _button("Line and fill", Callable(), looks, "Balloon_line_fill")
@@ -2800,7 +3032,10 @@ func _build_rail() -> void:
 			["Line", "linear", 0], ["Radial", "radial", 0], ["Ellipse", "ellipse", 0], ["Rect", "rectangle", 0],
 			["Radial_curve", "radial_curve", 0], ["Multi_curve", "multiple_curve", 0], ["Par_curve", "parallel_curve", 0],
 			["Cross", "cross", 0], ["Guide", "guide", 0]]:
-		_button(k[0], _make_ruler.bind(k[1], k[2]), kinds, "Ruler_" + k[0]).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var rb := _button(k[0], _make_ruler.bind(k[1], k[2]), kinds, "Ruler_" + k[0])
+		rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rb.text = {"1P": "1 point", "2P": "2 points", "3P": "3 points", "Par": "Parallel", "Conc": "Rings", "Sym": "Mirror", "Radial_curve": "Radial curve",
+				"Multi_curve": "Multi curve", "Par_curve": "Parallel curve"}.get(k[0], k[0])
 	var ruler_row := HBoxContainer.new()
 	ruler_box.add_child(ruler_row)
 	snap_button = _button("Snap on", _toggle_snap, ruler_row, "Ruler_snap")
@@ -2884,13 +3119,16 @@ func _build_rail() -> void:
 	taper_unit_button.custom_minimum_size = Vector2(44, 30) * ui_scale
 	# Krita's pixel-brush settings, for the pen and the selected stroke;
 	# shown when there is paint to set.
-	var paint := HBoxContainer.new()
+	var paint := VBoxContainer.new()  # one a line: sign, name and value fit whole
 	taper_box.add_child(paint)
 	flow_slider = _paint_slider("Flow", "Flow", paint)
+	_sign_slider(flow_slider, "droplet", "Flow: how much paint each dab lays")
 	hardness_slider = _paint_slider("Hard", "Hardness", paint)
-	var grain_row := HBoxContainer.new()
+	_sign_slider(hardness_slider, "circle-dot", "Hardness: how crisp the brush's edge is")
+	var grain_row := VBoxContainer.new()
 	taper_box.add_child(grain_row)
 	grain_slider = _paint_slider("Grain", "Grain", grain_row)
+	_sign_slider(grain_slider, "grid-3x3", "Grain: how much the paper's texture shows")
 	stab_slider = ValueSlider.new()
 	stab_slider.label = "Stabilizer"
 	stab_slider.suffix = ""
@@ -2905,6 +3143,7 @@ func _build_rail() -> void:
 	stab_slider.value_changed.connect(func(v: float) -> void:
 		stabilizer.strength = v
 		_update_predict_button())
+	_sign_slider(stab_slider, "audio-waveform", "Stabilizer: steadies a shaky line")
 	grain_row.add_child(stab_slider)
 	colour_lines_button = _button("Lines: this layer", func() -> void: _pick_colour_lines(colour_lines_button), taper_box, "Colour_lines")
 	colour_lines_button.tooltip_text = "The layer whose lines the colouring brush keeps inside"
@@ -2942,25 +3181,38 @@ func _build_rail() -> void:
 		tb.button_group = tap_group
 		tb.button_pressed = t[1] == "delete"
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var edits := GridContainer.new()
-	edits.columns = 4  # icons: they fit the dock's width, which never changes with the tool
-	selection_box.add_child(edits)
-	for e in [["Smooth", _smooth_selected], ["Simplify", _simplify_selected], ["Join", _join_selected], ["Delete", _delete_selected],
-			["Flip H", _flip_selected.bind(true)], ["Flip V", _flip_selected.bind(false)],
-			["Copy", _copy_selection], ["Paste", _paste], ["Paste here", _paste_here], ["Copy SVG", _copy_svg], ["Dup", _duplicate_selection], ["Line brush", _line_brush], ["Short lines", _delete_short_lines],
-			["To polyline", _curve_type.bind("polyline")], ["To curve", _curve_type.bind("spline")]]:
-		_button(e[0], e[1], edits).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# What can be done with the picked lines, in blocks by purpose, each button by name.
+	var acts := _selection_block("Block_actions")
+	_named_buttons(acts, 2, [["Copy", "Copy", _copy_selection], ["Paste", "Paste", _paste], ["Dup", "Duplicate", _duplicate_selection], ["Delete", "Delete", _delete_selected]])
+	var line := _selection_block("Block_shape")
+	_named_buttons(line, 2, [["Smooth", "Smooth", _smooth_selected], ["Simplify", "Simplify", _simplify_selected],
+			["To polyline", "To polyline", _curve_type.bind("polyline")], ["To curve", "To curve", _curve_type.bind("spline")],
+			["Join", "Join", _join_selected], ["Line brush", "Use my brush", _line_brush]])
+	_named_buttons(line, 1, [["Short lines", "Delete short lines", _delete_short_lines]])
 	# CSP's Align/Distribute, on the picked lines.
-	var aligns := GridContainer.new()
-	aligns.columns = 4  # as the edits above: within the dock's width, never widening it
-	selection_box.add_child(aligns)
-	for al in [["align_left", "align-left"], ["align_hcentre", "align-center"], ["align_right", "align-right"], ["align_top", "arrow-up"],
-			["align_vcentre", "minus"], ["align_bottom", "arrow-down"], ["spread_h", "move-horizontal"], ["spread_v", "move-vertical"]]:
-		var ab := _button("", _run_action.bind(al[0]), aligns, "Align_" + al[0])
-		ab.icon = UiTheme.icon(al[1])
-		ab.tooltip_text = ACTIONS[al[0]]
-		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var aligns := _selection_block("Block_align")
+	for group_: Array in [["Side to side", [["align_left", "Left", "align-left"], ["align_hcentre", "Centre", "align-center"], ["align_right", "Right", "align-right"]]],
+			["Up and down", [["align_top", "Top", "align-vertical-justify-start"], ["align_vcentre", "Middle", "align-vertical-justify-center"], ["align_bottom", "Bottom", "align-vertical-justify-end"]]],
+			["Space evenly", [["spread_h", "Across", "move-horizontal"], ["spread_v", "Down", "move-vertical"]]]]:
+		var caption := Label.new()
+		caption.text = group_[0]
+		caption.theme_type_variation = "Caption"
+		aligns.add_child(caption)
+		var grid := GridContainer.new()
+		grid.columns = group_[1].size()
+		aligns.add_child(grid)
+		for al: Array in group_[1]:
+			var ab := _button("", _run_action.bind(al[0]), grid, "Align_" + al[0])
+			ab.icon = UiTheme.icon(al[2])
+			ab.text = al[1]
+			ab.tooltip_text = ACTIONS[al[0]]
+			ToolSections.word(ab, grid.columns == 3, ui_scale, TOUCH * ui_scale)
+	var other := _selection_block("Block_flip")
+	_named_buttons(other, 2, [["Flip H", "Flip left-right", _flip_selected.bind(true)], ["Flip V", "Flip up-down", _flip_selected.bind(false)],
+			["Paste here", "Paste in place", _paste_here], ["Copy SVG", "Copy as SVG", _copy_svg]])
 
+	_arrange_tool_options()
+	box.sort_children.connect(options_over.queue_redraw)
 	# Colours get their own panel on the right, as Krita docks its colour
 	# selector under the layers.
 	color_panel = PanelContainer.new()
@@ -2974,9 +3226,13 @@ func _build_rail() -> void:
 	color_panel.add_child(color_scroll)
 	var colors := VBoxContainer.new()
 	colors.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	colors.minimum_size_changed.connect(_on_colors_resized)
 	color_scroll.add_child(colors)
+	var colour_head := Button.new()
+	colors.add_child(colour_head)
 	color_station = _make_color_station()
 	colors.add_child(color_station)
+	_set_up_colour_head(colour_head)
 	color_station.set_wheel_shown.call_deferred(settings.get_value("interface", "color_wheel"))
 	# As CSP's colour dock: the two colours and the wheel first, the set right
 	# under the wheel, the sliders and the rest after.
@@ -3008,6 +3264,55 @@ func _build_rail() -> void:
 	own_scroll.add_child(own_grid)
 	_build_own_colors()
 	_paint_swatches()
+
+
+func _selection_block(ui_name: String) -> VBoxContainer:
+	var block := VBoxContainer.new()
+	block.set_meta("ui_name", ui_name)
+	selection_box.add_child(block)
+	return block
+
+
+## A grid of buttons saying `shown`; `label` is what each is known by (its icon and ui_name).
+func _named_buttons(parent: Control, columns: int, entries: Array) -> void:
+	var grid := GridContainer.new()
+	grid.columns = columns
+	parent.add_child(grid)
+	for e: Array in entries:
+		var b := _button(e[0], e[2], grid)
+		b.text = e[1]
+		b.tooltip_text = e[1]
+		ToolSections.word(b, false, ui_scale, TOUCH * ui_scale)
+
+
+## The bar over the colours: folds them to the two in use, the tool's options taking the room.
+func _set_up_colour_head(head: Button) -> void:
+	head.text = "Colour"
+	head.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	head.focus_mode = Control.FOCUS_NONE
+	head.custom_minimum_size.y = (34.0 if TOUCH > 31.0 else 28.0) * ui_scale
+	head.set_meta("ui_name", "Color_fold")
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = UiTheme.bar_color()
+	skin.content_margin_left = 6.0 * ui_scale
+	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		head.add_theme_stylebox_override(state, skin)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
+		head.add_theme_color_override(state, UiTheme.TEXT)
+	var show := func(shut: bool) -> void:
+		head.icon = UiTheme.icon("chevron-right" if shut else "chevron-down")
+		color_station.set_collapsed(shut)
+	head.pressed.connect(func() -> void:
+		var shut := not color_station.collapsed
+		settings.set_value("interface", "color_folded", shut)
+		show.call(shut))
+	head.icon = UiTheme.icon("chevron-down")
+	show.call_deferred(settings.get_value("interface", "color_folded"))
+
+
+func _sign_slider(slider: ValueSlider, icon_name: String, tip: String) -> void:
+	slider.icon = UiTheme.icon(icon_name)
+	slider.tooltip_text = tip
 
 
 func _paint_slider(title: String, ui_name: String, parent: Control) -> ValueSlider:
@@ -3062,10 +3367,10 @@ const ICONS := {
 	"Ruler_Par": "equal", "Ruler_Conc": "circle-dot", "Ruler_Sym": "flip-horizontal", "Ruler_grid": "grid-3x3", "Balloon_ellipse": "circle", "Balloon_rect": "message-square", "Balloon_square": "square", "Balloon_rough": "pencil-line", "Balloon_flash": "zap", "Balloon_urchin": "sparkles", "Balloon_tail_width": "unfold-horizontal", "Balloon_tail_round": "spline", "Balloon_line_fill": "paint-bucket", "Balloon_cloud": "cloud", "Balloon_free": "pen-tool", "Balloon_thought": "message-circle-more", "Balloon_bend": "spline", "Balloon_tail": "corner-down-right", "Ruler_Curve": "spline", "Ruler_Line": "ruler", "Ruler_Radial": "focus", "Layer_search": "search", "Pick_several": "layers", "Layer_keys": "key-round", "Layer_comps": "layers-2", "M_layer_comps": "layers-2", "M_remote": "smartphone", "M_print": "printer", "M_file_object": "file-image", "M_file_objects_reload": "refresh-cw", "M_item_bank": "archive", "Ruler_Ellipse": "circle", "Ruler_Rect": "square", "Ruler_Radial_curve": "wind", "Ruler_Multi_curve": "waves", "Ruler_Par_curve": "spline-pointer", "Ruler_Cross": "plus", "Ruler_from_lines": "chevrons-right-left", "Ruler_infinite": "infinity", "Ruler_Guide": "minus", "Ruler_lines": "sparkles", "Ruler_snap": "magnet",
 	"Ruler_remove": "x", "Ruler_draw_along": "pencil-line", "Ruler_from_line": "ruler", "Marquee_antialias": "blend", "Ruler_shown": "eye", "Ruler_layer": "layers", "Ruler_next": "repeat",
 	"Mode_move": "move", "Mode_bend": "spline-pointer", "Mode_points": "circle-dot", "Short_lines": "circle-slash", "Point_delete": "trash-2", "Point_corner": "corner-down-right", "Point_cut": "scissors", "Point_opacity": "droplet", "Mode_fatten": "circle-plus", "Mode_thin": "circle-minus", "Mode_pinch": "chevrons-right-left", "Mode_rewidth": "pencil-line",
-	"Smooth": "spline", "Simplify": "minimize-2", "To_polyline": "spline-pointer", "To_curve": "waves", "Line_brush": "brush", "Paste_here": "clipboard-paste", "Copy_SVG": "copy", "Join": "link", "Delete": "trash-2", "Flip_H": "flip-horizontal-2",
-	"Flip_V": "flip-vertical-2", "Copy": "copy", "Paste": "clipboard-paste", "Dup": "copy-plus",
+	"Smooth": "spline", "Simplify": "minimize-2", "To_polyline": "spline-pointer", "To_curve": "waves", "Line_brush": "brush", "Paste_here": "clipboard-paste", "Copy_SVG": "copy", "Join": "link", "Delete": "trash-2", "Flip_H": "flip-vertical-2",
+	"Flip_V": "flip-horizontal-2", "Copy": "copy", "Paste": "clipboard-paste", "Dup": "copy-plus",
 	# New layers: each kind's own icon (as the list marks it) with a plus on it.
-	"Add_layer": "spline+", "Add_raster_layer": "brush+", "Add_more": "ellipsis", "Cmd_flip_view": "flip-horizontal", "Add_frames_layer": "layout-dashboard+",
+	"Add_layer": "spline+", "Add_raster_layer": "brush+", "Add_more": "layers+", "Cmd_flip_view": "flip-horizontal", "Add_frames_layer": "layout-dashboard+",
 	"Add_adjust_layer": "sliders-horizontal+", "Add_pose_layer": "person-standing+", "Add_fill_layer": "paint-bucket+", "Add_gradient_layer": "blend+", "Delete_layer": "trash-2",
 	"Layer_up": "arrow-up", "Layer_down": "arrow-down", "Layer_menu": "ellipsis",
 	"Rename_layer": "pencil-line", "Duplicate_layer": "copy", "Merge_down": "merge", "Clear_layer": "circle-slash",
@@ -3144,8 +3449,13 @@ func _squeeze(n: Node) -> void:
 		if d and d.is_ancestor_of(n):
 			dock = d
 			break
-	if dock == null or n.get_parent() is FlowContainer:
+	if dock == null or n.get_parent() is FlowContainer or n.has_meta("keep_words"):
 		return
+	var up := n.get_parent()
+	while up != dock:
+		if up is Window:  # a tooltip's or a menu's words are not the dock's: clipped, a tooltip is empty
+			return
+		up = up.get_parent()
 	if n is Button and not n.clip_text:
 		n.clip_text = true
 		n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -3178,12 +3488,12 @@ func _layout() -> void:
 	var size := _usable_size()
 	for panel in [top_panel, layer_panel, color_panel, dev_panel, menu_panel, timeline]:
 		panel.reset_size()
-	if posing:
-		_layout_pose(size)
-	elif compact and compact.visible:
+	if compact and compact.visible:
 		_layout_compact(size)
 	else:
 		_layout_docked(size)
+	if posing:
+		_layout_pose()
 	if fast_bar and fast_bar.visible:
 		fast_bar.place(canvas_rect)
 	if no_drawing_view:
@@ -3214,9 +3524,12 @@ func _on_view_changed() -> void:
 		fit_button.set_pressed_no_signal(view.fitted)
 	if mirror_button:
 		mirror_button.set_pressed_no_signal(view.mirrored)
-	if zoom_label:
-		var deg := roundi(rad_to_deg(view.angle))
-		zoom_label.text = "%d%%" % roundi(view.zoom * 100.0) + ("  %d°" % deg if deg != 0 else "")
+	var deg := roundi(rad_to_deg(view.angle))
+	var scale_now := "Scale %d%%" % roundi(view.zoom * 100.0) + ("  %d°" % deg if deg != 0 else "")
+	if scale_now != _scale_said:
+		if _scale_said != "" and Time.get_ticks_msec() - started_ms > 3000:  # not the fits of starting up
+			_hint(scale_now, false)
+		_scale_said = scale_now
 	overlay.ui_scale = ui_scale / view.zoom
 	overlay.queue_redraw()
 	_style_inline_text()  # the text being typed stays over its place
@@ -3564,7 +3877,7 @@ func _drag_scroll(e: InputEvent) -> bool:
 			_scrolling = false
 			_scroll_drag = null
 			var under := get_viewport().gui_get_hovered_control()
-			while under:
+			while under and not under.has_meta("no_drag_scroll"):
 				var sc := under as ScrollContainer
 				if sc and sc.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED and sc.get_v_scroll_bar().max_value > sc.size.y + 1.0:
 					_scroll_drag = sc
@@ -5512,6 +5825,7 @@ func _set_tool(which: Tool) -> void:
 		ruler_overlay.queue_redraw()
 	frame_corners = PackedVector2Array()
 	tool = which
+	_name_tool_options()
 	_show_tool_info.call_deferred()
 	if tool != Tool.SELECT:
 		_set_selected(null)
@@ -7794,29 +8108,29 @@ func _build_layer_panel() -> void:
 	# above; moving, clipping, locking, deleting and the rest below.
 	# CSP's navigator, folded away under its header until wanted.
 	var nav_head := Button.new()
-	nav_head.text = "NAVIGATOR"
-	nav_head.flat = true
-	nav_head.theme_type_variation = "Caption"
-	nav_head.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	nav_head.focus_mode = Control.FOCUS_NONE
+	nav_head.text = "Navigator"
+	UiTheme.dock_head(nav_head)
 	nav_head.icon = UiTheme.icon("chevron-right")
 	nav_head.set_meta("ui_name", "Navigator_head")
-	# The folding sections one under another with no gap of the dock's own:
-	# in the dock's box, two of them sat further apart than the rest.
-	var sections := VBoxContainer.new()
-	sections.add_theme_constant_override("separation", 0)
-	box.add_child(sections)
-	sections.add_child(nav_head)
+	# The folding sections, in the order the user put them.
+	dock_sections = DockSections.new()
+	box.add_child(dock_sections)
+	dock_sections.setup(ui_scale, 28.0 if desktop else 34.0)
+	var nav_card := dock_sections.add("navigator", nav_head)
 	navigator = Navigator.new()
 	navigator.main = self
 	navigator.custom_minimum_size.y = 150 * ui_scale
 	navigator.clip_contents = true  # the view's outline runs off it when the page is mostly off screen
 	navigator.visible = false
-	sections.add_child(navigator)
+	nav_card.add_child(navigator)
 	# CSP's navigator buttons: zoom out and in, actual pixels, fit to navigator, turn and flip.
 	nav_tools = HBoxContainer.new()
 	nav_tools.visible = false
-	sections.add_child(nav_tools)
+	var tools_off := MarginContainer.new()  # a gap under the view, shown with the buttons
+	tools_off.add_theme_constant_override("margin_top", roundi(4 * ui_scale))
+	nav_card.add_child(tools_off)
+	tools_off.add_child(nav_tools)
+	tools_off.visible = false
 	for t in [["Zoom out", "zoom_out", "zoom-out"], ["Zoom in", "zoom_in", "zoom-in"], ["Actual pixels", "actual", "scan"], ["Fit to navigator", "fit", "maximize"],
 			["Turn left", "rotate_left", "rotate-ccw"], ["Turn right", "rotate_right", "rotate-cw"], ["Flip the view", "flip_view", "flip-horizontal"]]:
 		var nb := _button("", _run_action.bind(t[1]), nav_tools, "Nav_" + t[1])
@@ -7827,34 +8141,46 @@ func _build_layer_panel() -> void:
 		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	navigator_head = nav_head
 	nav_head.pressed.connect(_toggle_navigator)
+	dock_sections.watch("navigator", navigator)
 	# CSP's Information palette: where the pen is, the last line's length, the time worked.
 	var info_head := Button.new()
-	info_head.text = "INFORMATION"
-	info_head.flat = true
-	info_head.theme_type_variation = "Caption"
-	info_head.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	info_head.focus_mode = Control.FOCUS_NONE
+	info_head.text = "Information"
+	UiTheme.dock_head(info_head)
 	info_head.icon = UiTheme.icon("chevron-right")
 	info_head.set_meta("ui_name", "Info_head")
-	sections.add_child(info_head)
+	var info_card := dock_sections.add("info", info_head)
 	info_label = Label.new()
 	info_label.visible = false
 	info_label.theme_type_variation = "Caption"
-	sections.add_child(info_label)
+	info_card.add_child(info_label)
 	info_head.pressed.connect(func() -> void:
 		info_label.visible = not info_label.visible
 		info_head.icon = UiTheme.icon("chevron-down" if info_label.visible else "chevron-right")
 		_show_info())
+	dock_sections.watch("info", info_label)
 	quick_dock = QuickDock.new()
-	sections.add_child(quick_dock)
-	quick_dock.setup(self, ui_scale)
+	dock_sections.add_child(quick_dock)
+	quick_dock.setup(self, ui_scale, dock_sections)
 	materials_dock = MaterialsDock.new()
-	sections.add_child(materials_dock)
-	materials_dock.setup(self, ui_scale)
+	materials_dock.setup(self, ui_scale, dock_sections)
+	dock_sections.apply_order(settings.get_value("interface", "dock_order"))
+	dock_sections.set_folds.call_deferred(settings.get_value("interface", "dock_folds"))  # once the whole shell is built
+	dock_sections.reordered.connect(func(order: Array) -> void:
+		settings.set_value("interface", "dock_order", order)
+		_report_buttons.call_deferred())
+	dock_sections.folded.connect(_keep_dock_folds)
+	# Layers stays last, under its own bar, with the rest of the dock's height.
+	var layers_bar := PanelContainer.new()
+	var bar_skin := StyleBoxFlat.new()
+	bar_skin.bg_color = UiTheme.bar_color()
+	bar_skin.content_margin_left = 8.0 * ui_scale
+	bar_skin.content_margin_top = 4.0 * ui_scale
+	bar_skin.content_margin_bottom = 4.0 * ui_scale
+	layers_bar.add_theme_stylebox_override("panel", bar_skin)
+	box.add_child(layers_bar)
 	var title := Label.new()
-	title.text = "LAYERS"
-	title.theme_type_variation = "Caption"
-	box.add_child(title)
+	title.text = "Layers"
+	layers_bar.add_child(title)
 	var adds := HBoxContainer.new()  # one line: the two everyday kinds, the rest under "more"
 	box.add_child(adds)
 	for a in [["New vector layer", _run_action.bind("add_layer"), "Add_layer"], ["New raster layer", _run_action.bind("add_raster_layer"), "Add_raster_layer"]]:
@@ -7863,6 +8189,14 @@ func _build_layer_panel() -> void:
 	more.tooltip_text = "More kinds of new layer"
 	more.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	more.pressed.connect(_open_new_layer_popup.bind(more))
+	var opens := TextureRect.new()  # a small arrow at its edge: it opens a list
+	opens.texture = UiTheme.tinted("chevron-down", UiTheme.DIM, roundi(12 * ui_scale))
+	opens.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	opens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	opens.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	opens.offset_left = -18.0 * ui_scale
+	opens.offset_right = -4.0 * ui_scale
+	more.add_child(opens)
 	# Up and down are gone from here: a layer is held and dragged (and the menu has them).
 	var head := HFlowContainer.new()
 	box.add_child(head)
@@ -7891,9 +8225,6 @@ func _build_layer_panel() -> void:
 			_apply_folders())
 	layer_opacity.released.connect(func(_v: float) -> void: _log_op("layer_opacity"))
 	box.add_child(layer_opacity)
-	pose_mode_button = _button("3D mode: pose, models, objects", _enter_pose_mode, box, "Pose_mode")
-	pose_mode_button.icon = UiTheme.icon("rotate-3d")
-	pose_mode_button.visible = false
 	var props := HBoxContainer.new()
 	box.add_child(props)
 	blend_button = _button("", _toggle_blend_grid, props, "Blend")
@@ -7930,14 +8261,6 @@ func _build_layer_panel() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# A 3D layer's touch-ups (POSE_QUICK), six across; the menu stays open for another.
-	pose_caption = _group_caption("3D figure", lm_box)
-	pose_grid = GridContainer.new()
-	pose_grid.columns = 2
-	lm_box.add_child(pose_grid)
-	lm_box.move_child(pose_caption, 0)  # a 3D layer's own come first
-	lm_box.move_child(pose_grid, 1)
-	# The fingers one by one: a slider each, folded open from the hand icon.
 	fingers_box = GridContainer.new()
 	fingers_box.columns = 2
 	fingers_box.visible = false
@@ -7958,17 +8281,6 @@ func _build_layer_panel() -> void:
 			sl.value_changed.connect(_on_finger_slid.bind(key))
 			sl.released.connect(func(_v: float) -> void: _finger_drag = false)
 			fingers_box.add_child(sl)
-	for k in POSE_QUICK.size():
-		var action: String = POSE_QUICK[k]
-		var pb := _button("", _run_action.bind(action), pose_grid, "Pose_" + action.substr(5))
-		pb.text = POSE_QUICK_NAMES[k]  # an icon alone did not say what it does
-		pb.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		pb.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		pb.custom_minimum_size = Vector2(0, TOUCH * ui_scale)
-		pb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		pb.tooltip_text = ACTIONS.get(action, action)
-		pb.pressed.connect(_hint_name.bind(ACTIONS.get(action, action)))
-		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lm_box.add_child(fingers_box)
 	bone_box = VBoxContainer.new()
 	bone_box.visible = false
@@ -8125,12 +8437,20 @@ func _build_layer_panel() -> void:
 	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list_scroll.custom_minimum_size.y = 160.0 * ui_scale  # about four rows, whatever is open above (the dock scrolls past that)
 	list_scroll.set_meta("scroll_list", true)
+	list_scroll.gui_input.connect(_on_layer_list_input)
 	list_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	box.add_child(list_scroll)
 	layer_list = VBoxContainer.new()
 	layer_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layer_list.add_theme_constant_override("separation", 0)  # rows part with their own hairlines
 	list_scroll.add_child(layer_list)
 	toolbar.resized.connect(_layout)
+
+
+func _keep_dock_folds() -> void:
+	var now := dock_sections.folds()
+	if now != settings.get_value("interface", "dock_folds"):
+		settings.set_value("interface", "dock_folds", now)
 
 
 var layer_menu_back: ColorRect  # behind the layer menu: a tap there closes it, and nothing reaches the page
@@ -8139,30 +8459,58 @@ var layer_menu_title: Label
 var _layer_menu_back_pressed := false
 
 
-var new_layer_popup: PopupMenu
+var new_layer_popup: PopupMenu  # behind "More": the less usual kinds
+var empty_list_popup: PopupMenu  # a right click under the layers: every kind
 
 
 ## The other kinds of new layer, by name; a tap beside the menu closes it.
 func _open_new_layer_popup(from: Button) -> void:
-	var kinds := [["New panel layer", "Add_frames_layer", _add_frames_layer], ["New adjustment layer", "Add_adjust_layer", _add_adjust_layer],
-			["New 3D pose layer", "Add_pose_layer", _add_pose_layer], ["New fill layer", "Add_fill_layer", _run_action.bind("add_fill_layer")],
-			["New gradient layer", "Add_gradient_layer", _run_action.bind("add_gradient_layer")], ["New folder", "New_folder", _run_action.bind("new_folder")]]
 	if new_layer_popup == null:
-		new_layer_popup = PopupMenu.new()
-		new_layer_popup.add_theme_constant_override("icon_max_width", roundi(22 * ui_scale))
-		new_layer_popup.add_theme_constant_override("v_separation", roundi(22 * ui_scale))  # finger-sized rows
-		new_layer_popup.add_theme_constant_override("h_separation", roundi(12 * ui_scale))
-		add_child(new_layer_popup)
-		for k in kinds.size():
-			var tex := UiTheme.tinted(String(ICONS.get(kinds[k][1], "plus")).trim_suffix("+"), UiTheme.TEXT, roundi(22 * ui_scale))
-			new_layer_popup.add_icon_item(tex, kinds[k][0], k)
-		new_layer_popup.id_pressed.connect(func(id: int) -> void: kinds[id][2].call())
-	new_layer_popup.reset_size()
+		new_layer_popup = _new_layer_menu(_other_layer_kinds())
 	var r := from.get_global_rect()
-	var at := Vector2(r.end.x - new_layer_popup.size.x, r.end.y + 4.0 * ui_scale)
-	new_layer_popup.position = Vector2i(at.clamp(Vector2.ZERO, get_viewport_rect().size - Vector2(new_layer_popup.size)))
-	new_layer_popup.popup()
+	new_layer_popup.reset_size()
+	_pop_layer_menu(new_layer_popup, Vector2(r.end.x - new_layer_popup.size.x, r.end.y + 4.0 * ui_scale))
 	print("PENNEWLAYERMENU items=%d" % new_layer_popup.item_count)
+
+
+## A right click where the list has no layer offers a new one, at the pointer.
+func _on_layer_list_input(e: InputEvent) -> void:
+	if not (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed):
+		return
+	var at := get_global_mouse_position()
+	if layer_list.get_children().any(func(row: Control) -> bool: return row.get_global_rect().has_point(at)):
+		return
+	if empty_list_popup == null:
+		empty_list_popup = _new_layer_menu([["New vector layer", "Add_layer", _run_action.bind("add_layer")],
+				["New raster layer", "Add_raster_layer", _run_action.bind("add_raster_layer")]] + _other_layer_kinds())
+	empty_list_popup.reset_size()
+	_pop_layer_menu(empty_list_popup, at)
+	layer_list.get_parent().accept_event()
+
+
+func _other_layer_kinds() -> Array:
+	return [["New panel layer", "Add_frames_layer", _add_frames_layer], ["New adjustment layer", "Add_adjust_layer", _add_adjust_layer],
+			["New 3D pose layer", "Add_pose_layer", _new_pose_layer], ["New fill layer", "Add_fill_layer", _run_action.bind("add_fill_layer")],
+			["New gradient layer", "Add_gradient_layer", _run_action.bind("add_gradient_layer")], ["New folder", "New_folder", _run_action.bind("new_folder")]]
+
+
+## A menu of [name, icon key, call], its rows tall enough for a finger.
+func _new_layer_menu(kinds: Array) -> PopupMenu:
+	var menu := PopupMenu.new()
+	menu.add_theme_constant_override("icon_max_width", roundi(22 * ui_scale))
+	menu.add_theme_constant_override("v_separation", roundi((10 if desktop else 22) * ui_scale))
+	menu.add_theme_constant_override("h_separation", roundi(12 * ui_scale))
+	add_child(menu)
+	for k in kinds.size():
+		var tex := UiTheme.tinted(String(ICONS.get(kinds[k][1], "plus")).trim_suffix("+"), UiTheme.TEXT, roundi(22 * ui_scale))
+		menu.add_icon_item(tex, kinds[k][0], k)
+	menu.id_pressed.connect(func(id: int) -> void: kinds[id][2].call())
+	return menu
+
+
+func _pop_layer_menu(menu: PopupMenu, at: Vector2) -> void:
+	menu.position = Vector2i(at.clamp(Vector2.ZERO, (get_viewport_rect().size - Vector2(menu.size)).max(Vector2.ZERO)))
+	menu.popup()
 
 
 func _group_caption(text: String, parent: Control) -> Label:
@@ -8272,10 +8620,9 @@ func _place_layer_menu() -> void:
 
 
 ## On a desktop a layer row's right click opens its menu, so the dock's
-## icons that do what that menu does (up, down, clip, lock, delete, and the
-## menu's own button) go, and the menu lists up, down and delete instead.
+## icons that do what it does (mask, clip, lock, delete...) go, and their row with them.
 ## On a phone or tablet, where a long press is less found, they stay.
-const DESKTOP_HIDES := ["Layer_up", "Layer_down", "Clip_quick", "Lock_quick", "Delete_layer", "Layer_menu"]
+const DESKTOP_HIDES := ["Layer_up", "Layer_down", "Mask_quick", "Clip_quick", "Lock_quick", "Delete_layer", "Layer_menu"]
 
 func _apply_desktop_dock() -> void:
 	if layer_panel == null:
@@ -8283,6 +8630,8 @@ func _apply_desktop_dock() -> void:
 	for b in layer_panel.find_children("*", "Button", true, false):
 		if b.get_meta("ui_name", "") in DESKTOP_HIDES:
 			b.visible = not desktop
+		if b.get_meta("ui_name", "") == "Mask_quick":
+			b.get_parent().visible = not desktop
 	_refresh_layer_menu()
 	if quick_dock:
 		quick_dock.refresh()  # its edit button is the menu's on a desktop
@@ -8299,7 +8648,7 @@ const LAYER_MENU := [
 	["Lock", "lock_layer", "Lock_layer"], ["Lock transparency", "alpha_lock", "Alpha_lock"], ["Clip", "clip_layer", "Clip_layer"],
 	["Reference layer", "reference_layer", "Reference_layer"], ["Draft layer", "draft_layer", "Draft_layer"],
 	[],
-	["Add mask", "add_mask", "Add_mask"], ["Mask / layer", "edit_mask", "Edit_mask"], ["Delete mask", "delete_mask", "Delete_mask"], ["Apply mask", "apply_mask", "Apply_mask"], ["Show mask area", "show_mask", "Show_mask"], ["Mask on/off", "mask_on", "Mask_on"], ["Link mask", "mask_link", "Mask_link"],
+	["Add mask", "add_mask", "Add_mask"], ["Delete mask", "delete_mask", "Delete_mask"], ["Mask / layer", "edit_mask", "Edit_mask"], ["Apply mask", "apply_mask", "Apply_mask"], ["Show mask area", "show_mask", "Show_mask"], ["Mask on/off", "mask_on", "Mask_on"], ["Link mask", "mask_link", "Mask_link"],
 	[],
 	["New folder", "new_folder", "New_folder"], ["Out of folder", "leave_folder", "Leave_folder"], ["Clip to panel", "clip_to_panel", "Folder_panel"],
 	[],
@@ -8317,9 +8666,6 @@ const LAYER_MENU_GROUPS := ["Layer", "Lock and clip", "Mask", "Folders", "Filter
 ## The layer menu in the compact interface (CSP's simple mode): the everyday commands only.
 const COMPACT_LAYER_MENU := ["delete_layer", "rename_layer", "duplicate_layer", "merge_down", "clear_layer", "lock_layer", "clip_layer",
 	"alpha_lock", "reference_layer", "draft_layer", "add_mask", "delete_mask", "apply_mask", "new_folder", "leave_folder"]
-## What the editor keeps of a 3D layer's commands: touch-ups. The rest is in the 3D mode (PoseShell).
-const POSE_QUICK := ["pose_mode", "pose_refocus", "pose_view", "pose_keep_camera", "pose_next_camera", "pose_bone"]
-const POSE_QUICK_NAMES := ["3D mode", "Look at the figure", "3D view", "Keep this camera", "Next kept camera", "Bone rotation"]
 
 var layer_popup: PopupMenu
 var _layer_popup_actions := []  # by item id
@@ -8340,7 +8686,12 @@ func _open_layer_popup(layer: Layer, at: Vector2) -> void:
 	var show := _layer_menu_show(layer)
 	var simple: bool = compact != null and compact.visible
 	var ticks := {"Lock_layer": layer.locked, "Clip_layer": layer.clipped, "Alpha_lock": layer.alpha_lock,
-			"Reference_layer": layer.reference, "Draft_layer": layer.draft}
+			"Reference_layer": layer.reference, "Draft_layer": layer.draft,
+			# Only one of these two shows: together, the "Layer mask" tick.
+			"Add_mask": false, "Delete_mask": true,
+			"Edit_mask": mask_owner != null, "Show_mask": layer.show_mask, "Mask_on": layer.mask_on, "Mask_link": layer.mask_linked,
+			"Tone_opacity": layer.tone_by_opacity, "Pick_several": picking_several}
+	var named := {"Add_mask": "Layer mask", "Delete_mask": "Layer mask", "Edit_mask": "Draw on the mask", "Mask_on": "Mask enabled"}
 	var any_since := false
 	for item in LAYER_MENU:
 		if item.is_empty():
@@ -8354,30 +8705,26 @@ func _open_layer_popup(layer: Layer, at: Vector2) -> void:
 			continue
 		var id := _layer_popup_actions.size()
 		_layer_popup_actions.append(item[1])
-		var tex := UiTheme.tinted(ICONS.get(item[2], ""), UiTheme.TEXT, roundi(18 * ui_scale))  # dark: popups draw icons as they are
+		var icon_key: String = "Add_mask" if item[2] == "Delete_mask" else item[2]
+		var tex := UiTheme.tinted(ICONS.get(icon_key, ""), UiTheme.TEXT, roundi(18 * ui_scale))  # dark: popups draw icons as they are
 		if ticks.has(item[2]):
-			layer_popup.add_icon_check_item(tex, item[0], id)
+			layer_popup.add_icon_check_item(tex, named.get(item[2], item[0]), id)
 			layer_popup.set_item_checked(layer_popup.get_item_index(id), ticks[item[2]])
 		elif tex:
 			layer_popup.add_icon_item(tex, item[0], id)
 		else:
 			layer_popup.add_item(item[0], id)
 		any_since = true
-	if layer.kind == "pose" and simple:
+	if layer.kind == "pose" and PoseLibrary.has_models():
+		var id := _layer_popup_actions.size()
+		_layer_popup_actions.append("pose_models")
+		layer_popup.add_separator()
+		layer_popup.add_icon_item(UiTheme.tinted(ICONS.get("Pose_models", ""), UiTheme.TEXT, roundi(18 * ui_scale)), "Change 3D model...", id)
+	if layer.kind == "pose":
 		var id := _layer_popup_actions.size()
 		_layer_popup_actions.append("pose_mode")
-		layer_popup.add_separator()
-		layer_popup.add_icon_item(UiTheme.tinted(ICONS.get("Pose_mode", ""), UiTheme.TEXT, roundi(18 * ui_scale)), "3D mode", id)
-	elif layer.kind == "pose":
-		var sub := PopupMenu.new()
-		sub.add_theme_constant_override("icon_max_width", roundi(18 * ui_scale))
-		for action: String in POSE_QUICK:
-			var id := _layer_popup_actions.size()
-			_layer_popup_actions.append(action)
-			sub.add_icon_item(UiTheme.tinted(ICONS.get("Pose_" + action.substr(5), ""), UiTheme.TEXT, roundi(18 * ui_scale)), String(ACTIONS.get(action, action)).trim_prefix("3D: "), id)
-		sub.id_pressed.connect(func(id: int) -> void: _run_action(_layer_popup_actions[id]))
-		layer_popup.add_separator()
-		layer_popup.add_submenu_node_item("3D", sub)
+		layer_popup.add_icon_check_item(UiTheme.tinted("rotate-3d", UiTheme.TEXT, roundi(18 * ui_scale)), "3D controls", id)
+		layer_popup.set_item_checked(layer_popup.get_item_index(id), posing)
 	layer_popup.reset_size()
 	layer_popup.position = Vector2i(at.clamp(Vector2.ZERO, size - Vector2(layer_popup.size)))
 	layer_popup.popup()
@@ -8430,6 +8777,16 @@ func _edge_grip(which: String, ui_name: String) -> Control:
 			g.accept_event())
 	add_child.call_deferred(g)
 	return g
+
+
+var _color_laid := 0.0  # what the colours held when their share of the side was last set
+
+
+## The swatches take their size after the side is laid out: laid out again when what they hold changes.
+func _on_colors_resized() -> void:
+	var content: Control = color_panel.get_child(0).get_child(0)
+	if absf(content.get_combined_minimum_size().y - _color_laid) > 1.0:
+		_layout.call_deferred()
 
 
 ## For e2e.py and the tablet's log: whether the colours fit their share of
@@ -8524,14 +8881,23 @@ func _on_layer_row_input(e: InputEvent, layer: Layer, row: Button) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
 		row.accept_event()
 		_layer_context.call_deferred(layer)  # picking rebuilds the rows: not inside this one's own input
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed and e.double_click and layer.kind == "pose":
+		row.accept_event()
+		layer_press_ms = 0
+		layer_held = true
+		_change_pose_model.call_deferred(layer)
 	elif (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT) or e is InputEventScreenTouch:
 		if e.pressed:
+			layer_held = false  # a drag that rebuilt the rows leaves no release to swallow
 			var at := Time.get_ticks_msec()
 			layer_press_ms = at
+			_press_at = row.get_global_transform_with_canvas() * e.position
 			var from := _held_from(row)
 			await get_tree().create_timer(0.5).timeout
-			if layer_press_ms == at and is_instance_valid(row) and row.button_pressed and _held_still(row, from):  # still held, where it began
+			# A toggle button's button_pressed is its state, not the press: the release clears layer_press_ms.
+			if layer_press_ms == at and is_instance_valid(row) and _held_still(row, from):
 				layer_held = true  # the release that follows is not a tap
+				_drag_held = true
 				_start_layer_drag(layer, row)
 		else:
 			layer_press_ms = 0
@@ -8539,6 +8905,14 @@ func _on_layer_row_input(e: InputEvent, layer: Layer, row: Button) -> void:
 				_end_layer_drag()
 	elif (e is InputEventMouseMotion or e is InputEventScreenDrag) and _drag_layer:
 		_follow_layer_drag(row.get_global_transform_with_canvas() * e.position)
+	elif desktop and e is InputEventMouseMotion and layer_press_ms and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		var at: Vector2 = row.get_global_transform_with_canvas() * e.position
+		if at.distance_to(_press_at) > 6.0 * ui_scale:  # a mouse drags at once; a finger holds first, its drag scrolls
+			layer_press_ms = 0
+			layer_held = true
+			_drag_held = false
+			_start_layer_drag(layer, row)
+			_follow_layer_drag(at)
 
 
 # --- Moving a layer by holding it --------------------------------------------------------------
@@ -8546,6 +8920,8 @@ func _on_layer_row_input(e: InputEvent, layer: Layer, row: Button) -> void:
 # will land in, and letting go puts it there. Let go without moving: its menu, as the hold used to.
 
 var _drag_layer: Layer = null
+var _drag_held := false  # lifted by holding still (let go in place: its menu), not by a mouse drag
+var _press_at := Vector2.ZERO
 var _drag_from := -1  # the gap it started in: its own row's top
 var _drop_at := -1
 var _drop_rows := []  # [row Control, Layer, list], top first: the studio's rows and the compact shell's
@@ -8623,7 +8999,8 @@ func _end_layer_drag() -> void:
 	var live := _live_drop_rows()
 	if _drop_at < 0 or _drop_at == _drag_from or _drop_at == _drag_from + 1 or live.is_empty():
 		_refresh_layers()
-		_layer_context.call_deferred(layer)  # held and let go in place: its menu
+		if _drag_held:
+			_layer_context.call_deferred(layer)  # held and let go in place: its menu
 		return
 	if _drop_at == 0:
 		_move_layer_to(layer, live[0][1], true)
@@ -8679,10 +9056,242 @@ func _layer_context(layer: Layer) -> void:
 	print("PENLAYERMENU layer=%s" % layer.title.replace(" ", "_"))
 
 
+## One layer's row: the eye in its own column, then all the rest as one button, so the
+## whole row picks, drags and shows what is selected.
+func _build_layer_row(row: HBoxContainer, layer: Layer) -> void:
+	var slug := layer.title.replace(" ", "_")
+	var tall := TOUCH * (1.1 if desktop else 1.4) * ui_scale
+	var side := tall - (10.0 if desktop else 14.0) * ui_scale
+	var icon_px := roundi((16.0 if desktop else 20.0) * ui_scale)
+	var chosen := layer == current or layer == mask_owner or layer in picked_layers
+	var faded := UiTheme.TEXT.lerp(UiTheme.DOCK, 0.28)
+	var ink := Color.WHITE if chosen else (UiTheme.TEXT if layer.visible else faded)
+	var soft := Color.WHITE if chosen else faded
+
+	var eye := _button("", _toggle_layer.bind(layer), row, "Eye_" + slug)
+	eye.icon = UiTheme.tinted("eye" if layer.visible else "eye-off", UiTheme.TEXT if layer.visible else faded, icon_px)
+	eye.tooltip_text = "Hide" if layer.visible else "Show"
+	eye.custom_minimum_size = Vector2(tall * 0.9, tall)
+	eye.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_skin_row_part(eye, Color(0, 0, 0, 0), UiTheme.HOVER, 1)
+
+	var pick := _button("", func() -> void:
+			if layer_held:  # the release of a long press that opened the menu
+				layer_held = false
+				return
+			if picking_several or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_SHIFT):
+				_toggle_picked(layer)
+				return
+			picked_layers.clear()
+			_pick_layer(layer), row, slug)
+	pick.icon = null
+	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pick.custom_minimum_size.y = tall
+	pick.toggle_mode = true
+	pick.set_pressed_no_signal(chosen)
+	_skin_row_part(pick, Color(0, 0, 0, 0), UiTheme.HOVER, 0)
+	pick.gui_input.connect(_on_layer_row_input.bind(layer, pick))
+	if desktop:
+		pick.set_meta("no_drag_scroll", true)  # a mouse drag here moves the layer; the wheel scrolls
+	var kind_words: String = {"vector": "Vector layer: lines stay editable", "raster": "Raster layer: pixels", "frames": "Panel layer",
+			"adjust": "Adjustment layer", "pose": "3D pose layer", "fill": "Fill layer: the bucket recolours it",
+			"gradient": "Gradient layer: draw it again with the gradient tool", "image": "Image layer: the picture kept whole; Select transforms it"}.get(layer.kind, layer.title)
+	pick.tooltip_text = kind_words
+
+	var body := HBoxContainer.new()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_theme_constant_override("separation", roundi(6 * ui_scale))
+	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	body.offset_left = 4.0 * ui_scale
+	body.offset_right = -6.0 * ui_scale
+	pick.add_child(body)
+
+	for i in _depth(layer):  # a guide line for each folder it is in
+		var guide := CenterContainer.new()
+		guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		guide.custom_minimum_size.x = 10.0 * ui_scale
+		body.add_child(guide)
+		var line := ColorRect.new()
+		line.color = Color(1, 1, 1, 0.7) if chosen else UiTheme.EDGE
+		line.custom_minimum_size = Vector2(2.0 * ui_scale, tall)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		guide.add_child(line)
+	if layer.clipped:
+		body.add_child(_row_mark("corner-down-right", Color.WHITE if chosen else UiTheme.ACCENT, icon_px, "Clipped to the layer below"))
+
+	if layer.kind == "folder":
+		var fold := _button("", _toggle_collapsed.bind(layer), body, "Fold_" + slug)
+		fold.custom_minimum_size = Vector2(side, tall)
+		_skin_row_part(fold, Color(0, 0, 0, 0), Color(0, 0, 0, 0), -1)
+		var marks := HBoxContainer.new()
+		marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		marks.alignment = BoxContainer.ALIGNMENT_CENTER
+		marks.add_theme_constant_override("separation", roundi(ui_scale))
+		marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		marks.add_child(_row_mark("chevron-right" if layer.collapsed else "chevron-down", ink, roundi(icon_px * 0.8), ""))
+		marks.add_child(_row_mark("folder", ink, icon_px + 2, ""))
+		fold.add_child(marks)
+	else:
+		# A live thumbnail: the layer's own texture, on paper.
+		var shape := LayerThumb.fit(view.page_size, Vector2(side, side))
+		var holder := CenterContainer.new()  # as wide for every document, so the names line up
+		holder.custom_minimum_size = Vector2(side, side)
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.modulate.a = 1.0 if layer.visible else 0.4
+		body.add_child(holder)
+		var paper := ColorRect.new()
+		paper.color = view.paper
+		paper.custom_minimum_size = shape
+		paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(paper)
+		var live := LayerThumb.new()  # where it lies on the page: its viewport covers only what is drawn on
+		live.show_layer(layer)
+		live.set_anchors_preset(Control.PRESET_FULL_RECT)
+		paper.add_child(live)
+		var edge := StyleBoxFlat.new()
+		edge.bg_color = Color(0, 0, 0, 0)
+		edge.border_color = Color.WHITE if chosen else UiTheme.EDGE
+		edge.set_border_width_all(maxi(1, roundi((2 if chosen else 1) * ui_scale)))
+		var ring := Panel.new()
+		ring.add_theme_stylebox_override("panel", edge)
+		ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ring.set_anchors_preset(Control.PRESET_FULL_RECT)
+		paper.add_child(ring)
+
+	# Its mask beside it (CSP's layer mask thumbnail): pressed, the mask is drawn on; again, the layer.
+	if layer.mask:
+		var mask_b := Button.new()
+		mask_b.focus_mode = Control.FOCUS_NONE
+		mask_b.custom_minimum_size = LayerThumb.fit(view.page_size, Vector2(side, side) * 0.85)
+		mask_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mask_b.tooltip_text = "Its mask: draw on it (again: back to the layer)"
+		mask_b.set_meta("ui_name", "Mask_" + slug)
+		var editing := layer == mask_owner
+		var frame := StyleBoxFlat.new()
+		frame.bg_color = Color.WHITE
+		frame.border_color = (UiTheme.SLIDER_FILL if chosen else UiTheme.ACCENT) if editing else UiTheme.EDGE
+		frame.set_border_width_all(roundi((3 if editing else 1) * ui_scale))
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			mask_b.add_theme_stylebox_override(state, frame)
+		var mask_t := LayerThumb.new()
+		mask_t.show_layer(layer.mask)
+		mask_t.set_anchors_preset(Control.PRESET_FULL_RECT)
+		mask_b.add_child(mask_t)
+		mask_b.pressed.connect(func() -> void:
+			if layer != current and layer != mask_owner:
+				_pick_layer(layer)
+			_run_action.call_deferred("edit_mask"))
+		body.add_child(mask_b)
+
+	# The name first; under it only what is not as a layer usually is.
+	var words := VBoxContainer.new()
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_theme_constant_override("separation", 0)
+	body.add_child(words)
+	var title := Label.new()
+	title.text = layer.title
+	title.add_theme_font_override("font", theme.get_font("font", "Heading"))
+	title.add_theme_color_override("font_color", ink)
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	words.add_child(title)
+	var said := _layer_notes(layer)
+	if said != "":
+		var notes := Label.new()
+		notes.text = said
+		notes.add_theme_font_size_override("font_size", UiTheme.font_px(10, ui_scale))
+		notes.add_theme_color_override("font_color", soft)
+		notes.clip_text = true
+		notes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		words.add_child(notes)
+
+	for state: Array in [[layer.locked, "lock", "Locked"], [layer.alpha_lock, "grid-3x3", "Transparency locked"],
+			[layer.reference, "lamp", "Reference layer"], [layer.draft, "pencil-line", "Draft layer"]]:
+		if state[0]:
+			body.add_child(_row_mark(state[1], soft, roundi(icon_px * 0.85), state[2]))
+
+	# The 3D controls' switch in the row itself: one shown only for the current layer would shift the dock.
+	if layer.kind == "pose":
+		var into := _button("3D", func() -> void:
+				if posing and layer == current:
+					_exit_pose_mode.call_deferred()
+					return
+				if layer != current:
+					_pick_layer(layer)
+				_enter_pose_mode.call_deferred(), body, "Pose_mode" if layer == current else "Pose_mode_" + slug)
+		into.icon = UiTheme.icon("rotate-3d")
+		into.set_meta("keep_words", true)
+		into.clip_text = false  # squeezed as it entered the row, before it had the meta
+		into.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING  # trimming alone drops the words' width
+		into.tooltip_text = "Show or hide the 3D controls"
+		into.toggle_mode = true
+		into.set_pressed_no_signal(posing and layer == current)
+		into.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		into.custom_minimum_size = Vector2(TOUCH * 1.4 * ui_scale, side)
+		var on := StyleBoxFlat.new()  # on a selected row the accent alone would not show
+		on.bg_color = UiTheme.ACCENT
+		on.border_color = Color.WHITE
+		on.set_border_width_all(roundi(2 * ui_scale))
+		on.set_corner_radius_all(roundi(7 * ui_scale))
+		for state in ["pressed", "hover_pressed"]:
+			into.add_theme_stylebox_override(state, on)
+
+
+## A row part's flat look: no box of its own, the accent when chosen, a hairline under it
+## (`right` 1: one beside it too; -1: no lines or fills at all).
+func _skin_row_part(b: Button, bg: Color, hover: Color, right: int) -> void:
+	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = bg if state == "normal" else hover
+		if state in ["pressed", "hover_pressed"]:
+			box.bg_color = UiTheme.ACCENT if right == 0 else hover
+		if right >= 0:
+			box.border_color = UiTheme.EDGE
+			box.border_width_bottom = maxi(1, roundi(ui_scale))
+			box.border_width_right = maxi(1, roundi(ui_scale)) if right == 1 else 0
+		b.add_theme_stylebox_override(state, box)
+
+
+func _row_mark(icon_name: String, color: Color, px: int, words: String) -> TextureRect:
+	var mark := TextureRect.new()
+	mark.texture = UiTheme.tinted(icon_name, color, px)
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	mark.tooltip_text = words
+	mark.mouse_filter = Control.MOUSE_FILTER_PASS if words != "" else Control.MOUSE_FILTER_IGNORE
+	return mark
+
+
+## What a layer's row says under its name: blend and opacity when not the usual ones,
+## a folded folder's count, animation.
+func _layer_notes(layer: Layer) -> String:
+	var out := PackedStringArray()
+	var blend := _blend_name(layer)
+	if blend != ("through" if layer.kind == "folder" else "normal"):
+		out.append(blend.capitalize())
+	if layer.opacity < 0.995:
+		out.append("%d%%" % roundi(layer.opacity * 100.0))
+	if layer.kind == "folder" and layer.collapsed:
+		var inside := 0
+		for l in layers:
+			var f := l.folder
+			while f and f != layer:
+				f = f.folder
+			if f and l.kind != "folder":
+				inside += 1
+		out.append("%d layer%s" % [inside, "" if inside == 1 else "s"])
+	if not layer.cels.is_empty():
+		out.append("Animation")
+	if layer.anim_folder:
+		out.append("Animation folder")
+	return " · ".join(out)
+
+
 ## Rebuilds the list, top layer first; the current one is marked.
 func _refresh_layers() -> void:
-	if pose_mode_button:
-		pose_mode_button.visible = current.kind == "pose" and not posing
+	if posing and (current.kind != "pose" or current.pose() == null):
+		_exit_pose_mode.call_deferred()  # another layer picked in the dock, or the 3D one deleted
 	for c in layer_list.get_children():
 		c.get_parent().remove_child(c)  # out now, freed later: the button pressed may be among them, still in its signal
 		c.queue_free()
@@ -8696,137 +9305,10 @@ func _refresh_layers() -> void:
 		elif not _row_shown(layer):
 			continue  # inside a folded folder
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 0)
 		layer_list.add_child(row)
 		studio_rows.append([row, layer, "studio"])
-		var slug := layer.title.replace(" ", "_")
-		# As CSP's layer palette: the eye first, the thumbnail, then the
-		# opacity and blend mode over the name.
-		var eye := _button("", _toggle_layer.bind(layer), row, "Eye_" + slug)
-		eye.icon = UiTheme.icon("eye" if layer.visible else "eye-off")
-		eye.tooltip_text = "Hide" if layer.visible else "Show"
-		eye.theme_type_variation = "PillButton"
-		eye.custom_minimum_size = Vector2(TOUCH, TOUCH) * ui_scale
-		eye.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		# Inside a folder, set in by its depth; a folder folds open and shut.
-		var indent := Control.new()
-		indent.custom_minimum_size.x = 14.0 * ui_scale * _depth(layer)
-		indent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(indent)
-		# Clipped to the layer below: set in under it with a hook, as a branch of
-		# it (CSP marks clipping so), rather than a word after the name.
-		if layer.clipped:
-			var hook := Label.new()
-			hook.text = "↳"
-			hook.add_theme_color_override("font_color", UiTheme.ACCENT)
-			hook.custom_minimum_size.x = 16.0 * ui_scale
-			hook.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			hook.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			hook.tooltip_text = "Clipped to the layer below"
-			row.add_child(hook)
-		if layer.kind == "folder":
-			var fold := _button("", _toggle_collapsed.bind(layer), row, "Fold_" + slug)
-			fold.icon = UiTheme.icon("chevron-right" if layer.collapsed else "chevron-down")
-			fold.theme_type_variation = "PillButton"
-			fold.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			fold.custom_minimum_size = Vector2(26, TOUCH) * ui_scale
-		# A live thumbnail: the layer's own texture, on paper.
-		var thumb_paper := ColorRect.new()
-		thumb_paper.color = view.paper
-		thumb_paper.custom_minimum_size = Vector2(26, 36) * ui_scale
-		thumb_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(thumb_paper)
-		var thumb: Control
-		if layer.kind == "folder":
-			var icon := TextureRect.new()
-			icon.texture = UiTheme.icon("folder")
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			thumb_paper.color = UiTheme.BUTTON
-			icon.modulate = UiTheme.DIM
-			thumb = icon
-		else:
-			var live := LayerThumb.new()  # where it lies on the page: its viewport covers only what is drawn on
-			live.show_layer(layer)
-			thumb = live
-		thumb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		thumb_paper.add_child(thumb)
-		# Its mask beside it, in the same row (CSP's layer mask thumbnail):
-		# pressed, the mask is what is drawn on; again, the layer.
-		if layer.mask:
-			var mask_b := Button.new()
-			mask_b.focus_mode = Control.FOCUS_NONE
-			mask_b.custom_minimum_size = Vector2(26, 36) * ui_scale
-			mask_b.tooltip_text = "Its mask: draw on it (again: back to the layer)"
-			mask_b.set_meta("ui_name", "Mask_" + slug)
-			var editing := layer == mask_owner
-			var frame := StyleBoxFlat.new()
-			frame.bg_color = Color.WHITE
-			frame.border_color = UiTheme.ACCENT if editing else UiTheme.EDGE
-			frame.set_border_width_all(roundi((2 if editing else 1) * ui_scale))
-			for state in ["normal", "hover", "pressed", "hover_pressed"]:
-				mask_b.add_theme_stylebox_override(state, frame)
-			var mask_t := LayerThumb.new()
-			mask_t.show_layer(layer.mask)
-			mask_t.set_anchors_preset(Control.PRESET_FULL_RECT)
-			mask_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			mask_b.add_child(mask_t)
-			mask_b.pressed.connect(func() -> void:
-				if layer != current and layer != mask_owner:
-					_pick_layer(layer)
-				_run_action.call_deferred("edit_mask"))
-			row.add_child(mask_b)
-		var mark := ""  # the mask being drawn on shows by its thumbnail's frame
-		var tag := ""  # the kind shows as the row's icon, as CSP marks vector and raster layers
-		if not layer.cels.is_empty():
-			tag += "  [anim]"
-		if layer.anim_folder:
-			tag += "  [anim folder]"
-		# Clipping shows as the row's hook, the mask as its thumbnail: no words.
-		if layer.locked:
-			tag += "  (lock)"
-		if layer.alpha_lock:
-			tag += "  (alpha)"
-		if layer.reference:
-			tag += "  (ref)"
-		if layer.draft:
-			tag += "  (draft)"
-
-		var pick := _button("%d%% %s\n%s%s%s" % [roundi(layer.opacity * 100.0), _blend_name(layer).capitalize(), mark, layer.title, tag],
-				func() -> void:
-					if layer_held:  # the release of a long press that opened the menu
-						layer_held = false
-						return
-					if picking_several or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_SHIFT):
-						_toggle_picked(layer)
-						return
-					picked_layers.clear()
-					_pick_layer(layer), row, slug)
-		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		pick.gui_input.connect(_on_layer_row_input.bind(layer, pick))
-		pick.tooltip_text = "%s (hold: drag it up or down; hold and let go: its menu)" % layer.title
-		var kind_icon: String = {"vector": "spline", "raster": "brush", "frames": "layout-dashboard", "adjust": "sliders-horizontal",
-				"pose": "person-standing", "fill": "paint-bucket", "gradient": "blend", "image": "image-plus"}.get(layer.kind, "")
-		if kind_icon != "":
-			pick.icon = UiTheme.icon(kind_icon)
-			pick.tooltip_text = {"vector": "Vector layer: lines stay editable", "raster": "Raster layer: pixels", "frames": "Panel layer",
-					"adjust": "Adjustment layer", "pose": "3D pose layer", "fill": "Fill layer: the bucket recolours it",
-					"gradient": "Gradient layer: draw it again with the gradient tool", "image": "Image layer: the picture kept whole; Select transforms it"}[layer.kind]
-		# The layer being drawn on stands out: the accent behind it, as a
-		# pressed button, and its thumbnail framed.
-		pick.toggle_mode = true
-		pick.set_pressed_no_signal(layer == current or layer == mask_owner or layer in picked_layers)
-		if layer == current or layer == mask_owner:
-			var frame := StyleBoxFlat.new()
-			frame.bg_color = Color(0, 0, 0, 0)
-			frame.border_color = UiTheme.ACCENT
-			frame.set_border_width_all(roundi(2 * ui_scale))
-			var ring := Panel.new()
-			ring.add_theme_stylebox_override("panel", frame)
-			ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			ring.set_anchors_preset(Control.PRESET_FULL_RECT)
-			thumb_paper.add_child(ring)
+		_build_layer_row(row, layer)
 
 	_set_drop_rows("studio", studio_rows)
 	layer_opacity.set_value_quietly(current.opacity * 100.0)
@@ -8849,13 +9331,11 @@ func _refresh_layer_menu() -> void:
 	var owner := mask_owner if mask_owner else current
 	var show := _layer_menu_show(owner)
 	layer_menu_title.text = owner.title
-	pose_grid.visible = owner.kind == "pose"
 	fingers_box.visible = fingers_box.visible and owner.kind == "pose"
 	_show_bone()
 	_show_body()
 	if fingers_box.visible:
 		_show_finger_sliders()
-	pose_caption.visible = pose_grid.visible
 	for group: Array in layer_menu_groups:
 		var any := false
 		for b in group[1].get_children():
@@ -8875,7 +9355,8 @@ func _refresh_layer_menu() -> void:
 ## Which of the layer menu's entries apply to `owner` (by ui_name; absent: shown).
 func _layer_menu_show(owner: Layer) -> Dictionary:
 	var has_mask := owner.mask != null
-	return {
+	var folder := owner.kind == "folder"
+	var out := {
 		# On a desktop the row's context menu does these; the dock's icons go (see _apply_desktop_dock).
 		"Menu_layer_up": desktop, "Menu_layer_down": desktop, "Menu_delete_layer": desktop,
 		"Pose_view": owner.kind == "pose", "Pose_distance": owner.kind == "pose", "Pose_reset": owner.kind == "pose", "Pose_lens": owner.kind == "pose", "Pose_match_ruler": owner.kind == "pose", "Pose_hands": owner.kind == "pose",
@@ -8883,14 +9364,21 @@ func _layer_menu_show(owner: Layer) -> Dictionary:
 		"Filter_layer": owner.kind == "raster", "Adjust_layer": owner.kind == "adjust", "Apply_adjust": owner.kind == "adjust",
 		"Extract_line": owner.kind in ["raster", "vector", "pose", "image"],
 		"Vectorize": owner.kind == "raster",
-		"Add_mask": not has_mask and owner.kind != "frames",
-		"Edit_mask": has_mask, "Delete_mask": has_mask, "Apply_mask": has_mask and owner.kind == "raster", "Show_mask": has_mask, "Mask_on": has_mask, "Mask_link": has_mask,
+		"Add_mask": not has_mask and owner.kind != "frames" and not folder,
+		"Delete_mask": has_mask, "Apply_mask": has_mask and owner.kind == "raster",
+		"Edit_mask": has_mask and not folder, "Show_mask": has_mask and not folder, "Mask_on": has_mask and not folder, "Mask_link": has_mask and not folder,
+		"Color_match": owner.kind == "raster", "Tones_to_grey": layers.any(func(l: Layer) -> bool: return l.tone_lpi > 0),
 		"Tone_pattern": owner.tone_lpi > 0, "Tone_angle": owner.tone_lpi > 0, "Tone_offset": owner.tone_lpi > 0, "Tone_opacity": owner.tone_lpi > 0,
 		"Merge_down": layers.find(owner) > 0 and owner.kind != "folder",
 		"Alpha_lock": owner.kind == "raster", "Leave_folder": owner.folder != null,
 		"Recolor_layer": owner.kind in ["raster", "vector"], "Folder_panel": owner.kind == "folder" or owner.folder != null,
 		"Layer_color": owner.kind not in ["adjust", "folder"], "Expression_color": owner.kind not in ["adjust", "folder"], "Border_effect": owner.kind not in ["adjust", "folder"], "Watercolor_edge": owner.kind not in ["adjust", "folder"], "Watercolor_settings": owner.kind not in ["adjust", "folder"],
 	}
+	# A folder passes its layers only visibility, opacity, blend and panel; a copy of it would be empty.
+	if folder:
+		for key: String in ["Duplicate_layer", "Clear_layer", "Lock_layer", "Clip_layer", "Reference_layer", "Draft_layer", "Layer_keys"]:
+			out[key] = false
+	return out
 
 
 ## CSP's tone layer property: the layer shown as halftone dots, at a
@@ -9907,7 +10395,7 @@ func _commands() -> Dictionary:
 			"pose_manga": _toggle_pose_flag.bind("manga", "Manga perspective"),
 			"pose_limits": _toggle_pose_flag.bind("limits", "Joint limits"),
 			"pose_fog": _pose_fog,
-			"pose_mode": _enter_pose_mode,
+			"pose_mode": _toggle_pose_mode,
 			"pose_paint": _toggle_paint_3d,
 			"pose_export_panorama": func() -> void: _export_as("panorama"),
 			"pose_refocus": func() -> void:
@@ -10156,6 +10644,7 @@ func _run_action(action: String) -> void:
 		"shape": _set_tool(Tool.SHAPE)
 		"history": _open_history()
 		"gallery": _open_gallery()
+		"open_file": _open_file()
 		"next_page": _goto_page(page_index + 1)
 		"prev_page": _goto_page(page_index - 1)
 		"pages": _open_pages()
@@ -10278,6 +10767,7 @@ func _run_action(action: String) -> void:
 		"turn_lock": _toggle_turn_lock()
 		"themes": _open_themes()
 		"workspaces": _open_workspaces()
+		"tool_sections": _open_tool_sections()
 		"folio": _open_folio()
 		"story": _open_story()
 		"story_info": _open_story_info()
@@ -10695,7 +11185,7 @@ func _toggle_menu() -> void:
 ## What a workspace keeps: where the panels are and which, not the work
 ## (brushes, colours, the pen's settings stay as they are).
 const WORKSPACE_KEYS := ["ui_mode", "show_tools", "show_layers", "left_handed", "tools_width", "layers_width", "color_split",
-		"command_bar", "quick_access", "compact_tools", "compact_buttons"]
+		"command_bar", "quick_access", "compact_tools", "compact_buttons", "dock_order"]
 ## Built in, as CSP ships a few: everything out; comics (materials and quick
 ## access open); simple mode; and the page alone.
 const WORKSPACES := {
@@ -10712,10 +11202,7 @@ func _workspace_now() -> Dictionary:
 	var out := {}
 	for k: String in WORKSPACE_KEYS:
 		out[k] = settings.get_value("interface", k)
-	var folds: Dictionary = quick_dock.folds() if quick_dock else {}
-	folds["navigator"] = navigator.visible if navigator else false
-	folds["materials"] = materials_dock.is_open() if materials_dock else false
-	out["folds"] = folds
+	out["folds"] = dock_sections.folds() if dock_sections else {}
 	return out
 
 
@@ -10764,13 +11251,9 @@ func _apply_workspace(name: String) -> void:
 		quick_dock.refresh()
 	if compact:
 		compact.refresh_tools()
-	var folds: Dictionary = w.get("folds", {})
-	if quick_dock:
-		quick_dock.set_folds(folds)
-	if navigator and folds.has("navigator") and bool(folds["navigator"]) != navigator.visible:
-		_toggle_navigator()
-	if materials_dock and folds.has("materials") and bool(folds["materials"]) != materials_dock.is_open():
-		materials_dock.toggle()
+	if dock_sections:
+		dock_sections.apply_order(settings.get_value("interface", "dock_order"))
+		dock_sections.set_folds(w.get("folds", {}))
 	_layout()
 	if view.fitted:
 		_fit()
@@ -10842,6 +11325,7 @@ func _open_settings() -> void:
 	if modal:
 		modal.close()
 	var panel := SettingsPanel.new()
+	panel.option_sections = _option_sections.keys()
 	modal = panel
 	add_child(panel)
 	panel.closed.connect(_on_modal_closed)
@@ -10903,6 +11387,8 @@ func _on_setting_changed(section: String, key: String) -> void:
 		["canvas", "zoom_min"], ["canvas", "zoom_max"]:
 			CanvasView.MIN_ZOOM = settings.get_value("canvas", "zoom_min")
 			CanvasView.MAX_ZOOM = settings.get_value("canvas", "zoom_max")
+		["interface", "hidden_sections"]:
+			_apply_hidden_sections()
 		["pen", "prediction"]:
 			predict = settings.get_value("pen", "prediction")
 			_update_predict_button()
@@ -13138,7 +13624,7 @@ func _open_new_page() -> void:
 	add_child(panel)
 	panel.closed.connect(_on_modal_closed)
 	panel.chosen.connect(_new_page)
-	panel.open(ui_scale)
+	panel.open(ui_scale, desktop)
 	_report_buttons.call_deferred()
 
 
@@ -13403,6 +13889,19 @@ func _build_no_drawing_view() -> void:
 	no_drawing_view.color = UiTheme.DESK
 	add_child(no_drawing_view)
 	move_child(no_drawing_view, view.get_index() + 1)  # over the page, under the docks
+	# The app's paw, large and faint, behind the words and buttons.
+	var paw := TextureRect.new()
+	paw.texture = load("res://icons/paw_silhouette.svg")
+	paw.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	paw.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	paw.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	paw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paw.anchor_left = 0.08
+	paw.anchor_right = 0.92
+	paw.anchor_top = 0.08
+	paw.anchor_bottom = 0.92
+	paw.self_modulate = Color(UiTheme.ACCENT, 0.2)
+	no_drawing_view.add_child(paw)
 	var middle := CenterContainer.new()
 	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
 	no_drawing_view.add_child(middle)
@@ -13461,6 +13960,7 @@ func _asks_before_leaving(then: Callable) -> bool:
 		else:
 			return
 		then.call())
+	ask.blurred = false  # the drawing in question stays in sight
 	ask.open("Save changes?", "\"%s\" has changes not saved yet. If you don't save, they are lost." % doc_path.get_file().get_basename(),
 			[["Save", "save", "Tab_save", "save"], ["Don't save", "discard", "Tab_discard", "trash-2"], ["Cancel", "cancel", "Tab_cancel", "x"]], ui_scale, "cancel")
 	_report_buttons.call_deferred()
@@ -13540,6 +14040,7 @@ func _close_tab(k: int) -> void:
 			_finish_background_save()
 			Drafts.drop(d.path)
 			_drop_tab(k, false))
+	ask.blurred = false  # the drawing in question stays in sight
 	ask.open("Save changes?", "\"%s\" has changes not saved yet. If you don't save, they are lost." % d.title(),
 			[["Save", "save", "Tab_save", "save"], ["Don't save", "discard", "Tab_discard", "trash-2"], ["Cancel", "cancel", "Tab_cancel", "x"]], ui_scale, "cancel")
 	_report_buttons.call_deferred()
@@ -14099,7 +14600,11 @@ func _open_pose_browser(start: String) -> void:
 	panel.pose_chosen.connect(_apply_library_pose)
 	panel.prop_chosen.connect(_pose_add_prop)
 	panel.model_chosen.connect(_set_pose_model)
-	panel.open(current.pose().get("model", ""), ui_scale, start)
+	panel.can_add = current.pose().has("model")
+	panel.model_added.connect(_pose_add_figure)
+	panel.anim_frame.connect(_apply_anim_frame)
+	panel.anim_released.connect(func() -> void: _log_op("pose_anim"))
+	panel.open(current.pose().get("model", ""), ui_scale, start, desktop)
 	_report_buttons.call_deferred()
 
 
@@ -14246,42 +14751,44 @@ func _pose_pick_object(i: int) -> void:
 var pose_shell: PoseShell
 var posing := false
 var _lent := []  # [node, its parent, its index] of main's boxes in the 3D mode's column
-var _pose_mode_hidden := []  # what the mode hid, shown again on the way out
-var _view_before_pose := []  # [transform, zoom, angle, fitted] as the page was on the way in
 
 ## The 3D mode: a pose layer's scene edited with the drawing tools put away (PoseShell).
+func _toggle_pose_mode() -> void:
+	if posing:
+		_exit_pose_mode()
+	else:
+		_enter_pose_mode()
+
+
 func _enter_pose_mode() -> void:
 	if current.kind != "pose" or current.pose() == null:
-		_hint("The 3D mode is for 3D layers: add one first")
+		_hint("The 3D controls are for 3D layers: add one first")
 		return
 	if posing:
 		return
 	if modal:
 		modal.close()
 	_finish_inline_text()
-	_view_before_pose = [view.transform, view.zoom, view.angle, view.fitted]
 	_fast_off()
 	layer_menu.visible = false
+	if compact and compact.visible:
+		layers_drawer_open = false
+		tool_drawer_open = false
+		compact.reset_drawer()
 	pose_shell = PoseShell.new()
 	add_child(pose_shell)
-	pose_shell.build(self, ui_scale)
-	for node: Control in [bone_box, fingers_box, body_box]:
+	var slots := pose_shell.build(self, ui_scale, (32.0 if desktop else 44.0) * ui_scale)
+	for lent: Array in [[bone_box, "bone"], [fingers_box, "fingers"], [body_box, "body"]]:
+		var node: Control = lent[0]
 		_lent.append([node, node.get_parent(), node.get_index()])
 		node.get_parent().remove_child(node)
-		pose_shell.right_box.add_child(node)
+		slots[lent[1]].add_child(node)
+	body_box.get_child(0).visible = false  # its caption: the block's bar says it
 	body_box.visible = true
 	_show_body()
-	_pose_mode_hidden.clear()
-	if compact and compact.visible:
-		layers_drawer_open = false  # shut, for the way back
-		compact.reset_drawer()
-	for c: Control in [top_panel, menu_bar, menu_strip, tab_bar, timeline, tool_column, rail, color_panel, layer_panel, split_handle, tools_edge, layers_edge, compact, fast_bar]:
-		if c and c.visible:
-			_pose_mode_hidden.append(c)
-			c.visible = false
 	posing = true
 	_layout()
-	_fit()
+	_refresh_layers.call_deferred()  # the row's 3D button reads pressed
 	_report_buttons.call_deferred()
 	print("PENPOSEMODE on layer=%s" % current.title.replace(" ", "_"))
 
@@ -14295,21 +14802,12 @@ func _exit_pose_mode() -> void:
 		lent[1].add_child(lent[0])
 		lent[1].move_child(lent[0], mini(lent[2], lent[1].get_child_count() - 1))
 	_lent.clear()
+	body_box.get_child(0).visible = true
 	body_box.visible = false
-	for c: Control in _pose_mode_hidden:
-		c.visible = true
-	_pose_mode_hidden.clear()
 	pose_shell.queue_free()
 	pose_shell = null
 	paint_3d = false
-	# The page goes back exactly where it was, whatever the mode did with it.
-	_view_held_until = Engine.get_process_frames() + 10
 	_layout()
-	view.transform = _view_before_pose[0]
-	view.zoom = _view_before_pose[1]
-	view.angle = _view_before_pose[2]
-	view.fitted = _view_before_pose[3]
-	view.changed.emit()
 	_refresh_layers()
 	_report_buttons.call_deferred()
 	print("PENPOSEMODE off")
@@ -14363,17 +14861,16 @@ func _pose_finger(kind: int, id: int, p: Vector2) -> void:
 				print("PENPOSECAM yaw=%.2f pitch=%.2f dist=%.2f" % [current.pose()["yaw"], current.pose()["pitch"], current.pose()["dist"]])
 
 
-func _layout_pose(size: Vector2) -> void:
-	for c: Control in [top_panel, tool_column, rail, color_panel, layer_panel, split_handle, tools_edge, layers_edge, tab_bar, timeline]:
-		if c:
-			c.visible = false  # the docked layout's own pass may have shown them
-	if menu_bar:
-		menu_bar.visible = false
-		menu_strip.visible = false
-	canvas_rect = pose_shell.layout(size)
-	UiTheme.sheet_rect = Rect2(size.x - pose_shell.right.size.x, canvas_rect.position.y, pose_shell.right.size.x, size.y - canvas_rect.position.y)
-	UiTheme.page_rect = Rect2(Vector2.ZERO, size)
-	UiTheme.window_scale = ui_scale if desktop else 0.0
+func _layout_pose() -> void:
+	var room := canvas_rect
+	var gap := 8.0 * ui_scale
+	if compact and compact.visible:  # between its pills and its layer column
+		var top := maxf(room.position.y, compact.top_right.get_global_rect().end.y + gap)
+		var bottom := minf(room.end.y, compact.bottom.get_global_rect().position.y - gap)
+		room = Rect2(room.position.x, top, compact.layer_col.get_global_rect().position.x - gap - room.position.x, bottom - top)
+		pose_shell.layout(room)
+		return
+	canvas_rect = pose_shell.layout(room)
 	if page_rulers:
 		page_rulers.position = canvas_rect.position
 		page_rulers.size = canvas_rect.size
@@ -14589,12 +15086,14 @@ func _show_effect_settings() -> void:
 ## others (all at once ran the Fill tool past the dock).
 func _show_fill_options() -> void:
 	var grading_mode := fill_mode in GRADIENT_MODES
-	for c in fill_box.get_children():
+	for c: Button in fill_box.find_children("*", "Button", true, false):
 		var name: String = c.get_meta("ui_name", "")
 		if name in ["Fill_gradient_end", "Fill_gradient_repeat", "Fill_gradient_edit", "Fill_gradient_dither", "Fill_gradient_perceptual", "Fill_gradient_flip"]:
 			c.visible = grading_mode
-		elif name in ["Fill_gap", "Fill_refer", "Fill_skip_balloons"] or (c is HBoxContainer and c.get_child_count() > 0 and String(c.get_child(0).get_meta("ui_name", "")) in ["Fill_grow", "Fill_grow_mode"]):
+		elif name in ["Fill_gap", "Fill_refer", "Fill_skip_balloons", "Fill_contiguous", "Fill_not_on_lines", "Fill_grow_mode"]:
 			c.visible = not grading_mode
+		elif name == "Fill_grow":
+			c.get_parent().visible = not grading_mode
 	_report_buttons.call_deferred()
 
 
@@ -15655,8 +16154,58 @@ func _open_gallery() -> void:
 		panel.close()
 		_open_new_page.call_deferred())
 	panel.rename_requested.connect(func(path: String) -> void: _rename_document(path, panel))
+	panel.open_file_requested.connect(_open_file)
 	panel.open(DRAWINGS, doc_path, ui_scale)
+	panel.size = get_viewport_rect().size
 	_report_buttons.call_deferred()
+
+
+const OPENABLE := ["can", "dgc", "psd", "clip", "png", "jpg", "jpeg", "webp"]
+
+
+## Any file Pawlette reads, picked: a drawing opens as itself, the rest as a new drawing.
+func _open_file() -> void:
+	var patterns := ", ".join(PackedStringArray(OPENABLE.map(func(e: String) -> String: return "*." + e)))
+	_pick_file("Open file", PackedStringArray([patterns + " ; Drawings and pictures"]), _open_file_path)
+
+
+## Told apart by the first bytes: a picked file on Android has no extension.
+func _open_file_path(path: String) -> void:
+	if modal:
+		modal.close()
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		_toast("That file could not be read", "triangle-alert")
+		return
+	var head := f.get_buffer(8)
+	f.close()
+	var text := head.get_string_from_ascii()
+	if text.begins_with("8BPS"):
+		_load_psd(path)
+	elif text.begins_with("CSFCHUNK"):
+		_load_clip(path)
+	elif head.size() > 3 and (head[0] == 0x89 and head[1] == 0x50 or head[0] == 0xFF and head[1] == 0xD8) or text.begins_with("RIFF"):
+		_open_picture(path)
+	elif Document.load(path).is_empty():
+		_toast("Pawlette cannot open that kind of file", "triangle-alert")
+	elif path.begins_with("content://"):  # Android's picked file cannot be saved back to: a copy
+		var to := _new_doc_path()
+		DirAccess.copy_absolute(path, to)
+		_open_document(to)
+	else:
+		_open_document(path)
+
+
+## A picture as a new drawing of its size.
+func _open_picture(path: String) -> void:
+	var img := _decode_image(path)
+	if img == null:
+		_toast("That picture could not be read", "triangle-alert")
+		return
+	if _asks_before_leaving(_open_picture.bind(path)):
+		return
+	_new_page(Vector2(img.get_size()))
+	_place_image(path)
 
 
 ## Renames a drawing (and its thumbnail); the open one keeps its place.
@@ -20617,6 +21166,20 @@ func _layers_settled() -> void:
 # --- 3D pose references --------------------------------------------------------------------
 
 ## A layer with a jointed mannequin to draw over, as CSP's 3D drawing figure.
+## A new 3D layer as the user asks for one: its gallery of poses, figures and objects opens.
+## A 3D layer's figures, to give it another one.
+func _change_pose_model(layer: Layer) -> void:
+	if layer != current:
+		_pick_layer(layer)
+	_open_pose_browser("models")
+
+
+func _new_pose_layer() -> void:
+	_add_pose_layer()
+	if PoseLibrary.has_models():
+		_open_pose_browser("body")
+
+
 func _add_pose_layer() -> void:
 	_checkpoint()
 	var layer := _make_layer("", "pose")
@@ -21522,7 +22085,7 @@ func _pick_pose_camera() -> void:
 			var next := p.duplicate(true)
 			next.merge(p.get("cameras", [])[at], true)
 			next["camera_at"] = at
-			return next, "pose_camera"))
+			return next, "pose_camera"), true)
 
 
 func _toggle_bone_lock() -> void:
@@ -21773,14 +22336,14 @@ func _toggle_pose_figure() -> void:
 ## the timeline, by subject, with each item's key chord beside it. (On macOS
 ## it goes to the system's global menu.)
 const MENUS := [
-	["File", [["New drawing...", "new_page"], ["Gallery...", "gallery"], ["Close drawing tab", "tab_close"], ["Save", "save"], ["Print...", "print"], ["Sync now", "sync"], [],
+	["File", [["New drawing...", "new_page"], ["Gallery...", "gallery"], ["Open file...", "open_file"], ["Close drawing tab", "tab_close"], ["Save", "save"], ["Print...", "print"], ["Sync now", "sync"], [],
 			["Import image...", "@import"], ["Import frames...", "import_frames"], ["Materials", "materials"], ["Keep as material...", "material_save"], ["Export...", "export"], ["Submit as Pawlette loader...", "submit_loader"], [], ["Quit", "quit"]]],
 	["Edit", [["Undo", "undo"], ["Redo", "redo"], [], ["Cut", "cut"], ["Copy", "copy"], ["Paste", "paste"],
 			["Paste picture", "paste_image"], ["Duplicate", "duplicate"], ["Delete", "delete"], [], ["History...", "history"], ["Eyedropper: canvas / layer", "eyedrop_source"], [],
 			["Settings...", "settings"], ["Command bar...", "command_bar_edit"], ["Quick access...", "quick_access_edit"], ["Keys and shortcuts...", "@shortcuts"]]],
 	["View", [["Fit page", "fit"], ["Actual size", "actual"], ["Zoom in", "zoom_in"], ["Zoom out", "zoom_out"],
 			["Flip the view", "flip_view"], ["CMYK proof", "cmyk_proof"], [], ["Grid", "grid"], ["Grid size", "grid_size"], ["Snap to grid", "snap_grid"], [],
-			["Workspaces...", "workspaces"], ["Full screen", "fullscreen"], ["Dev tools", "@dev"]]],
+			["Tool option sections...", "tool_sections"], ["Workspaces...", "workspaces"], ["Full screen", "fullscreen"], ["Dev tools", "@dev"]]],
 	["Layer", [["Layer comps...", "layer_comps"], ["File object...", "file_object"], ["Reload file objects", "file_objects_reload"], ["Item bank...", "item_bank"], ["New vector layer", "add_layer"], ["New raster layer", "@raster"], ["New panel layer", "@frames"],
 			["New adjustment layer", "@adjust"], ["New 3D pose layer", "@pose"], [],
 			["Rename...", "@rename"], ["Duplicate layer", "@duplicate_layer"], ["Merge down", "@merge"], ["Pick layer from the drawing", "pick_layer_at"], ["Paper colour", "paper_color"], ["Paper on / off", "paper_toggle"],
@@ -21874,7 +22437,7 @@ func _menu_command(what: String) -> void:
 		"@raster": _add_layer("raster")
 		"@frames": _add_frames_layer()
 		"@adjust": _add_adjust_layer()
-		"@pose": _add_pose_layer()
+		"@pose": _new_pose_layer()
 		"@rename": _rename_layer()
 		"@duplicate_layer": _duplicate_layer()
 		"@merge": _merge_down()
@@ -21963,7 +22526,7 @@ func _layout_docked(size: Vector2) -> void:
 		if _edge_drag != "":
 			_drag_measure["least_w"] = least_w
 			_drag_measure["ease_w"] = ease_w
-	var side_w := maxf(least_w, maxf(212.0 * ui_scale, ease_w))
+	var side_w := maxf(least_w, maxf(240.0 * ui_scale, ease_w))
 	var tools_pick: float = settings.get_value("interface", "tools_width")
 	if tools_pick > 0.0:  # dragged: never narrower than what it holds at its least, nor past half the window
 		side_w = clampf(tools_pick, least_w, maxf(least_w, size.x * 0.45))
@@ -21972,14 +22535,19 @@ func _layout_docked(size: Vector2) -> void:
 	var wheel_cap := clampf(side_w - 40.0 * ui_scale, 120.0 * ui_scale, 260.0 * ui_scale)
 	if color_station:
 		color_station.fit_wheel(wheel_cap)
-	box.custom_minimum_size.x = side_w - 16.0 * ui_scale
+	var bar_w := rail_scroll.get_v_scroll_bar().get_combined_minimum_size().x  # kept free, so the width holds when it shows
+	box.custom_minimum_size.x = side_w - 16.0 * ui_scale - bar_w
 	# The colours get what they need, up to what the tool panel leaves at
 	# its least (its brush list shrinks to three rows; that list scrolls):
 	# an open section of the colour dock must not be cut off below. A split
 	# the user dragged wins, within reason.
+	for grid: GridContainer in quick_grids:
+		if is_instance_valid(grid):
+			grid.columns = 8 if desktop else 6  # on a desktop the swatches are three quarters the size
 	box.custom_minimum_size.y = 0.0
 	curve_editor.custom_minimum_size.y = 60.0 * ui_scale  # at its full height to measure; shrunk below if it must
-	var rail_need := box.get_combined_minimum_size().y + 16.0 * ui_scale
+	var title_h := options_title.get_combined_minimum_size().y
+	var rail_need := box.get_combined_minimum_size().y + 16.0 * ui_scale + title_h
 	var color_need := color_content.get_combined_minimum_size().y + 16.0 * ui_scale
 	# The colours take what they hold, the wheel at its own size (or folded away by the grip);
 	# only a window too short for them squeezes the wheel.
@@ -21990,7 +22558,7 @@ func _layout_docked(size: Vector2) -> void:
 	# the pressure curve gives way, down to half its height.
 	if rail_need > h - color_h:
 		curve_editor.custom_minimum_size.y = maxf(30.0 * ui_scale, 60.0 * ui_scale - (rail_need - (h - color_h)))
-	rail_scroll.custom_minimum_size = Vector2(side_w - 16.0 * ui_scale, h - color_h - 16.0 * ui_scale)
+	rail_scroll.custom_minimum_size = Vector2(side_w - 16.0 * ui_scale, h - color_h - 16.0 * ui_scale - title_h)
 	# As tall as the panel, for the brush list to grow into (the panel only
 	# scrolls if what must stay in sight does not fit).
 	box.custom_minimum_size.y = rail_scroll.custom_minimum_size.y if brush_box.visible or eraser_scroll.visible else 0.0
@@ -22002,9 +22570,10 @@ func _layout_docked(size: Vector2) -> void:
 	rail.size = Vector2(side_w, h - color_h)
 	color_panel.position = Vector2(side_x, below + h - color_h)
 	color_panel.size = Vector2(side_w, color_h)
+	_color_laid = color_content.get_combined_minimum_size().y
 	_log_colors.call_deferred()
 	# The split between them, to drag.
-	split_handle.visible = tools_on
+	split_handle.visible = tools_on and not (color_station and color_station.collapsed)
 	split_handle.position = Vector2(side_x, below + h - color_h - 5.0 * ui_scale)
 	split_handle.size = Vector2(side_w, 10.0 * ui_scale)
 	split_top = below
@@ -22159,6 +22728,7 @@ func _fill_eraser_rows() -> void:
 		ename.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		ename.add_theme_font_size_override("font_size", UiTheme.font_px(11, ui_scale))
 		ename.add_theme_font_override("font", UiTheme.narrow())
+		_white_when_picked(eb, preview, ename)
 		ename.clip_text = true  # a long name gives way (ellipsis), never squeezes the stroke beside it
 		ename.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		ename.tooltip_text = e.title
@@ -22670,8 +23240,6 @@ func _hint(text: String, toast := true) -> void:
 				_show_tool_info())
 	if compact:
 		compact.say(text)
-	if pose_shell and is_instance_valid(pose_shell) and pose_shell.hint:
-		pose_shell.hint.text = text
 
 
 ## The tool info box at rest: the tool in use and the way to its help.
@@ -22741,7 +23309,7 @@ func _mute_mode_tips() -> void:
 ## Compact (CSP's simple mode) or studio (the docked panels): the same tools,
 ## the same canvas; only where things sit, and which, changes.
 ## The menu in the compact interface: the everyday commands only (a section left with none goes).
-const COMPACT_MENU := ["new_page", "new_from_clipboard", "save_duplicate", "revert", "gallery", "@import", "reference_image", "export", "print",
+const COMPACT_MENU := ["new_page", "open_file", "new_from_clipboard", "save_duplicate", "revert", "gallery", "@import", "reference_image", "export", "print",
 	"sync", "settings", "adjust_pressure",
 	"cut", "copy", "paste", "paste_image", "history", "canvas_size", "crop_to_selection", "rotate_canvas_cw", "rotate_canvas_ccw", "flip_canvas_h", "flip_canvas_v",
 	"merge_visible", "flatten", "rasterize", "vectorize", "selection_from_layer", "paper_color", "paper_toggle", "shade_assist",
@@ -22808,8 +23376,8 @@ func _apply_ui_mode() -> void:
 		toolbar.move_child(size_slider, slider_home)
 		toolbar.move_child(opacity_slider, slider_home + 1)
 	# Compact: CSP's slim tracks, finger-tall to touch; studio: Krita's filled bars.
-	size_slider.custom_minimum_size = Vector2(340 if on else 150, 48 if on else 0) * ui_scale
-	opacity_slider.custom_minimum_size = Vector2(340 if on else 120, 48 if on else 0) * ui_scale
+	size_slider.custom_minimum_size = Vector2(340 if on else 160, 48 if on else 0) * ui_scale
+	opacity_slider.custom_minimum_size = Vector2(340 if on else 145, 48 if on else 0) * ui_scale
 	size_slider.track = "wedge" if on else ""
 	opacity_slider.track = "alpha" if on else ""
 	# Compact: the everyday sizes take the track, in steps easy to hit (half pixels while
@@ -23102,7 +23670,7 @@ func _fit_command_bar(width: float) -> void:
 		b.visible = true
 	tool_info.visible = true
 	bar_spacer.visible = false
-	var sliders := [[size_slider, 150.0 - (TOUCH - 31.0) * 2.5, 104.0], [opacity_slider, 120.0 - (TOUCH - 31.0) * 1.5, 92.0]]
+	var sliders := [[size_slider, 160.0 - (TOUCH - 31.0) * 2.5, 118.0], [opacity_slider, 145.0 - (TOUCH - 31.0) * 1.5, 112.0]]
 	sliders = sliders.filter(func(s: Array) -> bool: return s[0].get_parent() == toolbar)  # the compact shell takes them
 	for s: Array in sliders:
 		s[0].custom_minimum_size.x = s[1] * ui_scale
@@ -24091,6 +24659,7 @@ func _toggle_webtoon_screen() -> void:
 func _toggle_navigator() -> void:
 	navigator.visible = not navigator.visible
 	nav_tools.visible = navigator.visible
+	(nav_tools.get_parent() as Control).visible = navigator.visible
 	navigator_head.icon = UiTheme.icon("chevron-down" if navigator.visible else "chevron-right")
 	_layout.call_deferred()
 	_report_buttons.call_deferred()
@@ -24660,6 +25229,12 @@ func _fill_brush_grids() -> void:
 		t.set_pressed_no_signal(g == brush_tab)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t.add_theme_font_size_override("font_size", UiTheme.font_px(11, ui_scale))
+		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:  # narrow sides: the five on one row
+			var skin := t.get_theme_stylebox(state).duplicate() as StyleBox
+			skin.content_margin_left = 2.0 * ui_scale
+			skin.content_margin_right = 2.0 * ui_scale
+			t.add_theme_stylebox_override(state, skin)
+	tabs.add_theme_constant_override("h_separation", roundi(2 * ui_scale))
 	# Only the list scrolls, in whatever height the rest of the panel leaves:
 	# what comes under it (settings, pressure, tapers, paint) stays in sight.
 	# (The whole panel scrolled, and those fell off the bottom unseen.)
@@ -24788,6 +25363,7 @@ func _brush_rows(list: VBoxContainer, these: Array) -> void:
 		name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name.add_theme_font_size_override("font_size", UiTheme.font_px(11, ui_scale))
 		name.add_theme_font_override("font", UiTheme.narrow())
+		_white_when_picked(b, preview, name)
 		name.clip_text = true  # a long name gives way (ellipsis), never squeezes the stroke beside it
 		name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name.tooltip_text = brush.title
@@ -25284,7 +25860,7 @@ func _subtool_file(these: Array[Brush]) -> PackedByteArray:
 	var zip := ZIPPacker.new()
 	zip.open(tmp)
 	zip.start_file("brush.json")
-	zip.write_file(JSON.stringify({"digicanva_brushes": 1, "brushes": dicts}, "\t").to_utf8_buffer())
+	zip.write_file(JSON.stringify({"pawlette_brushes": 1, "brushes": dicts}, "\t").to_utf8_buffer())
 	zip.close_file()
 	var pictures := 0
 	var packed := {}

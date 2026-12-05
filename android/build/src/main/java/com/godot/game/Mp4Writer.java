@@ -21,7 +21,7 @@ import java.util.ArrayList;
  * JavaClassWrapper, one export at a time.
  */
 public final class Mp4Writer {
-	private static final String TAG = "DigiCanvaMp4";
+	private static final String TAG = "PawletteMp4";
 	private static final long TIMEOUT_US = 10000;
 
 	private static MediaCodec codec, audioCodec;

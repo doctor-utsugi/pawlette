@@ -12,7 +12,7 @@ import java.io.ByteArrayOutputStream;
  * file go. Called from GDScript through JavaClassWrapper.
  */
 public final class VideoTool {
-	private static final String TAG = "DigiCanvaVideo";
+	private static final String TAG = "PawletteVideo";
 	private static MediaMetadataRetriever retriever;
 
 	private VideoTool() {}

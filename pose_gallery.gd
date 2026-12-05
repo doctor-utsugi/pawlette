@@ -32,6 +32,15 @@ var _thumb_side := 132.0
 var can_add := false  # each model with a "+" beside it, for another figure
 var _anim := {}  # the animation picked, whose frames the slider goes through
 var _frame_slider: ValueSlider
+# Set before build() by the pose window, which lays tabs down its side and the search in its head.
+var tabs_into: BoxContainer
+var search_into: Container
+var tab_height := 36.0  # a side tab's, at scale 1
+var _chips: HFlowContainer  # the categories, when they are few enough to lay out
+var _figure_head: Label
+var _figure_grid: GridContainer
+var _entry_head: Label
+var _foot_turns: Array[Button] = []
 var store: Settings  # where favourites ("pose"/"favorites": "kind:id") and the user's poses ("pose"/"mine") live
 
 
@@ -41,16 +50,21 @@ func build(current_model: String, ui_scale: float, start_tab := "body", thumb_si
 	_thumb_side = thumb_side
 	model_id = current_model
 	tab = start_tab
-	var head := HFlowContainer.new()
-	add_child(head)
+	var side_tabs := tabs_into != null
+	var head: Container = tabs_into
+	if head == null:
+		head = HFlowContainer.new()
+		add_child(head)
 	var group := ButtonGroup.new()
 	var tabs := [["fav", "Favourites", "star"], ["mine", "Mine", "bookmark"], ["body", "Body", "person-standing"], ["hand", "Hands", "hand"]]
 	if AnimLibrary.has_anims():
 		tabs.append(["anim", "Anim", "film"])
 	for t in tabs + [["models", "Models", "users"], ["props", "Objects", "box"]]:
 		var b := Button.new()
-		b.text = t[1]
+		b.text = {"anim": "Animations", "models": "Figures"}.get(t[0], t[1]) if side_tabs else t[1]
 		b.icon = UiTheme.icon(t[2])
+		if side_tabs:
+			_side_tab(b)
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = t[0] == tab
@@ -61,6 +75,10 @@ func build(current_model: String, ui_scale: float, start_tab := "body", thumb_si
 		_tabs[t[0]] = b
 	var filters := HBoxContainer.new()
 	add_child(filters)
+	if side_tabs:
+		_chips = HFlowContainer.new()
+		_chips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		filters.add_child(_chips)
 	_search = LineEdit.new()
 	_search.placeholder_text = "Search..."
 	_search.clear_button_enabled = true
@@ -70,7 +88,7 @@ func build(current_model: String, ui_scale: float, start_tab := "body", thumb_si
 		_words = t
 		_page = 0
 		_fill())
-	filters.add_child(_search)
+	(search_into if search_into else filters).add_child(_search)
 	_cat_button = Button.new()
 	_cat_button.focus_mode = Control.FOCUS_NONE
 	_cat_button.clip_text = true
@@ -84,9 +102,18 @@ func build(current_model: String, ui_scale: float, start_tab := "body", thumb_si
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.set_meta("scroll_list", true)
 	add_child(_scroll)
+	var pages := VBoxContainer.new()
+	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(pages)
+	_figure_head = _group_head("Figures")  # favourites come in two groups
+	pages.add_child(_figure_head)
+	_figure_grid = GridContainer.new()
+	pages.add_child(_figure_grid)
+	_entry_head = _group_head("Poses and objects")
+	pages.add_child(_entry_head)
 	_grid = GridContainer.new()
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(_grid)
+	pages.add_child(_grid)
 	# A Mixamo animation picked: its frames one by one, the figure posed as each.
 	_frame_slider = ValueSlider.new()
 	_frame_slider.linear = true
@@ -102,23 +129,26 @@ func build(current_model: String, ui_scale: float, start_tab := "body", thumb_si
 	add_child(_frame_slider)
 	var foot := HBoxContainer.new()
 	add_child(foot)
-	foot.add_child(_small_button("chevron-left", "Pose_prev", func() -> void:
+	_foot_turns = [_small_button("chevron-left", "Pose_prev", func() -> void:
 		_page = maxi(0, _page - 1)
-		_fill()))
+		_fill())]
+	foot.add_child(_foot_turns[0])
 	_page_label = Label.new()
 	_page_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_page_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_page_label.theme_type_variation = "Caption"
 	foot.add_child(_page_label)
-	foot.add_child(_small_button("chevron-right", "Pose_next", func() -> void:
+	_foot_turns.append(_small_button("chevron-right", "Pose_next", func() -> void:
 		_page += 1
 		_fill()))
+	foot.add_child(_foot_turns[1])
 	_show_category()
 	_fill()
 	_scroll.resized.connect(func() -> void:
 		var cols := _columns()
 		if cols != _grid.columns:
-			_grid.columns = cols)
+			_grid.columns = cols
+			_figure_grid.columns = cols)
 
 
 func show_tab(which: String) -> void:
@@ -129,6 +159,28 @@ func show_tab(which: String) -> void:
 		_tabs[k].set_pressed_no_signal(k == which)
 	_show_category()
 	_fill()
+
+
+## A tab down the window's side: sign and name, filled with the accent while shown.
+func _side_tab(b: Button) -> void:
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size.y = tab_height * _scale
+	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		var skin := StyleBoxFlat.new()
+		skin.bg_color = UiTheme.ACCENT if state.contains("pressed") else UiTheme.HOVER if state == "hover" else Color(0, 0, 0, 0)
+		skin.set_content_margin_all(8.0 * _scale)
+		skin.set_corner_radius_all(roundi(6 * _scale))
+		b.add_theme_stylebox_override(state, skin)
+	for state: String in ["font_pressed_color", "font_hover_pressed_color", "icon_pressed_color", "icon_hover_pressed_color"]:
+		b.add_theme_color_override(state, Color.WHITE)
+
+
+func _group_head(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_color_override("font_color", UiTheme.DIM)
+	label.visible = false
+	return label
 
 
 func _small_button(icon: String, ui_name: String, cb: Callable) -> Button:
@@ -159,6 +211,35 @@ func _show_category() -> void:
 	_cat_button.text = "Category: " + (_category.capitalize() if _category != "" else "All")
 
 
+## In the window a handful of categories are buttons side by side; many stay behind one.
+func _show_chips() -> void:
+	if _chips == null:
+		return
+	for c in _chips.get_children():
+		_chips.remove_child(c)
+		c.queue_free()
+	var cats: Array = []
+	if tab in ["body", "props", "anim"]:
+		cats = Array(PropLibrary.categories() if tab == "props" else AnimLibrary.categories() if tab == "anim" else PoseLibrary.categories())
+	var few := not cats.is_empty() and cats.size() <= 8
+	_chips.visible = few
+	_cat_button.visible = not few and not cats.is_empty()
+	if not few:
+		return
+	var group := ButtonGroup.new()
+	for c: String in [""] + cats:
+		var b := Button.new()
+		b.text = c.capitalize() if c != "" else "All"
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = c == _category
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(56, tab_height * 0.85) * _scale
+		b.set_meta("ui_name", "PoseCat_" + (c if c != "" else "all"))
+		b.pressed.connect(_set_category.bind(c))
+		_chips.add_child(b)
+
+
 func _cell() -> float:
 	return (_thumb_side * 1.4 if tab == "models" else _thumb_side) * _scale
 
@@ -173,11 +254,21 @@ func _fill() -> void:
 		_grid.remove_child(c)
 		c.queue_free()
 	_queue.clear()
+	for c in _figure_grid.get_children():
+		_figure_grid.remove_child(c)
+		c.queue_free()
+	_figure_head.visible = false
+	_entry_head.visible = false
+	_figure_grid.visible = false
 	_search.visible = tab != "models"
 	_cat_button.visible = tab in ["body", "props", "anim"]
 	_frame_slider.visible = tab == "anim" and not _anim.is_empty()
 	var side := _thumb_side * _scale
 	_grid.columns = _columns()
+	_figure_grid.columns = _grid.columns
+	_show_chips()
+	for turn in _foot_turns:
+		turn.visible = false
 	if tab == "models":
 		_page_label.text = "%d figures" % PoseLibrary.models().size()
 		for m: Dictionary in PoseLibrary.models():
@@ -231,16 +322,46 @@ func _fill() -> void:
 				b.focus_mode = Control.FOCUS_NONE
 				b.custom_minimum_size = Vector2(side, side + 30 * _scale)
 				b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				b.icon = UiTheme.icon("users")
+				var look := _model_thumb(m["id"])
+				if look:
+					var col := VBoxContainer.new()
+					col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(4 * _scale))
+					b.add_child(col)
+					var picture := TextureRect.new()
+					picture.texture = look
+					picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+					picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+					picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
+					picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					col.add_child(picture)
+					var words := Label.new()
+					words.text = m["name"]
+					words.theme_type_variation = "Caption"
+					words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					words.clip_text = true
+					col.add_child(words)
+					b.text = ""
+				else:
+					b.icon = UiTheme.icon("users")
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				b.pressed.connect(func() -> void:
 					model_id = m["id"]
 					model_chosen.emit(m["id"]))
 				_corner(b, "models", m)
-				_grid.add_child(b)
+				_figure_grid.add_child(b)
 	var pages := maxi(1, ceili(all.size() / float(PAGE)))
 	_page = clampi(_page, 0, pages - 1)
 	_page_label.text = "%d %s, page %d of %d" % [all.size(), {"props": "objects", "anim": "animations", "fav": "favourites", "mine": "saved"}.get(tab, "poses"), _page + 1, pages]
-	if all.is_empty() and tab == "fav":
+	var figures := _favs().filter(func(k: String) -> bool: return k.begins_with("models:")).size() if tab == "fav" else 0
+	if figures > 0:
+		_page_label.text = "%d favourites" % (all.size() + figures)
+	_figure_grid.visible = figures > 0
+	_figure_head.visible = figures > 0
+	_entry_head.visible = figures > 0 and not all.is_empty()
+	for turn in _foot_turns:
+		turn.visible = pages > 1
+	if all.is_empty() and figures == 0 and tab == "fav":
 		_page_label.text = "No favourites yet: the star on any pose, animation, figure or object keeps it here"
 	for item: Array in all.slice(_page * PAGE, (_page + 1) * PAGE):
 		var kind: String = item[0]
@@ -248,6 +369,7 @@ func _fill() -> void:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(side, side + 30 * _scale)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.tooltip_text = entry["name"] + ("\n" + entry["description"] if entry.get("description", "") != "" else "")
 		b.set_meta("ui_name", "Pose_" + String(entry["id"]))
 		b.pressed.connect(func() -> void:
@@ -406,6 +528,7 @@ func _model_cell(m: Dictionary, b: Button) -> Control:
 	# The picture fills the cell; its star and plus sit small in its corners.
 	var cell := Control.new()
 	cell.custom_minimum_size = Vector2(_cell(), _cell())
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cell.add_child(b)
 	var corner := 0
@@ -414,8 +537,12 @@ func _model_cell(m: Dictionary, b: Button) -> Control:
 		extra.custom_minimum_size = Vector2(side, side)
 		extra.expand_icon = true  # its 96 px glyph drawn to the button's size, not the button grown to it
 		cell.add_child(extra)
-		extra.size = Vector2(side, side)
-		extra.position = Vector2(_cell() - side - 3 * _scale, 3 * _scale if corner == 0 else _cell() - side - 3 * _scale)
+		extra.set_anchors_preset(Control.PRESET_TOP_RIGHT if corner == 0 else Control.PRESET_BOTTOM_RIGHT)
+		var inset := 3.0 * _scale
+		extra.offset_left = -side - inset
+		extra.offset_right = -inset
+		extra.offset_top = inset if corner == 0 else -side - inset
+		extra.offset_bottom = side + inset if corner == 0 else -inset
 		corner += 1
 	return cell
 

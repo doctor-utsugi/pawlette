@@ -15,7 +15,7 @@ import java.nio.ByteBuffer;
  * JavaClassWrapper.
  */
 public final class AudioTool {
-	private static final String TAG = "DigiCanvaAudio";
+	private static final String TAG = "PawletteAudio";
 	private static int rate = 0, channels = 0;
 
 	private AudioTool() {}

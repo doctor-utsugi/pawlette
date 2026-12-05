@@ -11,7 +11,7 @@ extends RefCounted
 ##
 ## The .can file, Pawlette's own and what new drawings are kept in, holds
 ## the same drawing in a zip anyone can look inside:
-##   mimetype        "application/x-digicanva"
+##   mimetype        "application/x-pawlette"
 ##   manifest.json   what it is, readable: format, version, the app, and
 ##                   each page's size and layers (title, kind, visible,
 ##                   opacity, blend); for tools and people, not for loading
@@ -19,10 +19,22 @@ extends RefCounted
 ##   document.bin    the drawing whole: the .dgc's Variant (var_to_bytes)
 ## Which a file is goes by its bytes, not its name (a zip starts "PK").
 
-const FORMAT := "digicanva"  # the format's name from before the app was Pawlette: files carry it, so it stays
+const FORMAT := "pawlette"
+const OLD_FORMAT := "digicanva"  # what files saved before the rename carry
 const VERSION := 3
-const CAN_MIME := "application/x-digicanva"
+const CAN_MIME := "application/x-pawlette"
 const CAN_VERSION := 1
+
+
+## Whether `path` is one of the app's own drawings, not a file opened from elsewhere.
+static func in_gallery(path: String) -> bool:
+	return path.get_base_dir() == "user://drawings"
+
+
+## Where a drawing's small picture is kept: beside it in the gallery, else in the app's
+## own data, so nothing is written next to the user's files.
+static func thumbnail_of(path: String) -> String:
+	return path.get_basename() + ".png" if in_gallery(path) else "user://thumbs/%08x.png" % path.hash()
 
 
 ## A drawing's file by its name: .can, or the .dgc kept before it.
@@ -90,7 +102,7 @@ static func _save_can(path: String, doc: Dictionary, manifest: Dictionary) -> Er
 	if err != OK:
 		return err
 	var parts := [["mimetype", CAN_MIME.to_ascii_buffer()], ["manifest.json", JSON.stringify(manifest, "\t").to_utf8_buffer()]]
-	var thumb := path.get_basename() + ".png"
+	var thumb := thumbnail_of(path.trim_suffix(".tmp"))
 	if FileAccess.file_exists(thumb):
 		parts.append(["thumbnail.png", FileAccess.get_file_as_bytes(thumb)])
 	parts.append(["document.bin", var_to_bytes(doc)])
@@ -211,7 +223,7 @@ static func load(path: String) -> Dictionary:
 		if f == null:
 			return {}
 		doc = f.get_var()
-	if not doc is Dictionary or doc.get("format") != FORMAT or int(doc.get("version", 0)) > VERSION:
+	if not doc is Dictionary or not doc.get("format") in [FORMAT, OLD_FORMAT] or int(doc.get("version", 0)) > VERSION:
 		return {}
 	var pages := []
 	for page in (doc["pages"] if doc.has("pages") else [doc]):

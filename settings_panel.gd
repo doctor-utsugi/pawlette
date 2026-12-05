@@ -20,7 +20,8 @@ const PAGE_WIDTH := 1100.0  # dp, the tablet's two columns at most
 const COLUMNS_FROM := 780.0  # dp of room for a second column
 const SEGMENTS := 5  # more values than this, or longer names than SEGMENT_CHARS, open a list
 const SEGMENT_CHARS := 30
-const SECTION_ICONS := {"Pen": "pen-tool", "Interface": "layout-dashboard", "Canvas": "file-plus", "Files": "save", "Keys and toolbar": "keyboard"}
+var option_sections: Array = []  # every tool option section there is, as "Tool/Section"
+const SECTION_ICONS := {"View": "eye", "Pen": "pen-tool", "Interface": "layout-dashboard", "Canvas": "file-plus", "Files": "save", "Keys and toolbar": "keyboard"}
 var _desktop := false
 var _columns := 1
 var _sections: VBoxContainer
@@ -75,6 +76,7 @@ func open(s: Settings, scale: float, desktop := false) -> void:
 	_toggle(box, "Left-handed layout", "interface", "left_handed")
 	_toggle(box, "Side panels slide in and out", "interface", "animations")
 	_toggle(box, "Status line", "interface", "show_hud")
+	_view_cards()
 
 	box = _card("Canvas", "Page")
 	_choice(box, "New page size", "canvas", "page_width", [2480, 2894, 2079, 3000],
@@ -165,6 +167,24 @@ func _sync_rows(box: VBoxContainer) -> void:
 				print("PENSYNC folder=%s" % path))
 			picker.open(Settings.sync_folder(settings), ui_scale))
 		folder.add_child(pick)
+
+
+## A card per tool with a switch for each section of its options.
+func _view_cards() -> void:
+	var cards := {}
+	for key: String in option_sections:
+		var tool := key.get_slice("/", 0)
+		if not cards.has(tool):
+			cards[tool] = _card("View", tool)
+		var b := SwitchButton.of(not key in settings.get_value("interface", "hidden_sections"), (Vector2(42, 24) if _desktop else Vector2(54, 32)) * ui_scale)
+		b.set_meta("ui_name", "Set_section_" + key.replace("/", "_").replace(" ", "_"))
+		b.toggled.connect(func(on: bool) -> void:
+			var hidden: Array = (settings.get_value("interface", "hidden_sections") as Array).duplicate()
+			hidden.erase(key)
+			if not on:
+				hidden.append(key)
+			settings.set_value("interface", "hidden_sections", hidden))
+		_row(cards[tool], key.get_slice("/", 1)).add_child(b)
 
 
 ## The window and its two halves; returns the width left for the cards, in px.

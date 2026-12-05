@@ -1,5 +1,5 @@
 class_name QuickDock
-extends VBoxContainer
+extends Node
 
 ## Folding sections of the layer dock, as CSP's palettes have them:
 ## QUICK ACCESS, the user's own buttons (any action, picked in the toolbar
@@ -20,27 +20,34 @@ var _size_head: Button
 var _size_grid: HFlowContainer
 
 
-func setup(m: Node, scale: float) -> void:
+func setup(m: Node, scale: float, sections: DockSections) -> void:
 	main = m
 	ui_scale = scale
-	add_theme_constant_override("separation", 0)
-	_quick_head = _head("QUICK ACCESS", "Quick_head")
+	_quick_head = _head("Quick access", "Quick_head")
 	_quick_grid = HFlowContainer.new()
-	_quick_grid.visible = false
-	add_child(_quick_grid)
-	_quick_head.pressed.connect(_fold.bind(_quick_head, _quick_grid))
-	_auto_head = _head("AUTO ACTIONS", "Auto_head")
+	_add_section(sections, "quick", _quick_head, _quick_grid)
+	_quick_grid.gui_input.connect(_on_quick_input.bind(_quick_grid))
+	_auto_head = _head("Auto actions", "Auto_head")
 	_auto_box = VBoxContainer.new()
-	_auto_box.visible = false
-	add_child(_auto_box)
-	_auto_head.pressed.connect(_fold.bind(_auto_head, _auto_box))
-	_size_head = _head("BRUSH SIZE", "Size_head")
+	_add_section(sections, "auto", _auto_head, _auto_box)
+	_size_head = _head("Brush size", "Size_head")
 	_size_grid = HFlowContainer.new()
-	_size_grid.visible = false
-	add_child(_size_grid)
-	_size_head.pressed.connect(_fold.bind(_size_head, _size_grid))
+	_add_section(sections, "size", _size_head, _size_grid)
 	_build_sizes()
 	refresh()
+
+
+func _add_section(sections: DockSections, key: String, head: Button, body: Control) -> void:
+	body.visible = false
+	sections.add(key, head).add_child(body)
+	sections.watch(key, body)
+	head.pressed.connect(_fold.bind(head, body))
+
+
+func _on_quick_input(e: InputEvent, on: Control) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
+		KnobMenu.open(on, [["Choose these buttons...", main._run_action.bind("quick_access_edit")]])
+		on.accept_event()
 
 
 ## CSP's brush size palette: the user's own sizes, one added from the size in use, any taken away.
@@ -100,13 +107,9 @@ func _dot(px: int) -> Texture2D:
 func _head(text: String, ui_name: String) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.flat = true
-	b.theme_type_variation = "Caption"
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.focus_mode = Control.FOCUS_NONE
+	UiTheme.dock_head(b)
 	b.icon = UiTheme.icon("chevron-right")
 	b.set_meta("ui_name", ui_name)
-	add_child(b)
 	return b
 
 
@@ -115,17 +118,6 @@ func _fold(head: Button, body: Control) -> void:
 	head.icon = UiTheme.icon("chevron-down" if body.visible else "chevron-right")
 	main._layout.call_deferred()
 	main._report_buttons.call_deferred()
-
-
-## Which of the sections are open, for a workspace to keep and bring back.
-func folds() -> Dictionary:
-	return {"quick": _quick_grid.visible, "auto": _auto_box.visible, "size": _size_grid.visible}
-
-
-func set_folds(d: Dictionary) -> void:
-	for pair in [["quick", _quick_head, _quick_grid], ["auto", _auto_head, _auto_box], ["size", _size_head, _size_grid]]:
-		if d.has(pair[0]) and bool(d[pair[0]]) != pair[2].visible:
-			_fold(pair[1], pair[2])
 
 
 func open_auto() -> void:
@@ -162,7 +154,8 @@ func refresh() -> void:
 	_clear(_quick_grid)
 	for action: String in main.settings.get_value("interface", "quick_access"):
 		if icons.has(action):
-			_icon_button(main.ACTIONS.get(action, action.capitalize()), icons[action], "Q_" + action, main._run_action.bind(action), _quick_grid)
+			var b := _icon_button(main.ACTIONS.get(action, action.capitalize()), icons[action], "Q_" + action, main._run_action.bind(action), _quick_grid)
+			b.gui_input.connect(_on_quick_input.bind(b))
 	if not main.desktop:  # a desktop edits it from the menus (Quick access...), with the other options
 		_icon_button("Edit the quick access buttons", "settings", "Quick_edit", main._run_action.bind("quick_access_edit"), _quick_grid)
 	_clear(_auto_box)

@@ -21,10 +21,10 @@ mod upscale;
 
 use godot::prelude::*;
 
-struct DigicanvaCore;
+struct PawletteCore;
 
 #[gdextension]
-unsafe impl ExtensionLibrary for DigicanvaCore {}
+unsafe impl ExtensionLibrary for PawletteCore {}
 
 const CELL: f32 = 32.0;
 /// Segment index marking a single-sample stroke, which has a point but no segment.
@@ -2900,7 +2900,7 @@ impl Formats {
 
     /// A Photoshop document with layers: `layers` is an Array of
     /// Dictionaries {"name", "rgba" (RGBA8, page-sized), "opacity" (0..1),
-    /// "visible", "blend" (a Digicanva blend name), "clipped", and for a
+    /// "visible", "blend" (a Pawlette blend name), "clipped", and for a
     /// folder "divider" (1: the folder's own record, 3: its end marker, both
     /// without pixels)}, bottom first; `composite` is the flattened page.
     /// Channels are stored raw.

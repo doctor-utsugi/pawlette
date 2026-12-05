@@ -246,10 +246,11 @@ func _fill() -> void:
 			_installed_card(m)
 		_line_under.text = "%d on this device, %s." % [here.size(), Plugins.readable_size(total)]
 		_footer.text = "Deleting a plugin never touches your drawings."
+		_line_under.visible = true
 		if here.is_empty():
 			_words("No plugin installed. Browse to get one.")
 		return
-	_line_under.text = "Downloaded once, then they work offline."
+	_line_under.visible = false
 	var url := PluginStore.catalog_url()
 	_footer.text = "From " + url.trim_prefix("https://").get_base_dir() if url != "" else ""
 	var have := {}

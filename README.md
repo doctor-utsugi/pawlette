@@ -19,7 +19,7 @@ Pawlette is paid software whose source code you may build for your own use
 
 ```
 cd native && cargo build --release      # the Rust extension (Rust stable)
-cp target/release/libdigicanva_core.so ../bin/libdigicanva_core.linux.x86_64.so
+cp target/release/libpawlette_core.so ../bin/libpawlette_core.linux.x86_64.so
 godot --headless --path . --export-release Linux build/pawlette.x86_64
 ```
 
@@ -29,7 +29,7 @@ Windows and macOS are built the same way with the "Windows Desktop" and
 ## Files
 
 Drawings are kept in Pawlette's own format, `.can`: a zip holding
-`mimetype` (`application/x-digicanva`), a readable `manifest.json` (each
+`mimetype` (`application/x-pawlette`), a readable `manifest.json` (each
 page's size and layers), the gallery's `thumbnail.png`, and `document.bin`,
 the drawing whole. Drawings made before it stay `.dgc` (the same drawing as
 a zstd-compressed Godot Variant) and open as before; see `document.gd`.

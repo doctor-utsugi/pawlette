@@ -17,7 +17,7 @@ var _pressed_beside := false
 ## `beside`: the slider it opened from, on screen; the palette stands under it,
 ## or over it when it sits low in the window. Sizes past `most` are left out.
 func open(beside: Rect2, current: float, most: float, touch: float, ui_scale: float) -> void:
-	color = Color(0, 0, 0, 0.18)
+	color = Color(0, 0, 0, 0)  # only catches the press beside; nothing dims
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
 	gui_input.connect(_on_backdrop_input)

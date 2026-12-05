@@ -805,17 +805,22 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 			b.set_meta("tint", box)
 	else:
 		row.add_theme_constant_override("separation", 0)
+	var holder := Control.new()  # square for every document; the page's shape sits in its middle
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.custom_minimum_size = Vector2(side, side)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(holder)
 	var frame := Panel.new()
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.custom_minimum_size = Vector2(side, side)
-	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	frame.size = LayerThumb.fit(main.view.page_size, Vector2(side, side))
+	frame.position = ((Vector2(side, side) - frame.size) * 0.5).round()
 	var fbox := StyleBoxFlat.new()
 	fbox.bg_color = main.view.paper
 	fbox.border_color = UiTheme.ACCENT if on else UiTheme.EDGE
 	fbox.set_border_width_all(roundi((3 if on else 1) * ui_scale))
 	fbox.set_corner_radius_all(roundi(6 * ui_scale))
 	frame.add_theme_stylebox_override("panel", fbox)
-	row.add_child(frame)
+	holder.add_child(frame)
 	var tex: Control
 	if layer.kind == "folder":
 		var icon := TextureRect.new()
@@ -840,7 +845,7 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 		shut.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		shut.size = Vector2(18, 18) * ui_scale
 		shut.position = Vector2(side - 22 * ui_scale, 4 * ui_scale)
-		frame.add_child(shut)
+		holder.add_child(shut)
 	var kind_icon: String = KIND_ICONS.get(layer.kind, "")
 	if kind_icon != "":  # what kind of layer, in the corner: lines that stay lines, or pixels
 		var badge := Panel.new()
@@ -859,7 +864,7 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 		kicon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		kicon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(3 * ui_scale))
 		badge.add_child(kicon)
-		frame.add_child(badge)
+		holder.add_child(badge)
 	if layer.locked or layer.alpha_lock:  # a lock says so on the thumbnail, as a hidden layer's shut eye does
 		var lock := TextureRect.new()
 		lock.texture = UiTheme.icon("lock")
@@ -869,7 +874,7 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 		lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lock.size = Vector2(18, 18) * ui_scale
 		lock.position = Vector2(4 * ui_scale, side - 22 * ui_scale)
-		frame.add_child(lock)
+		holder.add_child(lock)
 	if open:
 		# Its name over its opacity, and its eye at the end: what the open drawer has room for.
 		var info := VBoxContainer.new()
@@ -943,7 +948,7 @@ func _add_layer_menu(from: Button) -> void:
 		_add_popup.add_theme_constant_override("h_separation", roundi(14 * ui_scale))
 		add_child(_add_popup)
 		var kinds := [["Raster", "brush", main._menu_command.bind("@raster")], ["Vector", "spline", main._menu_command.bind("add_layer")],
-				["3D reference", "person-standing", main._add_pose_layer], ["Panel", "layout-dashboard", main._add_frames_layer],
+				["3D reference", "person-standing", main._new_pose_layer], ["Panel", "layout-dashboard", main._add_frames_layer],
 				["Adjustment", "sliders-horizontal", main._add_adjust_layer], ["Fill", "paint-bucket", main._run_action.bind("add_fill_layer")],
 				["Gradient", "blend", main._run_action.bind("add_gradient_layer")]]
 		for k in kinds.size():

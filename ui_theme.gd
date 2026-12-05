@@ -226,6 +226,12 @@ static func _build_rest(t: Theme, scale: float) -> Theme:
 	t.set_color("font_pressed_color", "Button", Color.WHITE)
 	t.set_color("font_hover_pressed_color", "Button", Color.WHITE)
 	t.set_color("font_disabled_color", "Button", DIM)
+	# A switch that is on turns only the switch accent: its row's dark words stay readable.
+	for state: Array in [["pressed", "normal"], ["hover_pressed", "hover"]]:
+		t.set_stylebox(state[0], "CheckButton", t.get_stylebox(state[1], "Button"))
+	for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
+		t.set_color(state, "CheckButton", TEXT)
+	t.set_color("button_checked_color", "CheckButton", ACCENT)
 
 	t.set_stylebox("panel", "PanelContainer", _box(PANEL, roundi(10 * scale), 8.0 * scale))
 	# Docked panels and what takes their place: square, flush, a hairline
@@ -426,8 +432,24 @@ static func _dock(color: Color, scale: float) -> StyleBoxFlat:
 ## covering the window) takes the right dock's place ("sheet") or the whole
 ## work area ("page"). A tap outside a sheet closes it, as a tap outside a
 ## menu does.
+## One section of a side dock as a card of its own, so that no section runs into the next.
+## The fill of a section's bar, in both side panels: a step off the dock's own.
+static func bar_color() -> Color:
+	return DOCK.lightened(0.09) if dark else DOCK.darkened(0.07)
+
+
+## A dock section's title: dark words, not a small grey caption.
+static func dock_head(b: Button) -> void:
+	b.theme_type_variation = ""
+	b.flat = true
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.focus_mode = Control.FOCUS_NONE
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
+		b.add_theme_color_override(state, TEXT)
+
+
 static func place(root: Control, panel: Control, how := "sheet") -> void:
-	if how == "dialog":
+	if how in ["dialog", "question"]:
 		# A question to answer before going on: centred on the window at its
 		# own size, the rest dimmed behind it (not docked beside the page).
 		panel.theme_type_variation = "Dialog"
@@ -436,7 +458,15 @@ static func place(root: Control, panel: Control, how := "sheet") -> void:
 		var view := root.get_viewport_rect().size
 		panel.size = panel.get_combined_minimum_size().min(view)
 		panel.position = ((view - panel.size) * 0.5).round()
-		backdrop(root)
+		if how == "dialog":
+			backdrop(root)
+		else:
+			var dim := ColorRect.new()
+			dim.color = Color(0, 0, 0, 0.35)
+			dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			root.add_child(dim)
+			root.move_child(dim, 0)
+			dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		return
 	if how == "page" and window_scale > 0.0:
 		for c in root.get_children():

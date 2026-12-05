@@ -8,8 +8,10 @@ const DIR := "user://unsaved"
 
 
 ## Where the draft of the drawing at `path` goes; the same extension, so the same format.
+## A file opened from outside the gallery is told from others of its name by its path.
 static func of(path: String) -> String:
-	return DIR.path_join(path.get_file())
+	var mark := "" if Document.in_gallery(path) else "%08x " % path.hash()
+	return DIR.path_join(mark + path.get_file())
 
 
 static func has(path: String) -> bool:
@@ -23,7 +25,12 @@ static func drop(path: String) -> void:
 
 ## The draft becomes the drawing.
 static func commit(path: String) -> Error:
-	return DirAccess.rename_absolute(of(path), path)
+	if DirAccess.rename_absolute(of(path), path) == OK:
+		return OK
+	var err := DirAccess.copy_absolute(of(path), path)  # another disk: a rename does not cross
+	if err == OK:
+		drop(path)
+	return err
 
 
 static func move(from: String, to: String) -> void:

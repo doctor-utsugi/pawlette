@@ -8,6 +8,12 @@ extends Control
 var layer: Layer
 
 
+## The thumbnail's box: the document's shape within `room`, never a sliver.
+static func fit(page: Vector2, room: Vector2) -> Vector2:
+	var k := minf(room.x / page.x, room.y / page.y)
+	return (page * k).max(room * 0.3).round()
+
+
 func show_layer(l: Layer) -> void:
 	layer = l
 	material = Layer.premul_material()

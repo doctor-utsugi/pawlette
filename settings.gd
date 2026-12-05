@@ -33,6 +33,8 @@ const DEFAULTS := {
 		"animations": true,  # the side docks slide in and out
 		"show_tools": true,  # the tool dock; put away from the top bar for room to draw
 		"show_layers": true,  # the layer and colour dock
+		"hidden_sections": [],  # tool option sections put away, as "Tool/Section"
+		"color_folded": false,  # the colour area showing only the two colours
 		"color_split": 0.0,  # no longer read: the grip only shows or folds the wheel (color_wheel)
 		"color_wheel": false,  # folded: more brushes show; the grip unfolds it
 		"eraser": "Hard",  # the eraser picked from its list, by name
@@ -42,6 +44,8 @@ const DEFAULTS := {
 		"layout": "auto",  # "tablet", "desktop" (menu bar, docked panels) or "auto": desktop off mobile
 		"workspaces": {},  # CSP's workspaces the user kept: name -> the interface keys and folded sections (see main.gd's WORKSPACE_KEYS)
 		"workspace": "",  # the one last brought back or saved, shown picked
+		"dock_order": [],  # the right dock's sections, by key, as the user arranged them
+		"dock_folds": {},  # key -> whether that section is open
 		"key_presets": {},  # the user's own key sets: name -> chord -> action (see ShortcutsPanel)
 	},
 	# CSP's modifier key settings: what a press does with a key held, for
@@ -119,6 +123,7 @@ const DEFAULTS := {
 		"onion_step": 0.6,  # each cel further away this much fainter than the one nearer
 		"onion_mode": "color",  # CSP's colour mode: "color" (tinted), "half" (its own colours half tinted) or "mono" (grey)
 	},
+	"updates": {"skipped": ""},  # the version the user asked not to be told about again
 	"files": {
 		"gif_plays": 0,  # CSP's GIF loop count: how many times an exported GIF plays (0: forever)
 		"autosave_delay": 2.0,
@@ -133,11 +138,18 @@ const DEFAULTS := {
 		"export_presets": [],  # CSP's export presets: {name, format, scale, area, watermark}
 		"last_export": "png",  # the format a new preset keeps  # text stamped in a corner of exported pictures; "" for none
 		"sync": false,  # two-way with sync_folder, see Sync
-		"sync_folder": "",  # "" is Documents/DigiCanva (the app's name before Pawlette: drawings already synced there)
+		"sync_folder": "",  # "" is Documents/Pawlette
 	},
 	"pose": {
 		"library": {},  # the user's 3D poses: name -> {joint: Quaternion}
-		"favorites": [],  # the 3D galleries' starred entries, "kind:id" (body, hand, anim, props, models, mine)
+		"folded": ["light", "scene", "look"],  # the 3D panel's blocks put away
+		# The 3D galleries' starred entries, "kind:id" (body, hand, anim, props, models, mine).
+		# Until the user stars or unstars one: some of the app's own figures and poses.
+		"favorites": ["models:free_man", "models:free_woman", "models:free_anime_man", "models:free_anime_woman", "models:free_chibi",
+				"body:free_callharvey3d_sittingdefault", "body:free_callharvey3d_sittingnatural", "body:free_callharvey3d_sittinglegscrossed",
+				"body:free_callharvey3d_lotus", "body:free_wolgade_sit_on_ground_01", "body:free_elvs_yoga_star_pose_1",
+				"body:free_callharvey3d_archer_square_stance", "body:free_joachip_tennis_serve", "body:free_henny_cyclist_normal",
+				"body:free_culturalibre_floating"],
 		"mine": [],  # the user's own poses for PoseForge's figures: {id, name, set, bones, png (base64 thumbnail)}
 	},
 	# The user's own brushes, as Brush.to_dict() writes them.
@@ -350,12 +362,15 @@ func chord_for(action: String) -> String:
 	return ""
 
 
-## Where drawings sync to: the chosen folder, or Documents/DigiCanva.
+## Where drawings sync to: the chosen folder, or Documents/Pawlette.
 static func sync_folder(s: Settings) -> String:
 	var chosen: String = s.get_value("files", "sync_folder")
 	if chosen != "":
 		return chosen
-	return OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).path_join("DigiCanva")
+	var docs := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+	var now := docs.path_join("Pawlette")
+	var old := docs.path_join("DigiCanva")  # drawings synced before the rename stay found
+	return old if DirAccess.dir_exists_absolute(old) and not DirAccess.dir_exists_absolute(now) else now
 
 
 ## The chord an action has out of the box ("" for none).

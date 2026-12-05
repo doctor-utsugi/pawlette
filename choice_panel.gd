@@ -8,6 +8,7 @@ extends Control
 signal chosen(answer: String)
 
 var cancel := ""
+var blurred := true  # false: what is behind is only dimmed, still readable
 
 
 ## `answers`: [label, answer, ui_name, icon] each.
@@ -45,7 +46,7 @@ func open(heading: String, text: String, answers: Array, ui_scale: float, cancel
 	_add_answers(box, answers, ui_scale)
 	await get_tree().process_frame
 	panel.reset_size()
-	UiTheme.place(self, panel, "dialog")
+	UiTheme.place(self, panel, "dialog" if blurred else "question")
 
 
 ## Few and short answers share a row (the expected one last, a destructive one apart); more are listed.

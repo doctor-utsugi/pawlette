@@ -8,11 +8,21 @@ extends Control
 
 signal closed
 
+## The tabs: each category's key (also in its button's ui_name), words and sign.
+const TABS := [["Size and ink", "Ink", "brush"], ["Dynamics", "Dynamics", "audio-waveform"], ["Colour", "Colour", "palette"],
+		["Tip", "Tip", "pen-tool"], ["Dual brush", "Dual brush", "merge"], ["Scatter", "Scatter", "sparkles"],
+		["Texture", "Texture", "grid-3x3"], ["Import and save", "Save", "save"]]
+const SLIDER_SIGNS := {"BS_size": "circle", "BS_opacity": "blend", "BS_hardness": "circle-dot", "BS_flow": "droplet",
+		"BS_spacing": "unfold-horizontal", "BS_grain": "grid-3x3"}
+
 static var open_section := "Size and ink"  # the category showing, kept between openings
 var main: Node
 var ui_scale := 1.0
 var _name: LineEdit
 var _panel: PanelContainer
+var _scroll: ScrollContainer
+var _preview: BrushPreview
+var _previewed := 0
 
 
 func open(canvas: Node, scale: float) -> void:
@@ -25,107 +35,75 @@ func open(canvas: Node, scale: float) -> void:
 	_panel = panel
 	add_child(panel)
 	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", roundi(8 * scale))
 	panel.add_child(outer)
 	var scroll := ScrollContainer.new()
+	_scroll = scroll
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(340, minf(700, size.y / scale - 110)) * scale
-	outer.add_child(scroll)
+	scroll.custom_minimum_size = Vector2(minf(400.0, size.x / scale - 40.0), 140) * scale
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_theme_constant_override("separation", roundi(4 * scale))  # eight section headers, one open, all in sight
+	box.add_theme_constant_override("separation", roundi(8 * scale))
 	scroll.add_child(box)
-	var title := Label.new()
-	title.text = "Brush settings"
-	title.theme_type_variation = "Heading"
-	box.add_child(title)
+	# On a tall window what is above the categories stays put; on a short one
+	# it scrolls with them, or they would have no room left.
+	var room: float = UiTheme.sheet_rect.size.y if UiTheme.sheet_rect.size.y > 0.0 else size.y
+	var top: VBoxContainer = outer
+	if room / scale < 700.0:
+		outer.add_child(scroll)
+		top = box
 	var b: Brush = main.current_brush
-	var sub := Label.new()
-	sub.text = (b.title if b else "The pen") + " — changes apply to the pen at once"
-	sub.theme_type_variation = "Caption"
-	box.add_child(sub)
-	if b and b.custom:  # the user's own: its name and the group it is listed under (a built-in one stays where it came)
-		_caption(box, "NAME AND GROUP")
-		var name_row := HBoxContainer.new()
-		box.add_child(name_row)
-		var title_edit := LineEdit.new()
-		title_edit.text = b.title
-		title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		title_edit.set_meta("ui_name", "BS_title")
-		var rename := func(_t: String = "") -> void:
-			if not main._rename_brush(b, title_edit.text):
-				title_edit.text = b.title
-		title_edit.text_submitted.connect(rename)
-		title_edit.focus_exited.connect(rename)
-		name_row.add_child(title_edit)
-		var tab := Button.new()
-		tab.focus_mode = Control.FOCUS_NONE
-		tab.set_meta("ui_name", "BS_group")
-		var tabs: Array = main.BRUSH_TABS + ["Mine"]
-		var tab_label := func() -> void: tab.text = "In: " + (b.category if b.category in main.BRUSH_TABS else "Mine")
-		tab_label.call()
-		tab.pressed.connect(func() -> void:
-			var now: String = b.category if b.category in main.BRUSH_TABS else "Mine"
-			PickPanel.of(self, "Brush group", tabs, [], now, func(v: String) -> void:
-				main._list_brush_under(b, v)
-				tab_label.call()))
-		name_row.add_child(tab)
-	# Ways of drawing to start from, as the popular pens draw, and the brush
-	# back to its defaults: each laid over the pen, and the panel shown again.
-	_caption(box, "START FROM")
-	var feels := HFlowContainer.new()
-	box.add_child(feels)
-	for key: String in Brush.FEELS:
-		var feel: Dictionary = Brush.FEELS[key]
-		var fb := Button.new()
-		fb.text = feel["title"]
-		fb.icon = UiTheme.icon(feel["icon"])
-		fb.focus_mode = Control.FOCUS_NONE
-		fb.set_meta("ui_name", "BS_feel_" + key)
-		fb.pressed.connect(func() -> void:
-			main._apply_feel(key)
-			_reopen.call_deferred())
-		feels.add_child(fb)
-	var reset := Button.new()
-	reset.text = "Back to its defaults"
-	reset.icon = UiTheme.icon("rotate-ccw")
-	reset.focus_mode = Control.FOCUS_NONE
-	reset.set_meta("ui_name", "BS_reset")
-	reset.pressed.connect(func() -> void:
-		main._reset_brush()
-		_reopen.call_deferred())
-	feels.add_child(reset)
-	# CSP's sub tool detail: categories, one open at a time, so the whole of
-	# it fits (all of it in one list ran 30 controls past the screen's edge).
+	_header(top, b)
+	_starts(top)
 	var sections := {}
 	var heads := {}
-	for name in ["Size and ink", "Dynamics", "Colour", "Tip", "Dual brush", "Scatter", "Texture", "Import and save"]:
+	var tabs := GridContainer.new()
+	tabs.columns = 4
+	top.add_child(tabs)
+	var group := ButtonGroup.new()
+	for spec: Array in TABS:
 		var head := Button.new()
-		head.text = name.to_upper()
-		head.flat = true
-		head.theme_type_variation = "Caption"
-		head.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		head.text = spec[1]
+		head.icon = UiTheme.icon(spec[2])
+		head.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		head.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		head.toggle_mode = true
+		head.button_group = group
 		head.focus_mode = Control.FOCUS_NONE
-		head.set_meta("ui_name", "BS_section_" + name.replace(" ", "_"))
-		box.add_child(head)
+		head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.custom_minimum_size.y = 52 * scale
+		head.add_theme_font_size_override("font_size", UiTheme.font_px(10, scale))
+		_white_when_on(head)
+		head.set_meta("ui_name", "BS_section_" + String(spec[0]).replace(" ", "_"))
+		tabs.add_child(head)
+		heads[spec[0]] = head
+	if top == outer:
+		outer.add_child(scroll)
+	for spec: Array in TABS:
 		var sec := VBoxContainer.new()
-		sec.add_theme_constant_override("separation", roundi(8 * scale))
+		sec.add_theme_constant_override("separation", roundi(6 * scale))
 		box.add_child(sec)
-		sections[name] = sec
-		heads[name] = head
-	for name in sections:
-		heads[name].pressed.connect(func() -> void:
-			open_section = name
-			for k in sections:
+		sections[spec[0]] = sec
+	if not sections.has(open_section):
+		open_section = "Size and ink"
+	for key: String in sections:
+		sections[key].visible = key == open_section
+		heads[key].set_pressed_no_signal(key == open_section)
+		heads[key].pressed.connect(func() -> void:
+			open_section = key
+			for k: String in sections:
 				sections[k].visible = k == open_section
-				heads[k].icon = UiTheme.icon("chevron-down" if k == open_section else "chevron-right")
-			_fit.call_deferred())
-		sections[name].visible = name == open_section
-		heads[name].icon = UiTheme.icon("chevron-down" if name == open_section else "chevron-right")
+			if top == outer:
+				_scroll.scroll_vertical = 0
+			main._report_buttons.call_deferred())
 	var sec_ink: VBoxContainer = sections["Size and ink"]
 	var sec_dyn: VBoxContainer = sections["Dynamics"]
 	var sec_save: VBoxContainer = sections["Import and save"]
-	# [label, ui_name, min, max, suffix, now, set]
+	var sec_colour: VBoxContainer = sections["Colour"]
 	var p: Brush = main.pen_paint
+	_ink_or_paint(sec_ink, p)
+	# [label, ui_name, min, max, suffix, now, set]
 	for row in [
 			["Size", "BS_size", 1.0, 300.0, " px", main.pen_width, func(v: float) -> void:
 				main.pen_width = v
@@ -155,13 +133,14 @@ func open(canvas: Node, scale: float) -> void:
 		s.max_value = row[3]
 		s.suffix = row[4]
 		s.value = row[5]
-		s.custom_minimum_size.y = 34 * scale
+		s.custom_minimum_size.y = 42 * scale
+		if SLIDER_SIGNS.has(row[1]):
+			s.icon = UiTheme.icon(SLIDER_SIGNS[row[1]])
 		s.set_meta("ui_name", row[1])
 		s.value_changed.connect(row[6])
 		(sec_dyn if row[1] in ["BS_stab", "BS_post", "BS_tilt", "BS_speed", "BS_speed_opacity", "BS_min", "BS_taper_in", "BS_taper_out"] else sec_ink).add_child(s)
-	# Two to a row where they go together: the section fits beside its
-	# neighbours' headers with the opacity curve open.
-	_pair_up(sec_dyn, [["BS_taper_in", "BS_taper_out"], ["BS_stab", "BS_post"], ["BS_tilt", "BS_speed"]])
+	# Two to a row where they go together.
+	_pair_up(sec_dyn, [["BS_taper_in", "BS_taper_out"], ["BS_stab", "BS_post"]])
 	_more_rows(sec_ink, sec_dyn, b)
 	# CSP 4.0's velocity graph: slow to fast across, how much of the speed effect up.
 	var speed_cap := Label.new()
@@ -186,17 +165,6 @@ func open(canvas: Node, scale: float) -> void:
 			print("PENBRUSH taper_affects=%d" % v)
 			affects_label.call()))
 	sec_dyn.add_child(affects)
-	# Paint brushes (soft, grainy) need the paint path; ink stays crisp.
-	var paint := Button.new()
-	paint.text = "Paint brush (soft edges, flow builds up)"
-	paint.toggle_mode = true
-	paint.button_pressed = p.paint
-	paint.focus_mode = Control.FOCUS_NONE
-	paint.set_meta("ui_name", "BS_paint")
-	paint.toggled.connect(func(on: bool) -> void:
-		p.paint = on
-		p.pressure_flow = on)
-	sec_ink.add_child(paint)
 	var aa := Button.new()
 	aa.focus_mode = Control.FOCUS_NONE
 	aa.set_meta("ui_name", "BS_antialias")
@@ -208,6 +176,9 @@ func open(canvas: Node, scale: float) -> void:
 			print("PENBRUSH antialias=%d" % v)
 			aa_label.call()))
 	sec_ink.add_child(aa)
+	_switch(sec_ink, "Size on screen", "As wide at any zoom", "BS_screen_size", p.screen_size, func(on: bool) -> void:
+		p.screen_size = on
+		print("PENBRUSH screen_size=%s" % on))
 	var mag := Button.new()
 	mag.focus_mode = Control.FOCUS_NONE
 	mag.set_meta("ui_name", "BS_magnet")
@@ -218,8 +189,11 @@ func open(canvas: Node, scale: float) -> void:
 			p.magnet = v
 			print("PENBRUSH magnet=%d" % v)
 			mag_label.call()))
-	sec_ink.add_child(mag)
-	_slider(sec_ink, "Magnet reach (0: by strength)", "BS_magnet_range", 0.0, 200.0, " px", p.magnet_range, func(v: float) -> void: p.magnet_range = v)
+	sec_dyn.add_child(mag)
+	_slider(sec_dyn, "Magnet reach (0: by strength)", "BS_magnet_range", 0.0, 200.0, " px", p.magnet_range, func(v: float) -> void: p.magnet_range = v)
+	_switch(sec_dyn, "Keep spraying", "While the pen is held still", "BS_sprays", p.sprays, func(on: bool) -> void:
+		p.sprays = on
+		print("PENBRUSH sprays=%s" % on))
 	var bl := Button.new()
 	bl.focus_mode = Control.FOCUS_NONE
 	bl.set_meta("ui_name", "BS_blend")
@@ -231,57 +205,7 @@ func open(canvas: Node, scale: float) -> void:
 			p.blend = v
 			print("PENBRUSH blend=%s" % v)
 			bl_label.call()))
-	sec_ink.add_child(bl)
-	var tp := Button.new()
-	tp.text = "Texture fades as the pen presses"
-	tp.toggle_mode = true
-	tp.button_pressed = p.texture_pressure
-	tp.focus_mode = Control.FOCUS_NONE
-	tp.set_meta("ui_name", "BS_texture_pressure")
-	tp.toggled.connect(func(on: bool) -> void:
-		p.texture_pressure = on
-		print("PENBRUSH texture_pressure=%s" % on))
-	sec_ink.add_child(tp)
-	var sp := Button.new()
-	sp.text = "Keeps spraying while the pen is held still"
-	sp.toggle_mode = true
-	sp.button_pressed = p.sprays
-	sp.focus_mode = Control.FOCUS_NONE
-	sp.set_meta("ui_name", "BS_sprays")
-	sp.toggled.connect(func(on: bool) -> void:
-		p.sprays = on
-		print("PENBRUSH sprays=%s" % on))
-	sec_ink.add_child(sp)
-	var ss := Button.new()
-	ss.text = "Size on screen (as wide at any zoom)"
-	ss.toggle_mode = true
-	ss.button_pressed = p.screen_size
-	ss.focus_mode = Control.FOCUS_NONE
-	ss.set_meta("ui_name", "BS_screen_size")
-	ss.toggled.connect(func(on: bool) -> void:
-		p.screen_size = on
-		print("PENBRUSH screen_size=%s" % on))
-	sec_ink.add_child(ss)
-	var ao := Button.new()
-	ao.text = "Do not cross the lines (raster: stays in the area begun in)"
-	ao.toggle_mode = true
-	ao.button_pressed = p.anti_overflow
-	ao.focus_mode = Control.FOCUS_NONE
-	ao.set_meta("ui_name", "BS_anti_overflow")
-	ao.toggled.connect(func(on: bool) -> void:
-		p.anti_overflow = on
-		print("PENBRUSH anti_overflow=%s" % on))
-	sec_ink.add_child(ao)
-	var il := Button.new()
-	il.text = "Colour inside the lines (raster): colour follows the pen and stops at lines"
-	il.toggle_mode = true
-	il.button_pressed = p.inside_lines
-	il.focus_mode = Control.FOCUS_NONE
-	il.set_meta("ui_name", "BS_inside_lines")
-	il.toggled.connect(func(on: bool) -> void:
-		p.inside_lines = on
-		print("PENBRUSH inside_lines=%s" % on))
-	sec_ink.add_child(il)
+	sec_colour.add_child(bl)
 	var mix := Button.new()
 	var mix_label := func() -> void: mix.text = "Colour mixing: " + {"": "off", "blend": "blend with the canvas", "running": "running colour", "smear": "smear"}[p.mix_mode]
 	mix_label.call()
@@ -291,38 +215,36 @@ func open(canvas: Node, scale: float) -> void:
 		PickPanel.of(self, "Colour mixing", ["", "blend", "running", "smear"], ["Off", "Blend with the canvas", "Running colour", "Smear"], p.mix_mode, func(v: String) -> void:
 			p.mix_mode = v
 			mix_label.call()))
-	sec_ink.add_child(mix)
-	_slider(sec_ink, "Amount of paint", "BS_mix_amount", 0.0, 100.0, "%", p.mix_amount * 100.0, func(v: float) -> void: p.mix_amount = v / 100.0)
+	sec_colour.add_child(mix)
+	_slider(sec_colour, "Amount of paint", "BS_mix_amount", 0.0, 100.0, "%", p.mix_amount * 100.0, func(v: float) -> void: p.mix_amount = v / 100.0)
 	var amt_switch := HBoxContainer.new()
-	sec_ink.add_child(amt_switch)
+	sec_colour.add_child(amt_switch)
 	var amt_curve := HBoxContainer.new()
-	sec_ink.add_child(amt_curve)
+	sec_colour.add_child(amt_curve)
 	_pressure_curve_row(amt_switch, amt_curve, p, "Amount of paint by pressure", "BS_mix_amount_pressure", "mix_amount_curve", "BS_mix_amount_curve")
-	_slider(sec_ink, "Density of paint", "BS_mix_density", 5.0, 100.0, "%", p.mix_density * 100.0, func(v: float) -> void: p.mix_density = v / 100.0)
-	var perc := CheckButton.new()
-	perc.text = "Perceptual mixing (as the eye sees halfway)"
-	perc.button_pressed = p.mix_perceptual
-	perc.focus_mode = Control.FOCUS_NONE
-	perc.set_meta("ui_name", "BS_mix_perceptual")
-	perc.toggled.connect(func(on: bool) -> void: p.mix_perceptual = on)
-	sec_ink.add_child(perc)
-	_slider(sec_ink, "Color stretch", "BS_mix_stretch", 0.0, 98.0, "%", p.mix_stretch * 100.0, func(v: float) -> void: p.mix_stretch = v / 100.0)
+	_slider(sec_colour, "Density of paint", "BS_mix_density", 5.0, 100.0, "%", p.mix_density * 100.0, func(v: float) -> void: p.mix_density = v / 100.0)
+	_switch(sec_colour, "Perceptual mixing", "As the eye sees halfway", "BS_mix_perceptual", p.mix_perceptual, func(on: bool) -> void: p.mix_perceptual = on)
+	_slider(sec_colour, "Color stretch", "BS_mix_stretch", 0.0, 98.0, "%", p.mix_stretch * 100.0, func(v: float) -> void: p.mix_stretch = v / 100.0)
 	# Pigment mixing: translucent strokes, the mixing brush and smudging mix
 	# colours as paint does (blue and yellow make green) rather than as light.
-	var pig := Button.new()
-	pig.text = "Mix colours as paint (pigment)"
-	pig.toggle_mode = true
-	pig.button_pressed = p.pigment
-	pig.focus_mode = Control.FOCUS_NONE
-	pig.set_meta("ui_name", "BS_pigment")
-	pig.toggled.connect(func(on: bool) -> void: p.pigment = on)
-	sections["Colour"].add_child(pig)
+	_switch(sec_colour, "Mix colours as paint", "Pigment: blue and yellow make green", "BS_pigment", p.pigment, func(on: bool) -> void: p.pigment = on)
+	_switch(sec_colour, "Stay inside the area", "Raster: never crosses the lines", "BS_anti_overflow", p.anti_overflow, func(on: bool) -> void:
+		p.anti_overflow = on
+		print("PENBRUSH anti_overflow=%s" % on))
+	_switch(sec_colour, "Colour inside the lines", "Raster: follows the pen, stops at lines", "BS_inside_lines", p.inside_lines, func(on: bool) -> void:
+		p.inside_lines = on
+		print("PENBRUSH inside_lines=%s" % on))
 	_dynamics_extra(sec_dyn, sections["Colour"])
 	_watercolor_rows(sections["Texture"])
 	_tip_section(sections["Tip"])
 	_dual_section(sections["Dual brush"])
 	_scatter_section(sections["Scatter"])
 	_paper_section(sections["Texture"])
+	_switch(sections["Texture"], "Texture fades", "As the pen presses harder", "BS_texture_pressure", p.texture_pressure, func(on: bool) -> void:
+		p.texture_pressure = on
+		print("PENBRUSH texture_pressure=%s" % on))
+	if b and b.custom:  # the user's own: its name and the group it is listed under (a built-in one stays where it came)
+		_name_and_group(sec_save, b)
 	var abr := Button.new()
 	abr.text = "Import Photoshop brushes (.abr)..."
 	abr.icon = UiTheme.icon("import")
@@ -376,16 +298,216 @@ func open(canvas: Node, scale: float) -> void:
 			main._delete_brush(b)
 			close())
 		row2.add_child(del)
-	var done := Button.new()
-	done.text = "Done"
-	done.focus_mode = Control.FOCUS_NONE
-	done.set_meta("ui_name", "BS_done")
+	for key: String in sections:
+		for c in sections[key].find_children("*", "Button", true, false):
+			c.custom_minimum_size.y = maxf(c.custom_minimum_size.y, 40 * scale)
+	var foot := HBoxContainer.new()
+	outer.add_child(foot)  # under the list, always in sight
+	var keep := _foot_button(foot, "Save as new brush", "BS_save_new")
+	keep.pressed.connect(func() -> void:
+		heads["Import and save"].set_pressed(true)
+		heads["Import and save"].pressed.emit()
+		_name.grab_focus()
+		_scroll.ensure_control_visible.call_deferred(_name))
+	var done := _foot_button(foot, "Done", "BS_done")
+	done.theme_type_variation = "PrimaryButton"
 	done.pressed.connect(close)
-	outer.add_child(done)  # under the list, always in sight
 	_guard_scrolling(panel)
+	var watch := Timer.new()
+	watch.wait_time = 0.25
+	watch.autostart = true
+	watch.timeout.connect(_update_preview)
+	add_child(watch)
 	await get_tree().process_frame
-	panel.reset_size()
-	UiTheme.place(self, panel)
+	_panel.reset_size()
+	_place()
+
+
+func _foot_button(row: HBoxContainer, text: String, ui_name: String) -> Button:
+	var out := Button.new()
+	out.text = text
+	out.focus_mode = Control.FOCUS_NONE
+	out.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	out.custom_minimum_size.y = 46 * ui_scale
+	out.set_meta("ui_name", ui_name)
+	row.add_child(out)
+	return out
+
+
+## The brush's name, the way back to its defaults, and a stroke as it draws now.
+func _header(box: Control, b: Brush) -> void:
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override("separation", 0)
+	row.add_child(words)
+	var title := Label.new()
+	title.text = b.title if b else "The pen"
+	title.theme_type_variation = "Heading"
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	words.add_child(title)
+	var sub := Label.new()
+	sub.text = "Brush settings · changes apply at once"
+	sub.theme_type_variation = "Caption"
+	sub.clip_text = true
+	words.add_child(sub)
+	var reset := Button.new()
+	reset.text = "Reset"
+	reset.tooltip_text = "Back to its defaults"
+	reset.icon = UiTheme.icon("rotate-ccw")
+	reset.focus_mode = Control.FOCUS_NONE
+	reset.custom_minimum_size.y = 40 * ui_scale
+	reset.set_meta("ui_name", "BS_reset")
+	reset.pressed.connect(func() -> void:
+		main._reset_brush()
+		_reopen.call_deferred())
+	row.add_child(reset)
+	var paper := PanelContainer.new()
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = UiTheme.BUTTON
+	paper.add_theme_stylebox_override("panel", skin)
+	box.add_child(paper)
+	var middle := CenterContainer.new()
+	paper.add_child(middle)
+	_preview = BrushPreview.new()
+	_preview.custom_minimum_size = Vector2(60.0 * BrushPreview.ASPECT, 60.0) * ui_scale
+	middle.add_child(_preview)
+	_update_preview()
+
+
+## The stroke drawn again once the pen has changed and the finger is up (each look is rendered once).
+func _update_preview() -> void:
+	if _preview == null or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	var now: Brush = main._brush_from_pen("Preview")
+	var look := hash(now.to_dict())
+	if look != _previewed:
+		_previewed = look
+		_preview.brush = now
+		_preview.queue_redraw()
+
+
+## Ways of drawing to start from, as the popular pens draw: each laid over the pen, the panel shown again.
+func _starts(box: Control) -> void:
+	_caption(box, "Start from")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(4 * ui_scale))
+	box.add_child(row)
+	var looks := {"ink": [4.0, 1.0], "liner": [1.5, 1.0], "brushpen": [6.5, 1.0], "sketch": [2.5, 0.5], "marker": [9.0, 0.55]}
+	for key: String in Brush.FEELS:
+		var title: String = Brush.FEELS[key]["title"]
+		var tile := Button.new()
+		tile.tooltip_text = title
+		tile.focus_mode = Control.FOCUS_NONE
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.custom_minimum_size.y = 54 * ui_scale
+		tile.set_meta("ui_name", "BS_feel_" + key)
+		var look: Array = looks.get(key, [3.0, 1.0])
+		tile.draw.connect(func() -> void:
+			var points := PackedVector2Array()
+			for i in 25:
+				var t := i / 24.0
+				points.append(Vector2(lerpf(0.18, 0.82, t) * tile.size.x, tile.size.y * 0.32 - sin(t * TAU) * tile.size.y * 0.13))
+			tile.draw_polyline(points, Color(UiTheme.TEXT, look[1]), look[0] * ui_scale, true))
+		var word := Label.new()
+		word.text = title
+		word.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		word.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		word.clip_text = true
+		word.add_theme_font_size_override("font_size", UiTheme.font_px(9, ui_scale))
+		word.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(3 * ui_scale))
+		tile.add_child(word)
+		tile.pressed.connect(func() -> void:
+			main._apply_feel(key)
+			_reopen.call_deferred())
+		row.add_child(tile)
+
+
+## Crisp ink or soft paint: paint brushes (soft, grainy) need the paint path.
+func _ink_or_paint(box: Control, p: Brush) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(4 * ui_scale))
+	box.add_child(row)
+	var group := ButtonGroup.new()
+	for spec: Array in [["Ink\ncrisp edges", "BS_ink", false], ["Paint\nsoft, flow builds up", "BS_paint", true]]:
+		var way := Button.new()
+		way.text = spec[0]
+		way.toggle_mode = true
+		way.button_group = group
+		way.button_pressed = p.paint == spec[2]
+		way.focus_mode = Control.FOCUS_NONE
+		way.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		way.custom_minimum_size.y = 46 * ui_scale
+		way.set_meta("ui_name", spec[1])
+		_white_when_on(way)
+		if spec[2]:
+			way.toggled.connect(func(on: bool) -> void:
+				p.paint = on
+				p.pressure_flow = on)
+		row.add_child(way)
+
+
+func _white_when_on(b: Button) -> void:
+	for state: String in ["font_pressed_color", "font_hover_pressed_color", "icon_pressed_color", "icon_hover_pressed_color"]:
+		b.add_theme_color_override(state, Color.WHITE)
+
+
+## A switch under its name, with a line saying what it does; the whole row is it.
+func _switch(box: Control, title: String, says: String, ui_name: String, now: bool, set: Callable) -> CheckButton:
+	var t := CheckButton.new()
+	t.button_pressed = now
+	t.focus_mode = Control.FOCUS_NONE
+	t.custom_minimum_size.y = 46 * ui_scale
+	t.set_meta("ui_name", ui_name)
+	t.toggled.connect(set)
+	box.add_child(t)
+	var words := VBoxContainer.new()
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_theme_constant_override("separation", 0)
+	words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	words.offset_left = 6.0 * ui_scale
+	words.offset_right = -56.0 * ui_scale
+	t.add_child(words)
+	for line: Array in [[title, ""], [says, "Caption"]]:
+		var l := Label.new()
+		l.text = line[0]
+		l.theme_type_variation = line[1]
+		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		words.add_child(l)
+	return t
+
+
+func _name_and_group(box: Control, b: Brush) -> void:
+	_caption(box, "NAME AND GROUP")
+	var name_row := HBoxContainer.new()
+	box.add_child(name_row)
+	var title_edit := LineEdit.new()
+	title_edit.text = b.title
+	title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_edit.set_meta("ui_name", "BS_title")
+	var rename := func(_t: String = "") -> void:
+		if not main._rename_brush(b, title_edit.text):
+			title_edit.text = b.title
+	title_edit.text_submitted.connect(rename)
+	title_edit.focus_exited.connect(rename)
+	name_row.add_child(title_edit)
+	var tab := Button.new()
+	tab.focus_mode = Control.FOCUS_NONE
+	tab.set_meta("ui_name", "BS_group")
+	var tabs: Array = main.BRUSH_TABS + ["Mine"]
+	var tab_label := func() -> void: tab.text = "In: " + (b.category if b.category in main.BRUSH_TABS else "Mine")
+	tab_label.call()
+	tab.pressed.connect(func() -> void:
+		var now: String = b.category if b.category in main.BRUSH_TABS else "Mine"
+		PickPanel.of(self, "Brush group", tabs, [], now, func(v: String) -> void:
+			main._list_brush_under(b, v)
+			tab_label.call()))
+	name_row.add_child(tab)
 
 
 ## A finger scrolling the panel moves nothing in it: a button is pressed only if the finger
@@ -394,14 +516,28 @@ func _guard_scrolling(root: Node) -> void:
 	for c in root.find_children("*", "", true, false):
 		if c is ValueSlider or c is CurveEditor:
 			c.in_scroll = true
-		elif c is BaseButton:
+		elif c is BaseButton and not c.has_meta("scroll_guard"):  # main guards those it saw enter a list
+			c.set_meta("scroll_guard", true)
 			c.gui_input.connect(main._scroll_guard.bind(c))
+
+
+## As tall as a sheet, but beside the tool panel it was asked for from (on its left in a
+## left-handed layout); with that panel away, where sheets go.
+func _place() -> void:
+	UiTheme.place(self, _panel)
+	var from: Control = main.rail
+	if from == null or not from.is_visible_in_tree():
+		return
+	var bar := from.get_global_rect()
+	var wide := _panel.size.x
+	var x := bar.end.x if bar.get_center().x < size.x * 0.5 else bar.position.x - wide
+	_panel.position.x = clampf(x, 0.0, maxf(0.0, size.x - wide))
 
 
 ## Placed again for the section open now.
 func _fit() -> void:
 	_panel.reset_size()
-	UiTheme.place(self, _panel)
+	_place()
 	if main:
 		main._report_buttons.call_deferred()
 
@@ -460,8 +596,10 @@ func _tip_section(box: Control) -> void:
 		b.button_pressed = p.tip == name
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(44, 44) * ui_scale
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.icon = TipShapes.texture(name) if name != "" else BrushTip.texture(1.0)
 		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.tooltip_text = name.capitalize() if name != "" else "Round"
 		b.add_theme_color_override("icon_normal_color", UiTheme.TEXT)
 		b.set_meta("ui_name", "BS_tip_" + (name if name != "" else "round"))
@@ -488,14 +626,7 @@ func _tip_section(box: Control) -> void:
 		close()
 		main._import_tip(main._open_brush_settings))
 	box.add_child(pic)
-	var follow := Button.new()
-	follow.text = "Tip turns with the stroke"
-	follow.toggle_mode = true
-	follow.button_pressed = p.tip_follow
-	follow.focus_mode = Control.FOCUS_NONE
-	follow.set_meta("ui_name", "BS_tip_follow")
-	follow.toggled.connect(func(on: bool) -> void: p.tip_follow = on)
-	box.add_child(follow)
+	_switch(box, "Tip turns with the stroke", "Follows the line's direction", "BS_tip_follow", p.tip_follow, func(on: bool) -> void: p.tip_follow = on)
 	# CSP's tip direction by pressure or by where the pen leans, besides the line.
 	var turn := Button.new()
 	turn.focus_mode = Control.FOCUS_NONE
@@ -565,13 +696,7 @@ func _tip_opt(p: Brush, key: String, value: Variant, default: Variant) -> void:
 func _dynamics_extra(box: Control, colour: Control) -> void:
 	var p: Brush = main.pen_paint
 	_caption(box, "OPACITY BY PRESSURE")
-	var on := Button.new()
-	on.text = "Pressure sets opacity"
-	on.toggle_mode = true
-	on.button_pressed = p.pressure_flow
-	on.focus_mode = Control.FOCUS_NONE
-	on.set_meta("ui_name", "BS_pressure_flow")
-	box.add_child(on)
+	var on := _switch(box, "Pressure sets opacity", "By the curve below", "BS_pressure_flow", p.pressure_flow, func(_v: bool) -> void: pass)
 	var ed := CurveEditor.new()
 	ed.custom_minimum_size = Vector2(0, 44) * ui_scale  # 60 ran the section past its neighbours' headers
 	ed.handle = 11.0 * ui_scale
@@ -610,26 +735,13 @@ func _dynamics_extra(box: Control, colour: Control) -> void:
 ## Watercolour: the stroke pools, darker at its edge, by how much.
 func _watercolor_rows(box: Control) -> void:
 	var p: Brush = main.pen_paint
-	var wc := Button.new()
-	wc.text = "Watercolour edges"
-	wc.toggle_mode = true
-	wc.button_pressed = p.watercolor
-	wc.focus_mode = Control.FOCUS_NONE
-	wc.set_meta("ui_name", "BS_watercolor")
-	wc.toggled.connect(func(v: bool) -> void: p.watercolor = v)
-	box.add_child(wc)
+	_switch(box, "Watercolour edges", "Paint pools, darker at the rim", "BS_watercolor", p.watercolor, func(v: bool) -> void: p.watercolor = v)
 	_slider(box, "Edge", "BS_wc_edge", 0.0, 100.0, "%", p.watercolor_edge * 100.0, func(v: float) -> void: p.watercolor_edge = v / 100.0)
-	var vivid := CheckButton.new()
-	vivid.text = "Vivid edge (brighter, not darker)"
-	vivid.button_pressed = p.watercolor_vivid
-	vivid.focus_mode = Control.FOCUS_NONE
-	vivid.set_meta("ui_name", "BS_wc_vivid")
-	vivid.toggled.connect(func(on: bool) -> void: p.watercolor_vivid = on)
-	box.add_child(vivid)
+	_switch(box, "Vivid edge", "Brighter, not darker", "BS_wc_vivid", p.watercolor_vivid, func(on: bool) -> void: p.watercolor_vivid = on)
 	_caption(box, "WASH")
-	_toggle(box, "Flat wash (going over it again leaves it as it was)", "BS_flat_wash", p.flat_wash, func(on: bool) -> void: p.flat_wash = on)
-	_toggle(box, "Crisp wash (cut off sharp where the water reached)", "BS_crisp_wash", p.crisp_wash, func(on: bool) -> void: p.crisp_wash = on)
-	_toggle(box, "Holds its darker paint where the line lightens", "BS_wash_hold", p.texture_opts.get("hold", false), func(on: bool) -> void:
+	_switch(box, "Flat wash", "Going over it again leaves it as it was", "BS_flat_wash", p.flat_wash, func(on: bool) -> void: p.flat_wash = on)
+	_switch(box, "Crisp wash", "Cut off sharp where the water reached", "BS_crisp_wash", p.crisp_wash, func(on: bool) -> void: p.crisp_wash = on)
+	_switch(box, "Hold darker paint", "Where the line lightens", "BS_wash_hold", p.texture_opts.get("hold", false), func(on: bool) -> void:
 		_tip_opt_in(p.texture_opts, "hold", on, false))
 	_slider(box, "Edge spreads out", "BS_edge_reach", 0.0, 150.0, "%", float(p.texture_opts.get("edge_reach", 0.0)) * 100.0, func(v: float) -> void:
 		_tip_opt_in(p.texture_opts, "edge_reach", v / 100.0, 0.0))
@@ -667,11 +779,13 @@ func _dual_section(box: Control) -> void:
 		b.button_pressed = (p.dual.is_empty() and name == "off") or (not p.dual.is_empty() and p.dual.get("tip", "") == name)
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(44, 44) * ui_scale
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if name == "off":
 			b.icon = UiTheme.icon("x")
 		else:
 			b.icon = TipShapes.texture(name) if name != "" else BrushTip.texture(0.3)
 			b.expand_icon = true
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			b.add_theme_color_override("icon_normal_color", UiTheme.TEXT)
 		b.tooltip_text = "No second tip" if name == "off" else (name.capitalize() if name != "" else "Soft round")
 		b.set_meta("ui_name", "BS_dual_" + (name if name != "" else "round"))
@@ -846,16 +960,6 @@ func _paper_section(box: Control) -> void:
 	row.add_child(mode)
 
 
-func _toggle(box: Control, text: String, ui_name: String, now: bool, set: Callable) -> void:
-	var t := CheckButton.new()
-	t.text = text
-	t.button_pressed = now
-	t.focus_mode = Control.FOCUS_NONE
-	t.set_meta("ui_name", ui_name)
-	t.toggled.connect(set)
-	box.add_child(t)
-
-
 ## A setting of a dictionary (texture_opts) kept only while it differs from its default.
 func _tip_opt_in(opts: Dictionary, key: String, value: Variant, default: Variant) -> void:
 	if typeof(value) == typeof(default) and value == default:
@@ -884,12 +988,14 @@ func _more_rows(ink: Control, dyn: Control, b: Brush) -> void:
 	dyn.add_child(sed)
 	dyn.move_child(sed, 0)
 	dyn.move_child(cap, 0)
-	_toggle(dyn, "Tapers as a share of the stroke, not px", "BS_taper_percent", main.pen_taper_percent, func(on: bool) -> void:
+	_switch(dyn, "Tapers as a share", "Of the stroke's length, not px", "BS_taper_percent", main.pen_taper_percent, func(on: bool) -> void:
 		if on != main.pen_taper_percent:
 			main._toggle_taper_unit()  # its values carried over, as the dock's button does
 			_reopen.call_deferred())
-	_toggle(ink, "Even spacing (as close as the size there)", "BS_even_spacing", p.even_spacing, func(on: bool) -> void: p.even_spacing = on)
-	_toggle(ink, "Covers its own colour (no deeper than one stroke)", "BS_replaces", p.replaces, func(on: bool) -> void: p.replaces = on)
+	_switch(ink, "Even spacing", "Dabs as close as the size there", "BS_even_spacing", p.even_spacing, func(on: bool) -> void: p.even_spacing = on)
+	_switch(ink, "One layer of colour", "A stroke never darkens itself", "BS_replaces", p.replaces, func(on: bool) -> void: p.replaces = on)
+	if b:
+		_switch(ink, "Erase", "The brush lays transparency", "BS_erases", b.erases, func(on: bool) -> void: b.erases = on)
 	var rib := Button.new()
 	rib.focus_mode = Control.FOCUS_NONE
 	rib.set_meta("ui_name", "BS_ribbon")
@@ -905,7 +1011,6 @@ func _more_rows(ink: Control, dyn: Control, b: Brush) -> void:
 	if b == null:
 		return
 	_slider(ink, "Width laid for each px of size", "BS_size_scale", 25.0, 500.0, "%", b.size_scale * 100.0, func(v: float) -> void: b.size_scale = v / 100.0)
-	_toggle(ink, "Erases (lays transparency)", "BS_erases", b.erases, func(on: bool) -> void: b.erases = on)
 	_slider(dyn, "Pressure follows late", "BS_pressure_ease", 0.0, 90.0, "%", b.pressure_ease * 100.0, func(v: float) -> void: b.pressure_ease = v / 100.0)
 	_slider(dyn, "Line end trails the lift", "BS_lift_lag", 0.0, 60.0, " ms", b.lift_lag, func(v: float) -> void: b.lift_lag = v)
-	_toggle(dyn, "First touch at its pressure (as CSP's brush tool, not its pen)", "BS_brush_tool", b.brush_tool, func(on: bool) -> void: b.brush_tool = on)
+	_switch(dyn, "First touch at its pressure", "As a brush tool, not a pen", "BS_brush_tool", b.brush_tool, func(on: bool) -> void: b.brush_tool = on)

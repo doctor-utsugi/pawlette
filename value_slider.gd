@@ -39,6 +39,7 @@ var _press_screen := Vector2.ZERO  # in_scroll: the finger on screen as it went 
 var track := ""
 var track_color_of: Callable  # -> Color, for "alpha"
 var ui_scale := 1.0
+var icon: Texture2D  # a sign before the words, saying what the value is
 var snap_of: Callable  # value -> the step it lands on (the compact size's 0.5s, 1s, 5s), in place of the tenths
 var ticks := PackedFloat32Array()  # values marked on the track, which pull the knob in when it comes near
 const TICK_PULL := 0.025  # how near, as a share of the track
@@ -190,22 +191,23 @@ func _draw() -> void:
 	if track != "":
 		_draw_track()
 		return
-	var radius := size.y * 0.25
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = UiTheme.BUTTON
-	bg.set_corner_radius_all(int(radius))
-	draw_style_box(bg, Rect2(Vector2.ZERO, size))
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = UiTheme.SLIDER_FILL
-	fill.set_corner_radius_all(int(radius))
+	# Square, and framed: the box is the whole range, the fill how much of it.
+	var pad := size.y * 0.25
+	draw_rect(Rect2(Vector2.ZERO, size), UiTheme.BUTTON)
 	var w := size.x * ratio_of(value)
-	if w > 1.0:
-		draw_style_box(fill, Rect2(Vector2.ZERO, Vector2(maxf(w, radius * 2.0), size.y)))
+	if w > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, Vector2(w, size.y)), UiTheme.SLIDER_FILL)
+	var line := maxf(1.0, roundf(size.y / 28.0))
+	draw_rect(Rect2(Vector2.ZERO, size).grow(-line * 0.5), UiTheme.DIM, false, line)
 	var font := get_theme_default_font()
 	var fs := get_theme_default_font_size()
 	var text := "%s: %s" % [label, _text_of(value)]
-	var at := Vector2(radius, (size.y + fs * 0.7) * 0.5)
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+	var at := Vector2(pad, (size.y + fs * 0.7) * 0.5)
+	if icon:
+		var side := roundf(fs * 1.1)
+		draw_texture_rect(icon, Rect2(pad, roundf((size.y - side) * 0.5), side, side), false, UiTheme.TEXT)
+		at.x += side + pad * 0.6
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, maxf(1.0, size.x - at.x - line), fs, UiTheme.TEXT)
 
 
 func _draw_track() -> void:

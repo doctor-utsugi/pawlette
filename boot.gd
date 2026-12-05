@@ -7,6 +7,7 @@ const MIN_SHOWN_MS := 1000
 
 
 func _ready() -> void:
+	_bring_old_data()  # before anything reads user://
 	var launcher: Launcher = null
 	var shown := 0
 	if not OS.has_feature("mobile") and DisplayServer.get_name() != "headless" \
@@ -37,7 +38,29 @@ func _ready() -> void:
 	if launcher:
 		Banners.refresh(main)  # for the next launch
 	_hand_over(main)
+	UpdateCheck.run(main)
 	queue_free()
+
+
+## A desktop's data from before the rename moves to the new folder, nothing overwritten.
+## settings.cfg goes last: it marks the move as done, so one cut short is taken up again.
+func _bring_old_data() -> void:
+	var now := OS.get_user_data_dir()
+	var old := now.get_base_dir().path_join("DigiCanva")
+	if OS.has_feature("mobile") or not DirAccess.dir_exists_absolute(old) or FileAccess.file_exists("user://settings.cfg"):
+		return
+	var names: Array = Array(DirAccess.get_directories_at(old)) + Array(DirAccess.get_files_at(old))
+	names.erase("logs")  # the engine has made its own already, and of shader_cache
+	names.erase("shader_cache")
+	if "settings.cfg" in names:
+		names.erase("settings.cfg")
+		names.append("settings.cfg")
+	var failed := 0
+	for entry: String in names:
+		var to := now.path_join(entry)
+		if FileAccess.file_exists(to) or DirAccess.dir_exists_absolute(to) or DirAccess.rename_absolute(old.path_join(entry), to) != OK:
+			failed += 1
+	print("PENDATA moved=%d left=%d" % [names.size() - failed, failed])
 
 
 ## The launch window becomes the app's: framed, the usual size, then as it was last left.

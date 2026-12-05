@@ -1,224 +1,257 @@
 class_name PoseShell
 extends Control
 
-## The 3D mode: the page given over to a pose layer's scene, the drawing tools put away.
-## PoseForge's galleries docked on the left (poses, hands, models, objects), what to add and
-## adjust on the right (the bone inspector, fingers, light and body shape, main's own boxes
-## lent while the mode is on), the scene's camera and look along the top, and its figure and
-## objects along the bottom, each picked with a tap. Done gives the editor back.
+## A pose layer's 3D controls over the editor: an auxiliary panel for the scene beside the
+## right dock, and a short bar over the canvas. Figures and poses come from PoseBrowser.
 
 var main: Node
 var ui_scale := 1.0
-var top: PanelContainer
-var left: PanelContainer
-var right: PanelContainer
-var bottom: PanelContainer
-var gallery: PoseGallery
-var right_box: VBoxContainer  # main's bone, finger and body boxes go in here, under the buttons
-var _scene_row: HBoxContainer
-var _scene_sig := ""
+var aux: AuxPanel
+var bar: PanelContainer
+var _touch := 36.0
 var _since := 0.0
-var _top_h := 0.0
-var hint: Label  # the name of the button last touched or hovered, as the studio's tool info box says it
+var _scene_sig := ""
+var _objects: VBoxContainer
+var _lit := []  # [button, func(pose) -> bool]: the toggles and choices that read pressed
+var _slid := []  # [slider, func(pose) -> float]
+var _dragging := false  # a camera slider's drag: one undo step
 
-## [tip, icon, action] along the top; [] is a gap.
-const TOP := [
-	["Undo", "undo-2", "undo"], ["Redo", "redo-2", "redo"], ["Paint on objects with the pen (again: pose)", "brush", "pose_paint"], [],
-	["Camera: front, three-quarter, side, back", "rotate-3d", "pose_view"], ["Distance", "zoom-in", "pose_distance"],
-	["Lens: long to wide", "focus", "pose_lens"], ["Camera: roll and lens", "camera", "pose_camera"],
-	["Parallel projection", "box", "pose_ortho"], ["Manga perspective", "scan", "pose_manga"],
-	["Keep this camera", "bookmark-plus", "pose_keep_camera"], ["Next kept camera", "chevron-right", "pose_next_camera"],
-	["Look at the figure being posed", "locate-fixed", "pose_refocus"], ["Lens shift", "move", "pose_shift"], ["Camera from the perspective ruler", "ruler", "pose_match_ruler"], [],
-	["Shading: realistic, toon, outline, flat, clay", "palette", "pose_shader"], ["Fog", "cloud", "pose_fog"],
-	["Shadows on or off", "sun", "pose_shadows"], ["Panorama background", "image-plus", "pose_panorama"], ["Export as panorama image (360°)", "globe", "pose_export_panorama"], [],
-	["Mannequin poses: apply a kept one, or keep this one", "library", "pose_library"], ["Mirror the pose", "flip-horizontal", "pose_mirror"], ["Hands: relaxed, open, fist, pointing", "hand", "pose_hands"],
-	["Bone inspector: exact turns of the picked bone", "bone", "pose_bone"], ["Each finger by its own slider", "grab", "pose_fingers"],
-	["Joint limits", "lock", "pose_limits"], ["Pose from a photo", "camera", "pose_scan"], ["Hand from a photo", "hand", "pose_scan_hand"],
-	["Mannequin on or off", "person-standing", "pose_figure"], ["Reset the figure", "rotate-ccw", "pose_reset"],
-]
-
-## [tip, icon, action] in the right column, four across.
+## [words, icon, action]
 const ADD := [
-	["Add a box", "box", "pose_add_box"], ["Add a ball", "circle", "pose_add_ball"], ["Add a cylinder", "cylinder", "pose_add_cylinder"],
-	["Add a floor", "square", "pose_add_floor"], ["Add a room", "layout-dashboard", "pose_add_room"], ["Add a model (.glb, .vrm, .obj)", "import", "pose_import_model"],
-	["Copy the figure as another", "users", "pose_copy_figure"], ["Pose the picked figure", "refresh-cw", "pose_swap_figure"],
+	["Box", "box", "pose_add_box"], ["Ball", "circle", "pose_add_ball"], ["Cylinder", "cylinder", "pose_add_cylinder"],
+	["Floor", "square", "pose_add_floor"], ["Room", "layout-dashboard", "pose_add_room"], ["Import...", "import", "pose_import_model"],
 ]
 const PICKED := [
 	["Bigger", "zoom-in", "pose_prop_bigger"], ["Smaller", "minimize-2", "pose_prop_smaller"], ["Turn", "rotate-cw", "pose_prop_turn"],
-	["Equally spaced copies", "copy-plus", "pose_copies"], ["Hide or show", "eye-off", "pose_hide_picked"], ["Delete", "trash-2", "pose_prop_delete"],
+	["Copies", "copy-plus", "pose_copies"], ["Hide / show", "eye-off", "pose_hide_picked"], ["Delete", "trash-2", "pose_prop_delete"],
 ]
 
 
-func build(canvas: Node, scale: float) -> void:
+## Builds the panel; what is returned takes main's bone, finger and body boxes.
+func build(canvas: Node, scale: float, row_height: float) -> Dictionary:
 	main = canvas
 	ui_scale = scale
+	_touch = row_height
 	position = Vector2.ZERO
-	mouse_filter = Control.MOUSE_FILTER_IGNORE  # the page between the panels takes the pen
+	mouse_filter = Control.MOUSE_FILTER_IGNORE  # the page beside the panel takes the pen
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	# Along the top: Done first, then the camera and the look.
-	top = _panel()
-	var top_row := HBoxContainer.new()
-	top.add_child(top_row)
-	var done := Button.new()
-	done.text = "Done"
-	done.icon = UiTheme.icon("check")
-	done.focus_mode = Control.FOCUS_NONE
-	done.tooltip_text = "Back to drawing"
-	done.set_meta("ui_name", "Pose_mode_done")
-	done.custom_minimum_size = Vector2(110, 44) * ui_scale
-	done.pressed.connect(func() -> void: main._exit_pose_mode())
-	top_row.add_child(done)
-	var title := Label.new()
-	title.text = "3D MODE"
-	title.theme_type_variation = "Caption"
-	title.custom_minimum_size.x = 80 * ui_scale
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	top_row.add_child(title)
-	var flow := HFlowContainer.new()
-	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_row.add_child(flow)
-	for t: Array in TOP:
-		if t.is_empty():
-			var gap := Control.new()
-			gap.custom_minimum_size = Vector2(10, 10) * ui_scale
-			flow.add_child(gap)
+	aux = AuxPanel.new()
+	add_child(aux)
+	aux.setup(scale, row_height)
+	var folded: Array = main.settings.get_value("pose", "folded")
+	aux.folded.connect(func(key: String, open: bool) -> void:
+		var now: Array = main.settings.get_value("pose", "folded").duplicate()
+		now.erase(key)
+		if not open:
+			now.append(key)
+		main.settings.set_value("pose", "folded", now))
+	var slots := {}
+
+	var fig := aux.block("figure", "Figure and pose", "person-standing", not "figure" in folded)
+	_buttons(fig, 2, [["Change figure", "users", "pose_models"], ["Choose pose", "library", "pose_library"],
+			["Mirror", "flip-horizontal", "pose_mirror"], ["Reset", "rotate-ccw", "pose_reset"],
+			["From photo", "camera", "pose_scan"], ["Bone rotation", "bone", "pose_bone"]])
+	_buttons(fig, 1, [["Joint limits", "lock", "pose_limits"]])
+	_lights("pose_limits", func(p: Dictionary) -> bool: return p.get("limits", false))
+	_lights("pose_bone", func(_p: Dictionary) -> bool: return main.bone_box.visible)
+	slots["bone"] = fig
+
+	var hands := aux.block("hands", "Hands", "hand", not "hands" in folded)
+	_choices(hands, 2, PoseView.HAND_ORDER, ["Relaxed", "Open", "Fist", "Point"], "Hands_",
+			func(p: Dictionary) -> Variant: return p.get("hands", {}).get("l", "relaxed"), "pose_hands",
+			func(next: Dictionary, v: Variant) -> void: next["hands"] = {"l": v, "r": v})
+	_buttons(hands, 2, [["Each finger", "grab", "pose_fingers"], ["From photo", "camera", "pose_scan_hand"],
+			["Hand poses", "library", "pose_hand_library"]])
+	_lights("pose_fingers", func(_p: Dictionary) -> bool: return main.fingers_box.visible)
+	slots["fingers"] = hands
+
+	var camera := aux.block("camera", "Camera", "camera", not "camera" in folded)
+	_choices(camera, 2, ["front", "three_quarter", "side", "back"], ["Front", "3/4", "Side", "Back"], "View_",
+			func(p: Dictionary) -> Variant: return p.get("view", "three_quarter"), "pose_view", Callable())
+	_slider(camera, "Lens", "°", 10.0, 90.0, "fov", func(p: Dictionary) -> float: return float(p.get("fov", 30.0)),
+			func(v: float) -> float: return v)
+	_slider(camera, "Distance", "", 1.0, 20.0, "dist", func(p: Dictionary) -> float: return float(p.get("dist", 4.5)),
+			func(v: float) -> float: return v)
+	_slider(camera, "Roll", "°", -90.0, 90.0, "roll", func(p: Dictionary) -> float: return rad_to_deg(float(p.get("roll", 0.0))),
+			func(v: float) -> float: return deg_to_rad(v))
+	_buttons(camera, 2, [["Keep camera", "bookmark-plus", "pose_keep_camera"], ["Kept cameras", "chevron-right", "pose_next_camera"],
+			["Look at figure", "locate-fixed", "pose_refocus"], ["Lens shift", "move", "pose_shift"],
+			["Parallel", "box", "pose_ortho"], ["Manga", "scan", "pose_manga"], ["From ruler", "ruler", "pose_match_ruler"]])
+	_lights("pose_ortho", func(p: Dictionary) -> bool: return p.get("ortho", false))
+	_lights("pose_manga", func(p: Dictionary) -> bool: return p.get("manga", false))
+
+	slots["body"] = aux.block("light", "Light and body", "sun", not "light" in folded)
+
+	var scene := aux.block("scene", "Scene objects", "box", not "scene" in folded)
+	_buttons(scene, 2, ADD)
+	_buttons(scene, 2, [["Objects...", "library", "pose_props"], ["Copy figure", "users", "pose_copy_figure"]])
+	_objects = VBoxContainer.new()
+	_objects.add_theme_constant_override("separation", roundi(2 * scale))
+	scene.add_child(_objects)
+	_buttons(scene, 2, PICKED)
+	_buttons(scene, 1, [["Pose the picked figure", "refresh-cw", "pose_swap_figure"]])
+
+	var look := aux.block("look", "Look", "palette", not "look" in folded)
+	_choices(look, 3, PoseView.SHADERS, ["Real", "Toon", "Outline", "Flat", "Clay"], "Shade_",
+			func(p: Dictionary) -> Variant: return p.get("shader", "realistic"), "pose_shader",
+			func(next: Dictionary, v: Variant) -> void: next["shader"] = v)
+	_buttons(look, 2, [["Shadows", "sun", "pose_shadows"], ["Fog...", "cloud", "pose_fog"],
+			["Panorama...", "image-plus", "pose_panorama"], ["Export 360°", "globe", "pose_export_panorama"],
+			["Mannequin", "person-standing", "pose_figure"]])
+	_lights("pose_shadows", func(p: Dictionary) -> bool: return p.get("shadows", true))
+	_lights("pose_figure", func(p: Dictionary) -> bool: return p.get("figure", true))
+
+	bar = PanelContainer.new()
+	bar.theme_type_variation = "Dock"
+	bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(4 * scale))
+	bar.add_child(row)
+	for t: Array in [["Pose", "person-standing", ""], ["Paint", "brush", ""], ["Mirror", "flip-horizontal", "pose_mirror"], ["Look at figure", "locate-fixed", "pose_refocus"]]:
+		var words: String = t[0]
+		var action: String = t[2]
+		var b := _button(row, words, t[1], "PoseBar_" + words.replace(" ", "_"))
+		b.size_flags_horizontal = Control.SIZE_FILL
+		b.autowrap_mode = TextServer.AUTOWRAP_OFF
+		if action != "":
+			b.pressed.connect(func() -> void: main._run_action(action))
 			continue
-		flow.add_child(_icon(t[0], t[1], t[2]))
-	var hint_box := PanelContainer.new()  # what a button does, readable, at the bar's end
-	var hb := StyleBoxFlat.new()
-	hb.bg_color = UiTheme.BUTTON
-	hb.set_corner_radius_all(roundi(8 * ui_scale))
-	hb.content_margin_left = 12 * ui_scale
-	hb.content_margin_right = 12 * ui_scale
-	hint_box.add_theme_stylebox_override("panel", hb)
-	hint_box.custom_minimum_size = Vector2(300, 40) * ui_scale
-	hint_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_row.add_child(hint_box)
-	hint = Label.new()
-	hint.text = "Pose the figure: drag its joints"
-	hint.clip_text = true
-	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_box.add_child(hint)
-	# On the left, the galleries.
-	left = _panel()
-	gallery = PoseGallery.new()
-	gallery.can_add = true
-	gallery.store = main.settings
-	gallery.save_pose_requested.connect(func(whole: bool) -> void: main._save_my_pose(gallery, whole))
-	gallery.scene_chosen.connect(func(entry: Dictionary) -> void: main._apply_my_scene(entry))
-	left.add_child(gallery)
-	gallery.build(main.current.pose().get("model", "") if main.current.pose() else "", ui_scale, "body", 104.0)
-	gallery.pose_chosen.connect(func(entry: Dictionary) -> void: main._apply_library_pose(entry))
-	gallery.model_chosen.connect(func(id: String) -> void: main._set_pose_model(id))
-	gallery.model_added.connect(func(id: String) -> void: main._pose_add_figure(id))
-	gallery.anim_frame.connect(func(anim: Dictionary, frame: int, first: bool) -> void: main._apply_anim_frame(anim, frame, first))
-	gallery.anim_released.connect(func() -> void: main._log_op("pose_anim"))
-	gallery.prop_chosen.connect(func(id: String) -> void: main._pose_add_prop(id))
-	# On the right, what to add, what to do to the picked object, then main's boxes.
-	right = _panel()
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right.add_child(scroll)
-	right_box = VBoxContainer.new()
-	right_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(right_box)
-	_caption("ADD TO THE SCENE", right_box)
-	right_box.add_child(_grid(ADD))
-	_caption("PICKED OBJECT", right_box)
-	right_box.add_child(_grid(PICKED))
-	# Along the bottom, the scene: the figure and each object, a tap to pick.
-	bottom = _panel()
-	var bscroll := ScrollContainer.new()
-	bscroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	bottom.add_child(bscroll)
-	_scene_row = HBoxContainer.new()
-	bscroll.add_child(_scene_row)
-	refresh_scene()
+		var painting := words == "Paint"
+		b.toggle_mode = true
+		b.pressed.connect(func() -> void:
+			if main.paint_3d != painting:
+				main._run_action("pose_paint")
+			refresh())
+		_lit.append([b, func(_p: Dictionary) -> bool: return main.paint_3d == painting])
+	refresh()
+	return slots
 
 
-func _panel() -> PanelContainer:
-	var p := PanelContainer.new()
-	p.theme_type_variation = "Dock"
-	p.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(p)
-	return p
-
-
-func _caption(text: String, parent: Control) -> void:
-	var l := Label.new()
-	l.text = text
-	l.theme_type_variation = "Caption"
-	parent.add_child(l)
-
-
-func _icon(tip: String, icon_name: String, action: String) -> Button:
+func _button(parent: Control, words: String, icon_name: String, ui_name: String) -> Button:
 	var b := Button.new()
-	b.icon = UiTheme.icon(icon_name)
-	b.tooltip_text = tip
+	b.text = words
+	if icon_name != "":
+		b.icon = UiTheme.icon(icon_name)
 	b.focus_mode = Control.FOCUS_NONE
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.custom_minimum_size = Vector2(44, 44) * ui_scale
-	b.set_meta("ui_name", "PoseMode_" + action)
-	b.pressed.connect(func() -> void:
-		main._run_action(action)
-		hint.text = tip)
-	b.mouse_entered.connect(func() -> void: hint.text = tip)
+	b.set_meta("ui_name", ui_name)
+	parent.add_child(b)
+	ToolSections.word(b, false, ui_scale, _touch)
 	return b
 
 
-func _grid(items: Array) -> GridContainer:
+func _grid(parent: Control, columns: int) -> GridContainer:
 	var g := GridContainer.new()
-	g.columns = 4
-	for t: Array in items:
-		var b := _icon(t[0], t[1], t[2])
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		g.add_child(b)
+	g.columns = columns
+	parent.add_child(g)
 	return g
 
 
-## The figure and each object as buttons, the picked one pressed; rebuilt when they change.
-func refresh_scene() -> void:
-	var pose: Variant = main.current.pose() if main.current.kind == "pose" else null
+func _buttons(parent: Control, columns: int, items: Array) -> void:
+	var g := _grid(parent, columns)
+	for t: Array in items:
+		var action: String = t[2]
+		var b := _button(g, t[0], t[1], "PoseMode_" + action)
+		b.tooltip_text = String(main.ACTIONS.get(action, t[0]))
+		b.pressed.connect(func() -> void:
+			main._run_action(action)
+			refresh())
+
+
+## The button made for `action` reads pressed while `on` says so.
+func _lights(action: String, on: Callable) -> void:
+	for b: Button in aux.find_children("*", "Button", true, false):
+		if b.get_meta("ui_name", "") == "PoseMode_" + action:
+			b.toggle_mode = true
+			_lit.append([b, on])
+
+
+## One of several, all in sight. `put` writes the choice; none: the view's own turn.
+func _choices(parent: Control, columns: int, values: Array, names: Array, prefix: String, now: Callable, op: String, put: Callable) -> void:
+	var g := _grid(parent, columns)
+	for k in values.size():
+		var value: Variant = values[k]
+		var b := _button(g, names[k], "", prefix + str(value))
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.toggle_mode = true
+		b.pressed.connect(func() -> void:
+			main._pose_edit(func(p: Dictionary) -> Dictionary:
+				if not put.is_valid():
+					var turned := PoseView.viewed_from(p, value)
+					turned["view"] = value
+					return turned
+				var next := p.duplicate(true)
+				put.call(next, value)
+				return next, op)
+			refresh())
+		_lit.append([b, func(p: Dictionary) -> bool: return now.call(p) == value])
+
+
+func _slider(parent: Control, words: String, suffix: String, low: float, high: float, key: String, read: Callable, write: Callable) -> void:
+	var s := ValueSlider.new()
+	s.ui_scale = ui_scale
+	s.label = words
+	s.suffix = suffix
+	s.linear = true
+	s.in_scroll = true
+	s.min_value = low
+	s.max_value = high
+	s.custom_minimum_size.y = maxf(28.0 * ui_scale, _touch * 0.8)
+	s.set_meta("ui_name", "PoseCamera_" + key)
+	s.value_changed.connect(func(v: float) -> void:
+		var pose: Variant = _pose()
+		if pose == null:
+			return
+		if not _dragging:
+			main._checkpoint()
+			_dragging = true
+		var next: Dictionary = pose.duplicate(true)
+		next[key] = write.call(v)
+		main._set_pose(next))
+	s.released.connect(func(_v: float) -> void:
+		_dragging = false
+		main._log_op("pose_camera"))
+	parent.add_child(s)
+	_slid.append([s, read])
+
+
+func _pose() -> Variant:
+	return main.current.pose() if main.current.kind == "pose" else null
+
+
+## The panel brought level with the scene: what is pressed, the sliders, the objects.
+func refresh() -> void:
+	var pose: Variant = _pose()
 	if pose == null:
 		return
+	for lit: Array in _lit:
+		(lit[0] as Button).set_pressed_no_signal(lit[1].call(pose))
+	if not _dragging:
+		for slid: Array in _slid:
+			(slid[0] as ValueSlider).set_value_quietly(slid[1].call(pose))
 	var props: Array = pose.get("props", [])
 	var picked := int(pose.get("picked", -1))
 	var sig := "%d|%s|%s" % [picked, str(pose.get("model", "")), ",".join(props.map(func(p: Dictionary) -> String: return "%s%s" % [PoseObjectsPanel.name_of(p, 0), p.get("hidden", false)]))]
 	if sig == _scene_sig:
 		return
 	_scene_sig = sig
-	if gallery.model_id != str(pose.get("model", "")):
-		gallery.model_id = str(pose.get("model", ""))  # the figure being posed changed: its model is the one marked
-		if gallery.tab == "models":
-			gallery.show_tab("models")
-	for c in _scene_row.get_children():
-		_scene_row.remove_child(c)
+	for c in _objects.get_children():
+		_objects.remove_child(c)
 		c.queue_free()
-	var fig := Button.new()
-	fig.text = ("Mannequin" if not pose.has("model") else _model_name(pose["model"])) + " (posing)"
-	fig.icon = UiTheme.icon("person-standing")
-	fig.toggle_mode = true
-	fig.button_pressed = picked < 0
-	fig.focus_mode = Control.FOCUS_NONE
-	fig.set_meta("ui_name", "PoseScene_figure")
-	fig.pressed.connect(func() -> void: main._pose_pick_object(-1))
-	_scene_row.add_child(fig)
+	var own: String = "Mannequin" if not pose.has("model") else _model_name(pose["model"])
+	_object(own + " (posing)", "person-standing", -1, picked)
 	for i in props.size():
-		var b := Button.new()
 		var figure: bool = props[i]["kind"] in ["pfigure", "figure"]
-		b.text = (_model_name(props[i]["model"]) if props[i]["kind"] == "pfigure" else PoseObjectsPanel.name_of(props[i], i))
-		b.icon = UiTheme.icon("eye-off" if props[i].get("hidden", false) else "person-standing" if figure else "box")
-		if figure:
-			b.tooltip_text = "Pose this figure"
-		b.toggle_mode = true
-		b.button_pressed = i == picked
-		b.focus_mode = Control.FOCUS_NONE
-		b.set_meta("ui_name", "PoseScene_%d" % i)
-		b.pressed.connect(func() -> void: main._pose_pick_object(i))
-		_scene_row.add_child(b)
+		_object(_model_name(props[i]["model"]) if props[i]["kind"] == "pfigure" else PoseObjectsPanel.name_of(props[i], i),
+				"eye-off" if props[i].get("hidden", false) else "person-standing" if figure else "box", i, picked)
+
+
+func _object(words: String, icon_name: String, index: int, picked: int) -> void:
+	var b := _button(_objects, words, icon_name, "PoseScene_figure" if index < 0 else "PoseScene_%d" % index)
+	b.toggle_mode = true
+	b.set_pressed_no_signal(index == picked or (index < 0 and picked < 0))
+	b.pressed.connect(func() -> void:
+		main._pose_pick_object.call_deferred(index))
 
 
 func _model_name(id: String) -> String:
@@ -230,34 +263,23 @@ func _model_name(id: String) -> String:
 
 func _process(delta: float) -> void:
 	_since += delta
-	if _since > 0.25:  # the scene changes by many paths (undo, a drag, a gallery): looked at a few times a second
+	if _since > 0.25:  # the scene changes by many paths (undo, a drag, a window): looked at a few times a second
 		_since = 0.0
-		refresh_scene()
+		refresh()
 
 
-## The panels round the edges; what is left between them is the page's.
-func layout(size: Vector2) -> Rect2:
-	top.position = Vector2.ZERO
-	top.size = Vector2(size.x, top.get_combined_minimum_size().y)
-	var y := top.size.y
-	if absf(y - _top_h) > 0.5:
-		_top_h = y
-		main._layout.call_deferred()  # the icons wrap once the bar has its width: its height is known a frame later
-	bottom.reset_size()
-	var bh := maxf(bottom.get_combined_minimum_size().y, 56 * ui_scale)
-	var lw := minf(330.0 * ui_scale, size.x * 0.24)
-	var rw := clampf(right.get_combined_minimum_size().x, 260.0 * ui_scale, size.x * 0.24)
-	left.position = Vector2(0, y)
-	left.size = Vector2(lw, size.y - y)
-	right.position = Vector2(size.x - rw, y)
-	right.size = Vector2(rw, size.y - y)
-	bottom.position = Vector2(lw, size.y - bh)
-	bottom.size = Vector2(size.x - lw - rw, bh)
-	return Rect2(lw, y, size.x - lw - rw, size.y - y - bh)
+## Placed in `room` (the canvas): the panel on the right dock's side, the bar over
+## what is left, which is returned. Left-handed, the dock and the panel are on the left.
+func layout(room: Rect2) -> Rect2:
+	var mirrored: bool = main.settings.get_value("interface", "left_handed")
+	var aw := minf(maxf(aux.get_combined_minimum_size().x, 272.0 * ui_scale), room.size.x * 0.5)
+	aux.position = Vector2(room.position.x if mirrored else room.end.x - aw, room.position.y)
+	aux.size = Vector2(aw, room.size.y)
+	var rest := Rect2(room.position.x + (aw if mirrored else 0.0), room.position.y, room.size.x - aw, room.size.y)
+	bar.reset_size()
+	bar.position = Vector2(rest.position.x + maxf(0.0, (rest.size.x - bar.size.x) * 0.5), rest.position.y + 8.0 * ui_scale)
+	return rest
 
 
 func covers(p: Vector2) -> bool:
-	for panel: Control in [top, left, right, bottom]:
-		if panel.visible and panel.get_global_rect().has_point(p):
-			return true
-	return false
+	return aux.get_global_rect().has_point(p) or bar.get_global_rect().has_point(p)

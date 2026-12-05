@@ -32,23 +32,21 @@ var _pick_bar: HBoxContainer
 var _long_press := false  # the press just now opened the properties: its release is not a tap
 
 
-func setup(m: Node, scale: float) -> void:
+func setup(m: Node, scale: float, sections: DockSections) -> void:
 	main = m
 	ui_scale = scale
 	add_theme_constant_override("separation", 0)
 	_head = Button.new()
-	_head.text = "MATERIALS"
-	_head.flat = true
-	_head.theme_type_variation = "Caption"
-	_head.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_head.focus_mode = Control.FOCUS_NONE
+	_head.text = "Materials"
+	UiTheme.dock_head(_head)
 	_head.icon = UiTheme.icon("chevron-right")
 	_head.set_meta("ui_name", "Materials_head")
 	_head.pressed.connect(toggle)
-	add_child(_head)
+	sections.add("materials", _head).add_child(self)
 	_body = VBoxContainer.new()
 	_body.visible = false
 	add_child(_body)
+	sections.watch("materials", _body)
 	_tab_row = HFlowContainer.new()
 	_body.add_child(_tab_row)
 	_build_tabs()

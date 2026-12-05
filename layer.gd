@@ -551,6 +551,13 @@ func _wake_sharp() -> void:
 		sharp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 
+## Nothing waiting to be painted.
+func settled() -> bool:
+	if pose_view or frames_painter:
+		return true
+	return not (_full or dirty.size != Vector2.ZERO or painter.is_busy() or region.is_busy())
+
+
 ## Once a frame (main.gd): a viewport with nothing left to paint for a few frames rests.
 func tick() -> void:
 	if pose_view:

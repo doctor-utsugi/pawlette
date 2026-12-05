@@ -14,6 +14,7 @@ const TRACK := Color("#dedad2")
 const ACCENT := Color("#3d6cf0")
 
 var bar: ProgressBar
+var preview: Texture2D  # the loader editor's picture, in place of the week's
 var _font: Font = load("res://fonts/Inter.ttf")
 
 
@@ -47,6 +48,9 @@ func _ready() -> void:
 
 
 func _art() -> void:
+	if preview:
+		_picture(preview, Rect2(SIZE.x - SIZE.y, 0, SIZE.y, SIZE.y))
+		return
 	var entry := Banners.current()
 	_picture(Banners.picture(entry), Rect2(SIZE.x - SIZE.y, 0, SIZE.y, SIZE.y))
 	var credit := Banners.credit(entry)

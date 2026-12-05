@@ -35,7 +35,7 @@ static func credit(entry: Dictionary) -> String:
 
 ## Downloads this week's picture; one no longer in the list is deleted.
 static func refresh(host: Node) -> void:
-	var text := (await _fetch(host, REMOTE + "banners.json", 1 << 20)).get_string_from_utf8()
+	var text := (await fetch(host, REMOTE + "banners.json", 1 << 20)).get_string_from_utf8()
 	if text == "" or not JSON.parse_string(text) is Array:
 		return  # offline or nothing published yet: keep what there is
 	DirAccess.make_dir_recursive_absolute(CACHE)
@@ -46,7 +46,7 @@ static func refresh(host: Node) -> void:
 		return
 	var entry: Dictionary = list[_week() % list.size()]
 	if not FileAccess.file_exists(_cached(entry)):
-		var png := await _fetch(host, REMOTE + String(entry["file"]), 8 << 20)
+		var png := await fetch(host, REMOTE + String(entry["file"]), 8 << 20)
 		if png.is_empty():
 			return
 		_store(_cached(entry), png)
@@ -77,7 +77,7 @@ static func _week() -> int:
 	return (int(Time.get_unix_time_from_system()) + 3 * 86400) / (7 * 86400)  # weeks from Monday
 
 
-static func _fetch(host: Node, url: String, limit: int) -> PackedByteArray:
+static func fetch(host: Node, url: String, limit: int) -> PackedByteArray:
 	var http := HTTPRequest.new()
 	http.timeout = 30.0
 	http.body_size_limit = limit

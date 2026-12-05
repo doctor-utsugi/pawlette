@@ -27,5 +27,5 @@ magick "$out/icon_foreground.png" \( +clone -alpha off -colorspace gray -negate 
 
 # The splash: the logo over the name, on the outline's navy.
 magick -size 1024x1024 xc:"$BG" \( logo.png -filter Lanczos -resize 360x360 \) -gravity north -geometry +0+250 -composite \
-	-font DejaVu-Sans-Bold -pointsize 84 -fill white -gravity north -annotate +0+650 "DigiCanva" "$out/splash.png"
+	-font DejaVu-Sans-Bold -pointsize 84 -fill white -gravity north -annotate +0+650 "Pawlette" "$out/splash.png"
 echo "icons written to $out"

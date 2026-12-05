@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image
 
-user = Path.home() / ".local/share/godot/app_userdata/DigiCanva"
+user = Path.home() / ".local/share/godot/app_userdata/Pawlette"
 psd = Image.open(user / "exports/test.psd")
 ok = psd.format == "PSD" and psd.size == (8, 6) and getattr(psd, "n_frames", 1) >= 2
 print(("PASS" if ok else "FAIL") + f"  PSD opens: {psd.format} {psd.size}, {getattr(psd, 'n_frames', 1)} frames (layers)")

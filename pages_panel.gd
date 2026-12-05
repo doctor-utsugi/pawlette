@@ -108,6 +108,10 @@ func refresh(thumbs: Array, current: int) -> void:
 		num.text = "Cover" if k in covers else str(k + 1)
 		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if k == current:
+			num.add_theme_color_override("font_color", Color.WHITE)
+			if not thumbs[k] is Image:
+				pic.modulate = Color.WHITE
 		col.add_child(num)
 		b.custom_minimum_size = side
 		b.focus_mode = Control.FOCUS_NONE

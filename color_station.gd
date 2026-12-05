@@ -63,6 +63,8 @@ var mix_pad: MixPad
 var _tab_group := ButtonGroup.new()
 var _panes: VBoxContainer
 var reveal := 1.0  # how much of the wheel shows (set_wheel_reveal)
+var collapsed := false  # only the two colours showing (set_collapsed)
+var _was_shown := {}
 var _wheel_side := 150.0
 var _quiet := false
 
@@ -299,12 +301,29 @@ func set_wheel_shown(on: bool) -> void:
 	set_wheel_reveal(1.0 if on else 0.0)
 
 
+## Everything but the row of the two colours put away, or back as it was.
+func set_collapsed(on: bool) -> void:
+	if on == collapsed:
+		return
+	collapsed = on
+	for i in range(1, get_child_count()):
+		var c := get_child(i) as Control
+		if on:
+			_was_shown[c] = c.visible
+			c.visible = false
+		else:
+			c.visible = _was_shown.get(c, true)
+	if not on:
+		set_wheel_reveal(reveal)
+	folded.emit()
+
+
 ## How much of the wheel shows, 0 (folded) to 1: its height and the palettes' fade follow it, so
 ## the grip's pull or the unfolding can be seen as it goes.
 func set_wheel_reveal(f: float) -> void:
 	reveal = clampf(f, 0.0, 1.0)
 	if _panes:
-		_panes.visible = reveal > 0.0
+		_panes.visible = reveal > 0.0 and not collapsed
 		_panes.modulate.a = reveal
 	fit_wheel(_wheel_side)
 
