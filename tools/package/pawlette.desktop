@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pawlette
+GenericName=Drawing app
+Comment=Illustration, comics and animation
+Exec=pawlette
+Icon=pawlette
+Categories=Graphics;2DGraphics;RasterGraphics;
+Terminal=false

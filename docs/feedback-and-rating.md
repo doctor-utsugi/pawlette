@@ -21,6 +21,8 @@ It posts `multipart/form-data` to `https://pawlette.art/feedback/` (fields `kind
 `feedback/index.php` on pawlette.art (kept with the website's sources, not here). It opens an
 issue in the **private** repository `doctor-utsugi/pawlette-feedback`.
 
+- Mail: a workflow in that repository has the Actions bot mention the owner on each new issue;
+  GitHub does not mail anyone about what was opened with their own token.
 - Labels: kind, platform, version and, when the topic is a known tool, the tool.
 - Attachments stay out of git, which keeps everything forever: they live on the server outside
   the web root, behind an unguessable link in the issue, and are deleted after 90 days.

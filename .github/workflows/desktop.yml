@@ -1,5 +1,5 @@
-# Builds the native library and exports the app for Windows, macOS and Linux, as run artifacts.
-# Run by hand or by a version tag (v*). Android is not here: it is sold on Google Play.
+# Builds and packages the desktop app. Run by hand (artifacts) or by a v<version> tag, which also
+# leaves a draft release to publish by hand. Android is not here: it is sold on Google Play.
 
 on:
   workflow_dispatch:
@@ -8,6 +8,9 @@ on:
 
 env:
   GODOT_VERSION: 4.7.1
+
+permissions:
+  contents: read
 
 jobs:
   windows:
@@ -42,11 +45,19 @@ jobs:
           "$godot_bin" --headless --path . --import || true
           "$godot_bin" --headless --path . --export-release "Windows Desktop" build/windows/pawlette.exe
           test -s build/windows/pawlette.exe
-          cd build/windows && 7z a ../pawlette-windows.zip . > /dev/null
+      - name: Portable zip and installer
+        shell: bash
+        run: |
+          version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
+          mkdir -p dist
+          (cd build/windows && 7z a "../../dist/pawlette-$version-windows-x86_64.zip" . > /dev/null)
+          choco install innosetup -y --no-progress > /dev/null
+          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp "/DVersion=$version" \
+            "/DSource=$(cygpath -w "$PWD/build/windows")" "/DOutput=$(cygpath -w "$PWD/dist")" tools/package/windows.iss
       - uses: actions/upload-artifact@v4
         with:
           name: pawlette-windows
-          path: build/pawlette-windows.zip
+          path: dist/*
 
   macos:
     runs-on: macos-latest
@@ -85,14 +96,21 @@ jobs:
           "$godot_bin" --headless --path . --import || true
           "$godot_bin" --headless --path . --export-release "macOS" build/macos/Pawlette.zip
           test -s build/macos/Pawlette.zip
-          mv build/macos/Pawlette.zip build/pawlette-macos.zip
+      - name: Disk image (one for Apple silicon and Intel)
+        run: |
+          version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
+          mkdir -p dist image
+          ditto -x -k build/macos/Pawlette.zip image
+          ln -s /Applications image/Applications
+          lipo -info image/Pawlette.app/Contents/MacOS/*
+          hdiutil create -volname Pawlette -srcfolder image -ov -format UDZO "dist/pawlette-$version-macos-universal.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: pawlette-macos
-          path: build/pawlette-macos.zip
+          path: dist/*
 
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04  # an older glibc, so the build starts on older systems too
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -124,31 +142,36 @@ jobs:
           "$godot_bin" --headless --path . --import || true
           "$godot_bin" --headless --path . --export-release "Linux" build/linux/pawlette.x86_64
           test -s build/linux/pawlette.x86_64
-          tar -czf build/pawlette-linux.tar.gz -C build linux
+      - name: tar.gz, .deb and AppImage
+        run: |
+          version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
+          curl -sSfL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          APPIMAGETOOL="$PWD/appimagetool" tools/package/linux.sh build/linux "$version" dist
       - uses: actions/upload-artifact@v4
         with:
           name: pawlette-linux
-          path: build/pawlette-linux.tar.gz
+          path: dist/*
 
-  # Paid builds go to itch.io, never to a public GitHub release (the source is public, builds are sold).
-  # Needs the BUTLER_API_KEY secret and the ITCH_TARGET variable (e.g. user/pawlette); skipped without them.
-  itch:
-    if: startsWith(github.ref, 'refs/tags/v') && vars.ITCH_TARGET != ''
+  # The tag must say the app's own version. The release stays a draft until published by hand.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, macos, linux]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: pawlette-*
           merge-multiple: true
-      - name: Push to itch.io
+      - name: Draft release with checksums
         env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-          TARGET: ${{ vars.ITCH_TARGET }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -sL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
-          unzip -q butler.zip -d butler && chmod +x butler/butler
-          version="${GITHUB_REF_NAME#v}"
-          ./butler/butler push dist/pawlette-windows.zip "$TARGET:windows" --userversion "$version"
-          ./butler/butler push dist/pawlette-macos.zip "$TARGET:mac" --userversion "$version"
-          ./butler/butler push dist/pawlette-linux.tar.gz "$TARGET:linux" --userversion "$version"
+          version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
+          test "$GITHUB_REF_NAME" = "v$version"
+          (cd dist && sha256sum * > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Pawlette $version" --generate-notes
