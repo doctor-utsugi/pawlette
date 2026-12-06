@@ -315,7 +315,7 @@ func _caption(text: String, box: Control) -> void:
 
 ## A card: the plugin's icon, its name and what it is, and room for a button on the right.
 ## Returns [the card's column, the head row, the words].
-func _card(icon_name: String, title_text: String, detail: String, own: Texture2D = null) -> Array:
+func _card(icon_name: String, title_text: String, detail: String, own: Texture2D = null, engine := "") -> Array:
 	var card := PanelContainer.new()
 	var skin := _flat(UiTheme.DOCK.lightened(0.07 if UiTheme.dark else 0.7), 14, 16)
 	skin.border_color = Color(UiTheme.EDGE, 0.8)
@@ -345,10 +345,28 @@ func _card(icon_name: String, title_text: String, detail: String, own: Texture2D
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	words.add_theme_constant_override("separation", roundi(4 * ui_scale))
 	head.add_child(words)
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", roundi(8 * ui_scale))
+	words.add_child(title_row)
+	var badge := Plugins.ai_badge(engine)
+	if badge != "":  # people should know before they install it that a model does the work
+		var tag := Label.new()
+		tag.text = badge
+		tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tag.add_theme_font_size_override("font_size", UiTheme.font_px(10.0, ui_scale))
+		tag.add_theme_color_override("font_color", Color.WHITE)
+		var pill := _flat(UiTheme.ACCENT, 99, 2)
+		pill.content_margin_left = 8 * ui_scale
+		pill.content_margin_right = 8 * ui_scale
+		tag.add_theme_stylebox_override("normal", pill)
+		tag.tooltip_text = "Runs on an online AI service you choose" if engine == "cloud_image" else "Uses an AI model"
+		tag.mouse_filter = Control.MOUSE_FILTER_PASS
+		title_row.add_child(tag)
 	var title := Label.new()
 	title.text = title_text
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	words.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(title)
 	if detail != "":
 		_dim(detail, words)
 	return [column, head, words]
@@ -383,7 +401,7 @@ func _installed_card(m: Dictionary) -> void:
 	var icon_name := str(actions[0].get("icon", "sparkles")) if not actions.is_empty() else "box"
 	var on: bool = not m["id"] in Plugins.disabled_ids()
 	var parts := _card(icon_name if UiTheme.icon(icon_name) else "sparkles", m["name"],
-			"Version %d · %s%s%s" % [int(m.get("version", 1)), size_text, " · came with the app" if m["bundled"] else "", "" if on else " · off"], _own_icon(m))
+			"Version %d · %s%s%s" % [int(m.get("version", 1)), size_text, " · came with the app" if m["bundled"] else "", "" if on else " · off"], _own_icon(m), m["engine"])
 	if not on:
 		parts[2].modulate.a = 0.55
 	var toggle := SwitchButton.of(on, (Vector2(42, 24) if _desktop else Vector2(54, 32)) * ui_scale)
@@ -421,7 +439,7 @@ func _installed_card(m: Dictionary) -> void:
 
 
 func _bundled_card(m: Dictionary) -> void:
-	var parts := _card("sparkles", m["name"], str(m.get("summary", "")), _own_icon(m))
+	var parts := _card("sparkles", m["name"], str(m.get("summary", "")), _own_icon(m), m["engine"])
 	_chips(parts[2], [Plugins.readable_size(Plugins.size_of(m)), "came with the app"])
 	var back := _button("Get", "Plugin_get_" + m["id"], parts[1])
 	back.theme_type_variation = "PrimaryButton"
@@ -434,7 +452,7 @@ func _bundled_card(m: Dictionary) -> void:
 func _offer_card(e: Dictionary, have: int) -> void:
 	var id: String = e["id"]
 	var size_text := Plugins.readable_size(PluginStore.size_of(e))
-	var parts := _card("box" if e["engine"] == "model_pack" else "brush" if e["engine"] == "brush_pack" else "scaling" if id.contains("upscale") else "sparkles", str(e.get("name", id)), str(e.get("summary", "")), _store.icon_of(id))
+	var parts := _card("box" if e["engine"] == "model_pack" else "brush" if e["engine"] == "brush_pack" else "scaling" if id.contains("upscale") else "sparkles", str(e.get("name", id)), str(e.get("summary", "")), _store.icon_of(id), str(e.get("engine", "")))
 	if _store.downloading == id:
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", roundi(10 * ui_scale))

@@ -65,6 +65,11 @@ apply to them, not Pawlette's licence.
   by `tools/figures/make_chibi_doll.py`. The broad chibi's hair is "Anime Hair 2" by neutralize, CC BY 4.0,
   <https://sketchfab.com/3d-models/anime-hair-2-648b24e89b6648f58e85559105097915>, tinted brown
   (read 5 December 2026).
+- **More hairstyles in `figures/hair/`**: three more from styloo's "Chibi Characters" (CC0 1.0), and
+  "Anime Hair" 1 to 19 (not 12) by neutralize on Sketchfab, CC BY 4.0, each credited with its address in
+  `figures/hair/hair.json` and in the app where the style is picked.
+- **Quaternius hairstyles** (`figures/hair/quaternius_*`) are converted by `tools/figures/convert_quaternius.py`
+  from "Universal Base Characters" by Quaternius, CC0 1.0 (<https://quaternius.com>), with the grey textures tinted.
 
 ## Fonts (SIL Open Font License 1.1)
 

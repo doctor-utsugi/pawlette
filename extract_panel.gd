@@ -65,16 +65,26 @@ func open(ui_scale: float, of_layer: Layer, whole: Image) -> void:
 	add_child(panel)
 	var box := VBoxContainer.new()
 	box.custom_minimum_size.x = 360 * ui_scale
+	box.add_theme_constant_override("separation", roundi(6 * ui_scale))
 	panel.add_child(box)
 	var title := Label.new()
 	title.text = "Extract line art"
 	title.theme_type_variation = "Heading"
 	box.add_child(title)
 	var note := Label.new()
-	note.text = "The layer's lines as a new layer above it, the layer kept hidden. Works on photos of drawings too: raise Even out light for dark corners and shadows."
+	note.text = "The lines go on a new layer above this one, which is then hidden."
+	note.add_theme_color_override("font_color", UiTheme.DIM)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(note)
 	_start_ai(whole, box, ui_scale)
+	var auto := Button.new()
+	auto.text = "Auto: settings from this picture"
+	auto.icon = UiTheme.icon("sparkles")
+	auto.focus_mode = Control.FOCUS_NONE
+	auto.set_meta("ui_name", "Extract_auto")
+	auto.pressed.connect(_guess)
+	box.add_child(auto)
+	_caption(box, "Lines", ui_scale)
 	_flatten = _slider(box, "Even out light", 0.0, 200.0, 40.0, " px", "Extract_flatten", ui_scale)
 	_dark = _slider(box, "Levels: black point", 0.0, 100.0, 0.0, "%", "Extract_dark", ui_scale)
 	_bright = _slider(box, "Levels: white point", 0.0, 100.0, 100.0, "%", "Extract_bright", ui_scale)
@@ -84,34 +94,11 @@ func open(ui_scale: float, of_layer: Layer, whole: Image) -> void:
 	_specks = _slider(box, "Remove specks up to", 0.0, 400.0, 30.0, " px", "Extract_specks", ui_scale)
 	for s: ValueSlider in [_flatten, _dark, _bright, _thickness, _detail, _black, _specks]:
 		s.value_changed.connect(func(_v: float) -> void: _dirty = true)
-	var auto := Button.new()
-	auto.text = "Auto: settings from this picture"
-	auto.icon = UiTheme.icon("sparkles")
-	auto.focus_mode = Control.FOCUS_NONE
-	auto.set_meta("ui_name", "Extract_auto")
-	auto.pressed.connect(_guess)
-	box.add_child(auto)
-	if _ai_job == 0:
-		_guess()
-	_vector = Button.new()
-	_vector.text = "As vector lines (smooth, editable)"
-	_vector.toggle_mode = true
-	_vector.icon = UiTheme.icon("spline")
-	_vector.focus_mode = Control.FOCUS_NONE
-	_vector.set_meta("ui_name", "Extract_vector")
-	box.add_child(_vector)
-	_tone = Button.new()
-	_tone.text = "Greys as screentone too"
-	_tone.toggle_mode = true
-	_tone.icon = UiTheme.icon("grid-3x3")
-	_tone.focus_mode = Control.FOCUS_NONE
-	_tone.set_meta("ui_name", "Extract_tone")
-	box.add_child(_tone)
+	_caption(box, "Result", ui_scale)
+	_vector = _switch_row(box, "As vector lines (smooth, editable)", "Extract_vector", ui_scale)
+	_tone = _switch_row(box, "Greys as screentone too", "Extract_tone", ui_scale)
 	# CSP 4.0's presets for line and tone extraction: the settings kept by name, one tap back.
-	var cap := Label.new()
-	cap.text = "PRESETS"
-	cap.theme_type_variation = "Caption"
-	box.add_child(cap)
+	_caption(box, "Presets", ui_scale)
 	_presets_row = HFlowContainer.new()
 	box.add_child(_presets_row)
 	var keep_row := HBoxContainer.new()
@@ -131,23 +118,56 @@ func open(ui_scale: float, of_layer: Layer, whole: Image) -> void:
 	_fill_presets()
 	_busy = Label.new()
 	_busy.theme_type_variation = "Hint"
+	_busy.add_theme_color_override("font_color", UiTheme.ACCENT)
 	_busy.visible = false
 	box.add_child(_busy)
 	var row := HBoxContainer.new()
 	_buttons_row = row
+	row.add_theme_constant_override("separation", roundi(8 * ui_scale))
 	box.add_child(row)
-	for pair in [["Cancel", close, "Extract_cancel"], ["Extract", _ok, "Extract_ok"]]:
+	for pair in [["Cancel", close, "Extract_cancel", "DialogButton"], ["Extract", _ok, "Extract_ok", "PrimaryButton"]]:
 		var b := Button.new()
 		b.text = pair[0]
+		b.theme_type_variation = pair[3]
 		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size.y = 40 * ui_scale
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.set_meta("ui_name", pair[2])
 		b.pressed.connect(pair[1])
 		row.add_child(b)
+	_fit_sliders()
+	if _ai_job == 0:
+		_guess()
 	_dirty = true
 	await get_tree().process_frame
 	panel.reset_size()
 	UiTheme.place(self, panel)
+
+
+func _caption(box: Control, words: String, ui_scale: float) -> void:
+	var cap := Label.new()
+	cap.text = words.to_upper()
+	cap.theme_type_variation = "Caption"
+	cap.add_theme_constant_override("line_spacing", 0)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 4 * ui_scale
+	box.add_child(gap)
+	box.add_child(cap)
+
+
+## A label with an on/off switch at its end; the switch is what is returned.
+func _switch_row(box: Control, words: String, ui_name: String, ui_scale: float, on := false) -> SwitchButton:
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var label := Label.new()
+	label.text = words
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var b := SwitchButton.of(on, Vector2(44, 26) * ui_scale)
+	b.set_meta("ui_name", ui_name)
+	row.add_child(b)
+	return b
 
 
 ## Settings read off the picture, on a thread (lines_guess in the extension): how uneven its
@@ -184,22 +204,13 @@ func _start_ai(whole: Image, box: Control, ui_scale: float) -> void:
 	_ai_job = Upscale.start_lineart(weights, whole.get_data(), whole.get_width(), whole.get_height(), int(m["model"]["side"]))
 	if _ai_job == 0:
 		return
-	var row := HBoxContainer.new()
-	_ai_row = row
-	box.add_child(row)
-	var words := Label.new()
-	words.text = "Read the lines with %s" % m["name"]
-	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(words)
-	_use_ai = SwitchButton.of(true, Vector2(44, 26) * ui_scale)
-	_use_ai.set_meta("ui_name", "Extract_plugin")
+	_use_ai = _switch_row(box, "Use the %s" % m["name"], "Extract_plugin", ui_scale, true)
+	_ai_row = _use_ai.get_parent()
 	_use_ai.toggled.connect(func(_on: bool) -> void:
 		_source = _ai_small if _use_ai.button_pressed and _ai_small else _plain
 		_fit_sliders()
 		_guess()
 		_dirty = true)
-	row.add_child(_use_ai)
 	print("PENEXTRACT plugin=%s reading" % m["id"])
 
 
@@ -210,9 +221,11 @@ func _reading() -> bool:
 
 ## Even out light and Line width only mean something to the app's own reading.
 func _fit_sliders() -> void:
-	_flatten.visible = not _reading()
-	_thickness.visible = not _reading()
-	_panel.reset_size()
+	var own := _use_ai == null or not _use_ai.button_pressed
+	_flatten.visible = own
+	_thickness.visible = own
+	if _panel:
+		_panel.reset_size()
 
 
 func _ai_pending() -> bool:

@@ -1,8 +1,86 @@
 [
  {
+  "id": "styloo_tail",
+  "name": "Short spiky",
+  "by": "styloo"
+ },
+ {
+  "id": "neutralize_anime_hair_1",
+  "name": "Messy short",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-1-cb0291fa61ec49f991c69d034018f6bc"
+ },
+ {
+  "id": "neutralize_anime_hair_2",
+  "name": "Spiky swept up",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-2-648b24e89b6648f58e85559105097915"
+ },
+ {
+  "id": "neutralize_anime_hair_4",
+  "name": "Short layered",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-4-3dadf022e18e4ab59d70de581d13d981"
+ },
+ {
+  "id": "neutralize_anime_hair_18",
+  "name": "Shaggy",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-18-c09ca20ecc2242b091962b744e5672f0"
+ },
+ {
+  "id": "neutralize_anime_hair_19",
+  "name": "Messy shaggy",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-19-b0a497ba4aad4b9aadb37a60b7a6c24a"
+ },
+ {
+  "id": "neutralize_anime_hair_7",
+  "name": "Short with low tail",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-7-2a124dc3be454c1ab9c45af0e2ade8c8"
+ },
+ {
+  "id": "neutralize_anime_hair_15",
+  "name": "Swept fringe",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-15-61c0eadbfc8046d9b8c71e23e1732976"
+ },
+ {
+  "id": "quaternius_parted",
+  "name": "Short parted",
+  "by": "Quaternius"
+ },
+ {
+  "id": "quaternius_buzzed",
+  "name": "Buzz cut",
+  "by": "Quaternius"
+ },
+ {
   "id": "styloo_bob",
   "name": "Bob",
   "by": "styloo"
+ },
+ {
+  "id": "neutralize_anime_hair_11",
+  "name": "Straight bob",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-11-fcd941d45b8b4bbf8f2b094fe0b8c7ac"
+ },
+ {
+  "id": "neutralize_anime_hair_6",
+  "name": "Shoulder length",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-6-08fd8687877c441fb898224603731e3c"
  },
  {
   "id": "styloo_ponytail",
@@ -10,8 +88,91 @@
   "by": "styloo"
  },
  {
+  "id": "neutralize_anime_hair_13",
+  "name": "Side ponytail",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-13-51daff6f24364206b11aecae878c37cf"
+ },
+ {
+  "id": "neutralize_anime_hair_17",
+  "name": "Spiky ponytail",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-17-bb43ed9ad59c4216a09c89557fdf0ee4"
+ },
+ {
+  "id": "neutralize_anime_hair_3",
+  "name": "Bun with side locks",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-3-fe0ac266f23e463b9f4847e1e88e1579"
+ },
+ {
+  "id": "quaternius_buns",
+  "name": "Messy bun",
+  "by": "Quaternius"
+ },
+ {
+  "id": "neutralize_anime_hair_9",
+  "name": "Twin tails",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-9-459bd39ae78441e9b5530d5734b35783"
+ },
+ {
+  "id": "neutralize_anime_hair_14",
+  "name": "High twin tails",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-14-ccf68e03e21f44a586ac2bdc1d9dbcda"
+ },
+ {
+  "id": "neutralize_anime_hair_16",
+  "name": "Ringlet curls",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-16-617c79ab50394744aab6348d6b521571"
+ },
+ {
   "id": "styloo_long",
   "name": "Long",
   "by": "styloo"
+ },
+ {
+  "id": "quaternius_long",
+  "name": "Long with fringe",
+  "by": "Quaternius"
+ },
+ {
+  "id": "styloo_loose",
+  "name": "Long loose",
+  "by": "styloo"
+ },
+ {
+  "id": "styloo_loose_fair",
+  "name": "Long loose, parted",
+  "by": "styloo"
+ },
+ {
+  "id": "neutralize_anime_hair_5",
+  "name": "Long straight",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-5-4c3355a315794734964222d95096cbb7"
+ },
+ {
+  "id": "neutralize_anime_hair_10",
+  "name": "Hime cut",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-10-73d244a9d14f4d78bdc8b0b6bbaca4e8"
+ },
+ {
+  "id": "neutralize_anime_hair_8",
+  "name": "Long wild",
+  "by": "neutralize",
+  "licence": "CC BY 4.0",
+  "url": "https://sketchfab.com/3d-models/anime-hair-8-1dfdb8070a8a42e1aab9fd38fa5630ac"
  }
 ]

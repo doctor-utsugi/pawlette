@@ -106,6 +106,14 @@ static func icon_at(path: String) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
+## The badge shown before a plugin's name when an AI model does its work: "AI" on the device,
+## "Online AI" for a service the picture is sent to; "" for the rest.
+static func ai_badge(engine: String) -> String:
+	if engine == "cloud_image":
+		return "Online AI"
+	return "AI" if engine in ["tiled_image", "matte", "line_art", "local_ai"] else ""
+
+
 static func safe_id(id: String) -> bool:
 	return id != "" and id.length() <= 64 and RegEx.create_from_string("^[a-z0-9][a-z0-9-]*$").search(id) != null
 
