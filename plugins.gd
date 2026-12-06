@@ -133,8 +133,10 @@ static func installed() -> Array:
 	for m: Dictionary in bundled():
 		if not m["id"] in gone:
 			found[m["id"]] = m
-	for m: Dictionary in _all(INSTALLED):  # a downloaded version stands for the bundled one
-		found[m["id"]] = m
+	for m: Dictionary in _all(INSTALLED):  # only a newer download stands for the bundled one
+		var had: Dictionary = found.get(m["id"], {})
+		if had.is_empty() or not had["bundled"] or int(m.get("version", 1)) > int(had.get("version", 1)):
+			found[m["id"]] = m
 	return found.values()
 
 

@@ -79,6 +79,8 @@ my-plugin/
 | actions, input | "layer": the current layer, the result goes on a new layer. "page": the whole picture, saved as a PNG. "selection": the selected part (local_ai only) |
 | actions, icon | The name of an icon in the app. Unknown names show a sparkle |
 | actions, slots | "menu" (the Plugins menu), "toolbar" (offered when you edit bars and quick access) |
+| how | Optional: two to four short steps, shown under "How to use it" before someone downloads the plugin |
+| preview | Optional: `["before.png", "after.png"]`, or one picture. Shown before downloading, with a handle to drag between the two. PNG, about 600 by 300 px, 1024 px a side at most. Not listed in `files`: they are not part of the plugin itself |
 
 ## Engines {#plugin-engines}
 

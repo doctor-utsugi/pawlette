@@ -478,10 +478,13 @@ func _offer_card(e: Dictionary, have: int) -> void:
 	get_button.custom_minimum_size.x = 96 * ui_scale
 	get_button.disabled = have >= version or _store.downloading != ""
 	get_button.pressed.connect(func() -> void:
-		PickPanel.ask(self, "%s\n%s\n\n%s · %s. Works offline once installed." % [e.get("name", id), e.get("summary", ""), size_text, e.get("licence", "")],
-				["Download"], -1, func(_k: int) -> void:
-					_store.install(e)
-					_fill()))
+		var sheet := PluginSheet.new()
+		add_child(sheet)
+		sheet.chosen.connect(func(download: bool) -> void:
+			if download:
+				_store.install(e)
+				_fill())
+		sheet.open(e, _store.icon_of(id), _store.preview_of(id), size_text, ui_scale))
 
 
 func _from_zip() -> void:

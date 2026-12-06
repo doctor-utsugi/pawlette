@@ -9,10 +9,18 @@ plugin is in the plugin repository, `docs/writing-plugins.md`.
 | File | Job |
 |---|---|
 | `plugins.gd` | Reads bundled (`res://plugins_bundled`) and installed (`user://plugins`) plugins, checks manifests, deletes and restores |
-| `plugin_store.gd` | Reads the catalog, checks its signature, downloads and installs |
+| `plugin_store.gd` | Reads the catalog, checks its signature, downloads and installs; fetches icons and preview pictures |
 | `plugins_panel.gd` | The Plugins page |
+| `plugin_sheet.gd` | A catalog plugin's details before downloading: before and after, how to use it, the facts |
 | `native/src/upscale.rs` | The `tiled_image` engine |
 | `main.gd`, "Plugins" section | Hooks into menus and bars, runs actions, lays results |
+
+## What the catalog adds
+
+`tools/build_catalog.py` in the plugin repository copies each manifest's `how` (steps) and the
+union of its actions' `slots` into its entry, and turns `preview` into file entries (url, size,
+sha256) beside `files`, fetched like the icon and never installed. A download of the same version
+as a bundled plugin does not stand for it; only a newer one does.
 
 ## Where a build looks for plugins
 

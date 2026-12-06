@@ -6,7 +6,19 @@
   "licence": "MIT",
   "icon": "icon.png",
   "engine": "line_art",
-  "model": {"file": "model.onnx", "side": 1024},
-  "files": ["plugin.json", "model.onnx", "LICENSE"],
+  "how": [
+    "Select the layer with your sketch or photo.",
+    "Choose Image › Extract line art. The plugin reads the lines in a few seconds.",
+    "Adjust the sliders if needed, then tap Extract. Turn off \"Use the Advanced line art extractor\" to compare the result with the app's own extractor."
+  ],
+  "model": {
+    "file": "model.onnx",
+    "side": 1024
+  },
+  "files": [
+    "plugin.json",
+    "model.onnx",
+    "LICENSE"
+  ],
   "actions": []
 }

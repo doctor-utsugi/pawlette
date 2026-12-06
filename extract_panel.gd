@@ -6,13 +6,14 @@ extends Control
 ## dark counts as solid black, specks dropped, and whether the mid greys come out too, as a
 ## screentone layer. Every change shows on the layer as it is made.
 
-signal chosen(thickness: float, detail: float, black: float, tone: bool, flatten: float, specks: float, dark: float, bright: float, vector: bool, read: Image)
+signal chosen(thickness: float, detail: float, black: float, tone: bool, flatten: float, specks: float, dark: float, bright: float, vector: bool, read: Image, gaps: float)
 signal closed
 
 const PREVIEW_SIDE := 1024  # the preview's longest side: quick to work out, sharp enough to judge
 
 var _flatten: ValueSlider
 var _specks: ValueSlider
+var _gaps: ValueSlider
 var _dark: ValueSlider
 var _bright: ValueSlider
 var layer: Layer
@@ -84,15 +85,21 @@ func open(ui_scale: float, of_layer: Layer, whole: Image) -> void:
 	auto.set_meta("ui_name", "Extract_auto")
 	auto.pressed.connect(_guess)
 	box.add_child(auto)
+	_busy = Label.new()
+	_busy.theme_type_variation = "Hint"
+	_busy.add_theme_color_override("font_color", UiTheme.ACCENT)
+	_busy.visible = false
+	box.add_child(_busy)
 	_caption(box, "Lines", ui_scale)
 	_flatten = _slider(box, "Even out light", 0.0, 200.0, 40.0, " px", "Extract_flatten", ui_scale)
-	_dark = _slider(box, "Levels: black point", 0.0, 100.0, 0.0, "%", "Extract_dark", ui_scale)
-	_bright = _slider(box, "Levels: white point", 0.0, 100.0, 100.0, "%", "Extract_bright", ui_scale)
+	_dark = _slider(box, "Darken lines", 0.0, 100.0, 0.0, "%", "Extract_dark", ui_scale)
+	_bright = _slider(box, "Keep faint lines", 0.0, 100.0, 100.0, "%", "Extract_bright", ui_scale)
 	_thickness = _slider(box, "Line width", 1.0, 12.0, 3.0, " px", "Extract_width", ui_scale)
 	_detail = _slider(box, "Detail", 0.0, 100.0, 50.0, "%", "Extract_detail", ui_scale)
-	_black = _slider(box, "Solid black below", 0.0, 60.0, 15.0, "%", "Extract_black", ui_scale)
-	_specks = _slider(box, "Remove specks up to", 0.0, 400.0, 30.0, " px", "Extract_specks", ui_scale)
-	for s: ValueSlider in [_flatten, _dark, _bright, _thickness, _detail, _black, _specks]:
+	_black = _slider(box, "Fill dark areas", 0.0, 60.0, 15.0, "%", "Extract_black", ui_scale)
+	_gaps = _slider(box, "Close gaps", 0.0, 20.0, 0.0, " px", "Extract_gaps", ui_scale)
+	_specks = _slider(box, "Remove specks", 0.0, 400.0, 30.0, " px", "Extract_specks", ui_scale)
+	for s: ValueSlider in [_flatten, _dark, _bright, _thickness, _detail, _black, _gaps, _specks]:
 		s.value_changed.connect(func(_v: float) -> void: _dirty = true)
 	_caption(box, "Result", ui_scale)
 	_vector = _switch_row(box, "As vector lines (smooth, editable)", "Extract_vector", ui_scale)
@@ -116,11 +123,6 @@ func open(ui_scale: float, of_layer: Layer, whole: Image) -> void:
 	keep.pressed.connect(_keep_preset)
 	keep_row.add_child(keep)
 	_fill_presets()
-	_busy = Label.new()
-	_busy.theme_type_variation = "Hint"
-	_busy.add_theme_color_override("font_color", UiTheme.ACCENT)
-	_busy.visible = false
-	box.add_child(_busy)
 	var row := HBoxContainer.new()
 	_buttons_row = row
 	row.add_theme_constant_override("separation", roundi(8 * ui_scale))
@@ -184,12 +186,13 @@ func _take_guess(got: PackedByteArray) -> void:
 	if v.size() < 6:
 		return
 	_flatten.value = roundf(v[0] / _scale)
-	_dark.value = roundf(v[1] * 100.0)
-	_bright.value = roundf(v[2] * 100.0)
+	# The plugin's lines are already on white: the photo's levels and speck size would wipe them out.
+	_dark.value = 0.0 if _reading() else roundf(v[1] * 100.0)
+	_bright.value = 100.0 if _reading() else roundf(v[2] * 100.0)
 	_thickness.value = clampf(roundf(v[3] / _scale * 2.0) / 2.0, 1.0, 12.0)
 	_detail.value = 50.0 if _reading() else roundf(v[4] * 100.0)  # the plugin's greys taken as read
 	_black.value = 0.0
-	_specks.value = clampf(roundf(v[5] / (_scale * _scale)), 0.0, 400.0)
+	_specks.value = clampf(roundf(v[5] / (_scale * _scale)), 0.0, 20.0 if _reading() else 400.0)
 	print("PENEXTRACT guess flatten=%d levels=%d-%d width=%.1f detail=%d specks=%d" % [_flatten.value, _dark.value, _bright.value, _thickness.value, _detail.value, _specks.value])
 	_dirty = true
 
@@ -266,9 +269,7 @@ func covers(screen: Vector2) -> bool:
 func _process(_delta: float) -> void:
 	if _ai_job != 0 and Upscale.done(_ai_job):
 		_take_ai()
-	if _ai_pending():
-		_set_busy("Reading the lines with the plugin...")
-		return
+	var waiting := "Reading the lines with the plugin..." if _ai_pending() else ""
 	if _guess_job != 0 and Jobs.done(_guess_job):
 		var guessed: PackedByteArray = Jobs.take(_guess_job)
 		_guess_job = 0
@@ -284,18 +285,19 @@ func _process(_delta: float) -> void:
 		if got.size() == _source.get_width() * _source.get_height() * 4:
 			_show(Image.create_from_data(_source.get_width(), _source.get_height(), false, Image.FORMAT_RGBA8, got))
 	if _guess_job == 0:
-		_set_busy("" if _job == 0 and not _dirty else "Working...")
+		_set_busy(waiting if waiting != "" else "" if _job == 0 and not _dirty else "Working...")
 	if not _dirty or _job != 0 or _guess_job != 0:
 		return
 	_dirty = false
-	_set_busy("Working...")
+	_set_busy(waiting if waiting != "" else "Working...")
 	if _reading():
 		_job = Jobs.start("lines_read", _source.get_data(), _source.get_width(), _source.get_height(), PackedFloat32Array([
-				_detail.value / 100.0, _black.value / 100.0, _specks.value * _scale * _scale, _dark.value / 100.0, _bright.value / 100.0]))
+				_detail.value / 100.0, _black.value / 100.0, _specks.value * _scale * _scale, _dark.value / 100.0, _bright.value / 100.0,
+				_gaps.value * _scale]))
 		return
 	_job = Jobs.start("lines", _source.get_data(), _source.get_width(), _source.get_height(), PackedFloat32Array([
 			maxf(1.0, _thickness.value * _scale), _detail.value / 100.0, _black.value / 100.0,
-			_flatten.value * _scale, _specks.value * _scale * _scale, _dark.value / 100.0, _bright.value / 100.0]))
+			_flatten.value * _scale, _specks.value * _scale * _scale, _dark.value / 100.0, _bright.value / 100.0, _gaps.value * _scale]))
 
 
 ## The lines in the layer's place as they would come out, black on clear.
@@ -360,6 +362,7 @@ func _fill_presets() -> void:
 			_dark.value = p.get("dark", 0.0)
 			_bright.value = p.get("bright", 100.0)
 			_specks.value = p.get("specks", 0.0)
+			_gaps.value = p.get("gaps", 0.0)
 			_tone.button_pressed = p["tone"])
 		_presets_row.add_child(b)
 
@@ -370,7 +373,7 @@ func _keep_preset() -> void:
 		return
 	var list: Array = settings.get_value("canvas", "extract_presets").filter(func(p: Dictionary) -> bool: return p["name"] != name)
 	list.append({"name": name, "width": _thickness.value, "detail": _detail.value, "black": _black.value, "tone": _tone.button_pressed,
-			"flatten": _flatten.value, "specks": _specks.value, "dark": _dark.value, "bright": _bright.value})
+			"flatten": _flatten.value, "specks": _specks.value, "dark": _dark.value, "bright": _bright.value, "gaps": _gaps.value})
 	settings.set_value("canvas", "extract_presets", list)
 	_name.text = ""
 	_fill_presets()
@@ -388,7 +391,7 @@ func _ok() -> void:
 		b.disabled = true
 	chosen.emit(_thickness.value, _detail.value / 100.0, _black.value / 100.0, _tone.button_pressed, _flatten.value, _specks.value,
 			_dark.value / 100.0, _bright.value / 100.0, _vector.button_pressed,
-			_ai_page if _reading() else null)
+			_ai_page if _reading() else null, _gaps.value)
 
 
 func close() -> void:

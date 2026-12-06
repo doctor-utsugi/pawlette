@@ -71,13 +71,45 @@ static func _icon_file(e: Dictionary) -> Dictionary:
 	return {}
 
 
-## The icon of catalog entry `id`, if it has arrived.
-func icon_of(id: String) -> Texture2D:
+## The before and after pictures (or the one picture) shown before installing; [] if it has none.
+static func _preview_files(e: Dictionary) -> Array:
+	var got: Variant = e.get("preview", [])
+	if not (got is Array and got.size() in [1, 2]):
+		return []
+	for f: Variant in got:
+		if not (f is Dictionary and str(f.get("name", "")).ends_with(".png") and str(f.get("url", "")).begins_with("https://")
+				and int(f.get("size", 0)) > 0 and int(f.get("size", 0)) <= 1 << 20 and str(f.get("sha256", "")).length() == 64):
+			return []
+	return got
+
+
+static func _kept(f: Dictionary) -> String:
+	return ICONS.path_join(str(f["sha256"]).to_lower().validate_filename() + ".png")
+
+
+func _entry(id: String) -> Dictionary:
 	for e: Dictionary in entries:
 		if e["id"] == id:
-			var f := _icon_file(e)
-			return Plugins.icon_at(ICONS.path_join(str(f["sha256"]).to_lower().validate_filename() + ".png")) if not f.is_empty() else null
-	return null
+			return e
+	return {}
+
+
+## The icon of catalog entry `id`, if it has arrived.
+func icon_of(id: String) -> Texture2D:
+	var f := _icon_file(_entry(id)) if not _entry(id).is_empty() else {}
+	return Plugins.icon_at(_kept(f)) if not f.is_empty() else null
+
+
+## Its preview pictures, once all of them have arrived.
+func preview_of(id: String) -> Array:
+	var e := _entry(id)
+	var out := []
+	for f: Dictionary in _preview_files(e) if not e.is_empty() else []:
+		var t := Plugins.icon_at(_kept(f))
+		if t == null:
+			return []
+		out.append(t)
+	return out
 
 
 func _fetch_icons() -> void:
@@ -86,12 +118,15 @@ func _fetch_icons() -> void:
 	_fetching_icons = true
 	var arrived := false
 	DirAccess.make_dir_recursive_absolute(ICONS)
+	var wanted := []
 	for e: Dictionary in entries.duplicate():
 		var f := _icon_file(e)
-		if f.is_empty():
-			continue
+		if not f.is_empty():
+			wanted.append(f)
+		wanted.append_array(_preview_files(e))
+	for f: Dictionary in wanted:
 		var sha := str(f["sha256"]).to_lower()
-		var path := ICONS.path_join(sha.validate_filename() + ".png")
+		var path := _kept(f)
 		if FileAccess.file_exists(path):
 			continue
 		_icons.download_file = path

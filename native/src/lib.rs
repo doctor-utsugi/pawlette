@@ -1298,8 +1298,8 @@ impl Jobs {
         let (w, h) = (width, height);
         let handle = std::thread::spawn(move || match op.as_str() {
             "lines_guess" => lines_guess(&px, w as usize, h as usize).iter().flat_map(|v| v.to_le_bytes()).collect(),
-            "lines_read" => lines_read(&px, w as usize, h as usize, arg(0), arg(1), arg(2), arg(3), arg(4)),
-            "lines" => lines_of(&px, w as usize, h as usize, arg(0), arg(1), arg(2), arg(3), arg(4), arg(5), arg(6)),
+            "lines_read" => lines_read(&px, w as usize, h as usize, arg(0), arg(1), arg(2), arg(3), arg(4), arg(5)),
+            "lines" => lines_of(&px, w as usize, h as usize, arg(0), arg(1), arg(2), arg(3), arg(4), arg(5), arg(6), arg(7)),
             "tone" => extract_tone_px(&px, w, h, arg(0), arg(1)),
             "blur" => blur_px(&px, w, h, arg(0)),
             "sharpen" => sharpen_px(&px, w, h, arg(0), arg(1)),
@@ -1333,10 +1333,11 @@ impl Jobs {
             "jpeg_noise" => effects::jpeg_noise(&px, w as usize, h as usize, arg(0)),
             "quick" => effects::quick(&px, w as usize, h as usize, arg(0) as i32, arg(1)),
             "perlin" => perlin_px(w as usize, h as usize, arg(0), arg(1), arg(2) as u32),
-            // (threshold, least length): the lines, each [u32 point count][f32 x, y, radius ...], little-endian.
+            // (threshold, least length, alpha cut or 0 for one half): the lines, each [u32 point count][f32 x, y, radius ...], little-endian.
             "vectorize" => {
                 let mut bytes = Vec::new();
-                for line in vectorize_px(&px, w as usize, h as usize, arg(0), arg(1)) {
+                let cut = if arg(2) > 0.0 { arg(2) } else { 0.5 };
+                for line in vectorize_px(&px, w as usize, h as usize, arg(0), arg(1), cut) {
                     bytes.extend_from_slice(&(line.len() as u32).to_le_bytes());
                     for p in line {
                         bytes.extend_from_slice(&p.0.to_le_bytes());
@@ -1418,7 +1419,7 @@ impl Filters {
     /// filled blacks are not left hollow.
     #[func]
     fn extract_lines(rgba: PackedByteArray, width: i32, height: i32, thickness: f32, detail: f32, black: f32) -> PackedByteArray {
-        PackedByteArray::from(lines_of(rgba.as_slice(), width as usize, height as usize, thickness, detail, black, 0.0, 0.0, 0.0, 0.0).as_slice())
+        PackedByteArray::from(lines_of(rgba.as_slice(), width as usize, height as usize, thickness, detail, black, 0.0, 0.0, 0.0, 0.0, 0.0).as_slice())
     }
 
     /// The other half of CSP's line and tone conversion: the picture's mid
@@ -2079,7 +2080,7 @@ fn glow_px(rgba: &[u8], width: i32, height: i32, radius: f32, amount: f32) -> Ve
 /// photographed page has: each pixel against the paper's brightness around it. `specks` (px of
 /// area, 0 off) drops the bits of line smaller than that. `dark` and `bright` (lightness 0..1;
 /// bright 0 off) are levels set after: dark and below go black, bright and above white.
-fn lines_of(px: &[u8], w: usize, h: usize, thickness: f32, detail: f32, black: f32, flatten: f32, specks: f32, dark: f32, bright: f32) -> Vec<u8> {
+fn lines_of(px: &[u8], w: usize, h: usize, thickness: f32, detail: f32, black: f32, flatten: f32, specks: f32, dark: f32, bright: f32, gaps: f32) -> Vec<u8> {
     let mut light = lightness_on_paper(px);
     if flatten > 0.5 {
         // The paper alone: the lines closed over by the brightest pixel near, then blurred wide.
@@ -2107,6 +2108,7 @@ fn lines_of(px: &[u8], w: usize, h: usize, thickness: f32, detail: f32, black: f
             let solid = if light[i] < black { 1.0 } else { 0.0 };
             out[i * 4 + 3] = (ink.max(solid) * 255.0) as u8;
         }
+        close_gaps(&mut out, w, h, gaps);
         if specks >= 1.0 {
             drop_specks(&mut out, w, h, specks as usize);
         }
@@ -2123,6 +2125,7 @@ fn lines_of(px: &[u8], w: usize, h: usize, thickness: f32, detail: f32, black: f
         let solid = if light[i] < black { 1.0 } else { 0.0 };
         out[i * 4 + 3] = (edge.max(solid) * 255.0) as u8;
     }
+    close_gaps(&mut out, w, h, gaps);
     if specks >= 1.0 {
         drop_specks(&mut out, w, h, specks as usize);
     }
@@ -2133,7 +2136,7 @@ fn lines_of(px: &[u8], w: usize, h: usize, thickness: f32, detail: f32, black: f
 /// Lines a line_art model already read (dark on white): their greys kept as the ink's alpha,
 /// so pencil stays pencil. Levels set what counts as paper and as full ink; `detail` above
 /// one half brings out the fainter greys, below it lets them go.
-fn lines_read(px: &[u8], w: usize, h: usize, detail: f32, black: f32, specks: f32, dark: f32, bright: f32) -> Vec<u8> {
+fn lines_read(px: &[u8], w: usize, h: usize, detail: f32, black: f32, specks: f32, dark: f32, bright: f32, gaps: f32) -> Vec<u8> {
     let light = lightness_on_paper(px);
     let span = (bright - dark).max(0.01);
     let gamma = 2f32.powf(1.0 - 2.0 * detail.clamp(0.0, 1.0));
@@ -2143,6 +2146,7 @@ fn lines_read(px: &[u8], w: usize, h: usize, detail: f32, black: f32, specks: f3
         let solid = if light[i] < black { 1.0 } else { 0.0 };
         out[i * 4 + 3] = (ink.max(solid) * 255.0).round() as u8;
     }
+    close_gaps(&mut out, w, h, gaps);
     if specks >= 1.0 {
         drop_specks(&mut out, w, h, specks as usize);
     }
@@ -2221,6 +2225,175 @@ fn brightest_near(px: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
         }
     }
     out
+}
+
+
+/// Bridges breaks up to `gap` px: from each line end, on in its direction, to the nearest line there,
+/// as wide and dark as the line it leaves, with soft edges. Nothing else is filled in.
+fn close_gaps(rgba: &mut [u8], w: usize, h: usize, gap: f32) {
+    if gap < 1.0 || w < 3 || h < 3 {
+        return;
+    }
+    let alpha = |rgba: &[u8], i: usize| rgba[i * 4 + 3] as f32 / 255.0;
+    let mut sk: Vec<u8> = (0..w * h).map(|i| (rgba[i * 4 + 3] > 64) as u8).collect();
+    thin(&mut sk, w, h);
+    let around = |sk: &[u8], i: usize| -> Vec<usize> {
+        let (x, y) = ((i % w) as i64, (i / w) as i64);
+        let mut out = Vec::new();
+        for (dx, dy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+            let (nx, ny) = (x + dx, y + dy);
+            if nx >= 0 && ny >= 0 && (nx as usize) < w && (ny as usize) < h && sk[ny as usize * w + nx as usize] == 1 {
+                out.push(ny as usize * w + nx as usize);
+            }
+        }
+        out
+    };
+    let reach = gap.ceil() as i64;
+    let mut bridges: Vec<(f32, f32, f32, f32, f32, f32)> = Vec::new();
+    let mut joined = std::collections::HashSet::new();
+    for e in 0..w * h {
+        if sk[e] != 1 || around(&sk, e).len() != 1 {
+            continue;
+        }
+        // Its own line near the end (walked along the centre line) is no place to bridge to.
+        let mut own = std::collections::HashMap::new();
+        own.insert(e, 0usize);
+        let mut walk = vec![e];
+        let mut back = e;
+        while let Some(i) = walk.pop() {
+            let d = own[&i];
+            if d == 6 {
+                back = i;
+            }
+            if d as i64 >= reach * 2 + 6 {
+                continue;
+            }
+            for n in around(&sk, i) {
+                if !own.contains_key(&n) {
+                    own.insert(n, d + 1);
+                    walk.push(n);
+                }
+            }
+        }
+        let (ex, ey) = ((e % w) as f32, (e / w) as f32);
+        let (bx, by) = ((back % w) as f32, (back / w) as f32);
+        let len = ((ex - bx).powi(2) + (ey - by).powi(2)).sqrt();
+        if len < 2.0 {
+            continue; // a dot, not a line: no direction to go on in
+        }
+        let (dx, dy) = ((ex - bx) / len, (ey - by) / len);
+        let mut best: Option<(usize, f32)> = None;
+        for oy in -reach..=reach {
+            for ox in -reach..=reach {
+                let (qx, qy) = (ex as i64 + ox, ey as i64 + oy);
+                if qx < 0 || qy < 0 || qx as usize >= w || qy as usize >= h {
+                    continue;
+                }
+                let q = qy as usize * w + qx as usize;
+                let dist = ((ox * ox + oy * oy) as f32).sqrt();
+                if sk[q] != 1 || own.contains_key(&q) || dist > gap || dist < 1.0 {
+                    continue;
+                }
+                let ahead = (ox as f32 * dx + oy as f32 * dy) / dist;
+                if ahead < 0.5 {
+                    continue; // more than 60 degrees off the line's way
+                }
+                let score = dist * (2.0 - ahead);
+                if best.map_or(true, |(_, s)| score < s) {
+                    best = Some((q, score));
+                }
+            }
+        }
+        let Some((q, _)) = best else { continue };
+        if !joined.insert((e.min(q), e.max(q))) {
+            continue;
+        }
+        // The line's width across it, a few pixels back from the end, and its darkness there.
+        let (px_, py_) = (-dy, dx);
+        let mut across = 1.0f32;
+        for side in [-1.0f32, 1.0] {
+            for k in 1..12 {
+                let (sx, sy) = ((bx + px_ * side * k as f32).round(), (by + py_ * side * k as f32).round());
+                if sx < 0.0 || sy < 0.0 || sx as usize >= w || sy as usize >= h || alpha(rgba, sy as usize * w + sx as usize) < 0.25 {
+                    break;
+                }
+                across += 1.0;
+            }
+        }
+        let dark = (0..9).map(|k| {
+            let (sx, sy) = ((ex as i64 + k % 3 - 1).clamp(0, w as i64 - 1), (ey as i64 + k / 3 - 1).clamp(0, h as i64 - 1));
+            alpha(rgba, sy as usize * w + sx as usize)
+        }).fold(0.0, f32::max);
+        // Across ink already there (hatching, a filled eye) it is no gap: leave it.
+        let (qx, qy) = ((q % w) as f32, (q / w) as f32);
+        let steps = ((qx - ex).abs().max((qy - ey).abs()) as usize).max(1);
+        let inked = (1..steps).filter(|&k| {
+            let t = k as f32 / steps as f32;
+            alpha(rgba, (ey + (qy - ey) * t).round() as usize * w + (ex + (qx - ex) * t).round() as usize) > 0.25
+        }).count();
+        if steps > 2 && inked * 3 > steps {
+            continue;
+        }
+        bridges.push((ex, ey, qx, qy, (across * 0.5).clamp(0.7, 2.0), dark));
+    }
+    for (x0, y0, x1, y1, half, dark) in bridges {
+        let (lo_x, hi_x) = ((x0.min(x1) - half - 2.0).max(0.0) as usize, ((x0.max(x1) + half + 2.0) as usize).min(w - 1));
+        let (lo_y, hi_y) = ((y0.min(y1) - half - 2.0).max(0.0) as usize, ((y0.max(y1) + half + 2.0) as usize).min(h - 1));
+        let (vx, vy) = (x1 - x0, y1 - y0);
+        let span = (vx * vx + vy * vy).max(1e-6);
+        for y in lo_y..=hi_y {
+            for x in lo_x..=hi_x {
+                let t = (((x as f32 - x0) * vx + (y as f32 - y0) * vy) / span).clamp(0.0, 1.0);
+                let d = ((x as f32 - x0 - vx * t).powi(2) + (y as f32 - y0 - vy * t).powi(2)).sqrt();
+                let cover = (half + 0.5 - d).clamp(0.0, 1.0) * dark;
+                let a = &mut rgba[(y * w + x) * 4 + 3];
+                *a = (*a).max((cover * 255.0).round() as u8);
+            }
+        }
+    }
+}
+
+
+/// Zhang-Suen thinning of a 0/1 mask to one-pixel centre lines, in place.
+fn thin(sk: &mut [u8], w: usize, h: usize) {
+    let nb = |sk: &[u8], i: usize| -> [u8; 8] {
+        [sk[i - w], sk[i - w + 1], sk[i + 1], sk[i + w + 1], sk[i + w], sk[i + w - 1], sk[i - 1], sk[i - w - 1]]
+    };
+    for x in 0..w {
+        sk[x] = 0;
+        sk[(h - 1) * w + x] = 0;
+    }
+    for y in 0..h {
+        sk[y * w] = 0;
+        sk[y * w + w - 1] = 0;
+    }
+    let mut edge: Vec<usize> = (w..w * (h - 1)).filter(|&i| sk[i] == 1).collect();
+    loop {
+        let mut changed = false;
+        for step in 0..2 {
+            let gone: Vec<usize> = edge.iter().copied().filter(|&i| {
+                if sk[i] == 0 {
+                    return false;
+                }
+                let p = nb(sk, i);
+                let b: u8 = p.iter().sum();
+                let a = (0..8).filter(|&k| p[k] == 0 && p[(k + 1) % 8] == 1).count();
+                (2..=6).contains(&b) && a == 1 && if step == 0 {
+                    p[0] * p[2] * p[4] == 0 && p[2] * p[4] * p[6] == 0
+                } else {
+                    p[0] * p[2] * p[6] == 0 && p[0] * p[4] * p[6] == 0
+                }
+            }).collect();
+            for &i in &gone {
+                sk[i] = 0;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+        edge.retain(|&i| sk[i] == 1);
+    }
 }
 
 
@@ -4839,7 +5012,7 @@ impl Ops {
     #[func]
     fn vectorize(rgba: PackedByteArray, width: i32, height: i32, threshold: f32, min_len: f32) -> VarArray {
         let mut out = VarArray::new();
-        for line in vectorize_px(rgba.as_slice(), width as usize, height as usize, threshold, min_len) {
+        for line in vectorize_px(rgba.as_slice(), width as usize, height as usize, threshold, min_len, 0.5) {
             let mut d = VarDictionary::new();
             let pts: Vec<Vector2> = line.iter().map(|p| Vector2::new(p.0, p.1)).collect();
             let radii: Vec<f32> = line.iter().map(|p| p.2).collect();
@@ -5224,7 +5397,7 @@ mod psd_write_tests {
 
 
 /// See Ops::vectorize: centre lines with their half widths, (x, y, radius).
-fn vectorize_px(rgba: &[u8], w: usize, h: usize, threshold: f32, min_len: f32) -> Vec<Vec<(f32, f32, f32)>> {
+fn vectorize_px(rgba: &[u8], w: usize, h: usize, threshold: f32, min_len: f32, cut: f32) -> Vec<Vec<(f32, f32, f32)>> {
     if w < 3 || h < 3 || rgba.len() < w * h * 4 {
         return Vec::new();
     }
@@ -5235,7 +5408,7 @@ fn vectorize_px(rgba: &[u8], w: usize, h: usize, threshold: f32, min_len: f32) -
         let a = rgba[i * 4 + 3] as f32 / 255.0;
         let lum = (rgba[i * 4] as f32 * 0.299 + rgba[i * 4 + 1] as f32 * 0.587 + rgba[i * 4 + 2] as f32 * 0.114) / 255.0;
         let darkness = a * (1.0 - lum.min(1.0));
-        if a > 0.5 && (darkness >= 1.0 - threshold || lum < threshold) {
+        if a > cut && (darkness >= 1.0 - threshold * cut / 0.5 || lum < threshold) {
             ink[i] = 1;
         }
     }

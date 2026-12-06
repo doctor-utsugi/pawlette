@@ -16112,7 +16112,7 @@ func _on_paper(img: Image) -> Image:
 ## above it (the layer itself kept, hidden), and with `tone` its mid
 ## greys as a second one with screentone on.
 ## `read`: the page's lines as a line_art plugin read them, worked on in the picture's place.
-func _extract_line(thickness: float, detail: float, black: float, tone: bool, flatten := 0.0, specks := 0.0, dark := 0.0, bright := 0.0, vector := false, read: Image = null) -> void:
+func _extract_line(thickness: float, detail: float, black: float, tone: bool, flatten := 0.0, specks := 0.0, dark := 0.0, bright := 0.0, vector := false, read: Image = null, gaps := 0.0) -> void:
 	var t0 := Time.get_ticks_msec()
 	var source := current
 	var img := _layer_image(source)
@@ -16120,9 +16120,10 @@ func _extract_line(thickness: float, detail: float, black: float, tone: bool, fl
 	var h := img.get_height()
 	if source.kind in ["pose", "image"]:
 		img = _on_paper(img)  # CSP's LT conversion: a 3D scene or a photo read as it shows
-	var ids := [Jobs.start("lines_read", read.get_data(), w, h, PackedFloat32Array([detail, black, specks, dark, bright]))] \
+	var soft := read != null and read.get_size() == Vector2i(w, h)
+	var ids := [Jobs.start("lines_read", read.get_data(), w, h, PackedFloat32Array([detail, black, specks, dark, bright, gaps]))] \
 			if read != null and read.get_size() == Vector2i(w, h) \
-			else [Jobs.start("lines", img.get_data(), w, h, PackedFloat32Array([thickness, detail, black, flatten, specks, dark, bright]))]
+			else [Jobs.start("lines", img.get_data(), w, h, PackedFloat32Array([thickness, detail, black, flatten, specks, dark, bright, gaps]))]
 	if tone:
 		ids.append(Jobs.start("tone", img.get_data(), w, h, PackedFloat32Array([black, 0.85])))
 	var started := _in_background("Extracting lines", ids, func(got: Array) -> void:
@@ -16148,7 +16149,7 @@ func _extract_line(thickness: float, detail: float, black: float, tone: bool, fl
 		_log_op("extract_line")
 		if vector:  # traced into vector lines, the raster ones hidden under them
 			_pick_layer(lines)
-			_vectorize_layer(true))
+			_vectorize_layer(true, 0.15 if soft else 0.0))
 	if not started and modal is ExtractPanel:
 		modal.close()
 
@@ -26800,7 +26801,8 @@ func _selection_from_layer(mode := "new") -> void:
 ## above it (centre lines, each point as wide as the ink was there), on a
 ## worker: a whole page takes a few seconds.
 ## `hide_source`: the raster layer hidden once traced (extract line art's vector lines).
-func _vectorize_layer(hide_source := false) -> void:
+## `cut`: how opaque ink must be to count, 0 for one half; a plugin's soft grey lines need less.
+func _vectorize_layer(hide_source := false, cut := 0.0) -> void:
 	if current.kind != "raster":
 		_hint("Vectorize works on a raster layer")
 		return
@@ -26808,7 +26810,7 @@ func _vectorize_layer(hide_source := false) -> void:
 	var img := _layer_image(source)
 	var t0 := Time.get_ticks_msec()
 	# On a job of the extension's own (its calls refuse a Godot worker thread).
-	_in_background("Tracing the lines", [Jobs.start("vectorize", img.get_data(), img.get_width(), img.get_height(), PackedFloat32Array([0.55, 6.0]))],
+	_in_background("Tracing the lines", [Jobs.start("vectorize", img.get_data(), img.get_width(), img.get_height(), PackedFloat32Array([0.55, 6.0, cut]))],
 			func(got: Array) -> void:
 				var bytes: PackedByteArray = got[0]
 				var lines := []
