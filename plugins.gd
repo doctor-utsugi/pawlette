@@ -66,11 +66,17 @@ static func valid(m: Dictionary) -> bool:
 		var three := func(v: Variant) -> bool: return v is Array and v.size() == 3 and v.all(func(n: Variant) -> bool: return n is float)
 		return side >= 32 and side <= 1024 and three.call(model.get("mean")) and three.call(model.get("std")) \
 				and model["std"].all(func(n: float) -> bool: return n > 0.0) and m["actions"].all(_action_ok.bind(1))
+	# tiled_image: an action may bring its own model (a gentler or slower one), else the plugin's.
+	return m["actions"].all(func(a: Variant) -> bool:
+		var own: Variant = a.get("model", model) if a is Dictionary else null
+		return own is Dictionary and own.get("file") in m["files"] and _tiles_ok(own) and _action_ok(a, int(own["scale"])))
+
+
+static func _tiles_ok(model: Dictionary) -> bool:
 	var scale := int(model.get("scale", 0))
 	var tile := int(model.get("tile", 0))
-	if scale < 1 or scale > 8 or tile < 32 or tile > 1024 or int(model.get("overlap", -1)) < 0 or 2 * int(model["overlap"]) >= tile:
-		return false
-	return m["actions"].all(_action_ok.bind(scale))
+	return scale >= 1 and scale <= 8 and tile >= 32 and tile <= 1024 and int(model.get("overlap", -1)) >= 0 \
+			and 2 * int(model["overlap"]) < tile
 
 
 static func _action_ok(a: Variant, scale: int) -> bool:

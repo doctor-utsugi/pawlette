@@ -980,7 +980,7 @@ func _ready() -> void:
 		_open_settings.call_deferred()
 	var launches: int = int(settings.get_value("interface", "launches")) + 1
 	settings.set_value("interface", "launches", launches)
-	if launches % SUPPORT_EVERY == 0 and not crashed and not e2e_mode and not OS.has_feature("mobile"):
+	if launches % SUPPORT_EVERY == 0 and not settings.get_value("interface", "support_never") and not crashed and not e2e_mode and not OS.has_feature("mobile"):
 		_ask_support.call_deferred()  # (the Android app is bought on Google Play: it has paid already)
 	RatePrompt.count_day(settings)
 	if not crashed and not e2e_mode and RatePrompt.due(settings):
@@ -1103,16 +1103,17 @@ func _show_licences() -> void:
 func _ask_support() -> void:
 	if modal:
 		return  # the recovery offer or another question first
-	var ask := ChoicePanel.new()
+	var ask := SupportPanel.new()
 	modal = ask
 	add_child(ask)
 	ask.chosen.connect(func(answer: String) -> void:
 		modal = null
 		if answer == "support":
 			OS.shell_open(SUPPORT_URL)
+		elif answer == "never":
+			settings.set_value("interface", "support_never", true)
 		print("PENSUPPORT %s" % answer))
-	ask.open("Support Pawlette", "If Pawlette helps you draw, please consider leaving a tip. A very small team keeps it going.", [
-			["Support Pawlette on Ko-fi", "support", "Support_yes", "heart"], ["Not now", "later", "Support_later", "x"]], ui_scale, "later")
+	ask.open(ui_scale)
 	_report_buttons.call_deferred()
 	print("PENSUPPORT asked")
 
@@ -11250,7 +11251,7 @@ func _start_engine(plugin: Dictionary, action: Dictionary, input: Image, out: in
 	var h := input.get_height()
 	if plugin["engine"] == "flats":
 		return Upscale.start_flats(input.get_data(), w, h, int(action.get("params", {}).get("gap", 3)))
-	var model: Dictionary = plugin["model"]
+	var model: Dictionary = action.get("model", plugin["model"])
 	var weights := FileAccess.get_file_as_bytes(str(plugin["dir"]).path_join(model["file"]))
 	if plugin["engine"] == "matte":
 		var mean: Array = model["mean"]

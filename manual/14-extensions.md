@@ -93,7 +93,7 @@ my-plugin/
 | local_ai | Redraws the selection with the user's own ComfyUI. No model |
 | line_art | Reads the lines for Extract line art, in place of the app's own reading. No actions |
 
-**tiled_image** needs `model.file` (ONNX, input 1x3xTxT floats from 0 to 1, output enlarged by `scale`), `model.tile` (T, from 32 to 1024), `model.overlap` (pixels of context on each side that are thrown away) and `model.scale`. `params.out_scale` is how much the result is enlarged, and has to divide `scale`. Transparency does not go through the model.
+**tiled_image** needs `model.file` (ONNX, input 1x3xTxT floats from 0 to 1, output enlarged by `scale`), `model.tile` (T, from 32 to 1024), `model.overlap` (pixels of context on each side that are thrown away) and `model.scale`. `params.out_scale` is how much the result is enlarged, and has to divide `scale`. Transparency does not go through the model. An action may carry its own `model` with the same four keys, for a gentler or slower version of the same tool; its file must be listed in `files` too.
 
 **matte** needs `model.file`, `model.tile` (the side of the square the model takes) and `model.mean` and `model.std`, three numbers each, to normalise the picture. The first output is read as the mask.
 
