@@ -159,6 +159,7 @@ func open(canvas: Node, scale: float) -> void:
 	affects.set_meta("ui_name", "BS_taper_affects")
 	var affects_label := func() -> void: affects.text = "Tapers ease: " + ["size", "opacity", "size and opacity"][p.taper_affects]
 	affects_label.call()
+	Dropdown.mark(affects)
 	affects.pressed.connect(func() -> void:
 		PickPanel.of(self, "Tapers ease", [0, 1, 2], ["Size", "Opacity", "Size and opacity"], p.taper_affects, func(v: int) -> void:
 			p.taper_affects = v
@@ -170,6 +171,7 @@ func open(canvas: Node, scale: float) -> void:
 	aa.set_meta("ui_name", "BS_antialias")
 	var aa_label := func() -> void: aa.text = "Anti-aliasing: " + ["none", "weak", "medium", "strong"][p.antialias]
 	aa_label.call()
+	Dropdown.mark(aa)
 	aa.pressed.connect(func() -> void:
 		PickPanel.of(self, "Anti-aliasing", [0, 1, 2, 3], ["None", "Weak", "Medium", "Strong"], p.antialias, func(v: int) -> void:
 			p.antialias = v
@@ -184,6 +186,7 @@ func open(canvas: Node, scale: float) -> void:
 	mag.set_meta("ui_name", "BS_magnet")
 	var mag_label := func() -> void: mag.text = "Vector magnet: " + ["off", "weak", "medium", "strong"][p.magnet]
 	mag_label.call()
+	Dropdown.mark(mag)
 	mag.pressed.connect(func() -> void:
 		PickPanel.of(self, "Vector magnet", [0, 1, 2, 3], ["Off", "Weak", "Medium", "Strong"], p.magnet, func(v: int) -> void:
 			p.magnet = v
@@ -199,6 +202,7 @@ func open(canvas: Node, scale: float) -> void:
 	bl.set_meta("ui_name", "BS_blend")
 	var bl_label := func() -> void: bl.text = "Blending: " + p.blend.replace("_", " ")
 	bl_label.call()
+	Dropdown.mark(bl)
 	bl.pressed.connect(func() -> void:
 		var names := BakeDrawer.BLENDS.map(func(n: String) -> String: return n.capitalize())
 		PickPanel.of(self, "Blending", BakeDrawer.BLENDS, names, p.blend, func(v: String) -> void:
@@ -211,6 +215,7 @@ func open(canvas: Node, scale: float) -> void:
 	mix_label.call()
 	mix.focus_mode = Control.FOCUS_NONE
 	mix.set_meta("ui_name", "BS_mix_mode")
+	Dropdown.mark(mix)
 	mix.pressed.connect(func() -> void:
 		PickPanel.of(self, "Colour mixing", ["", "blend", "running", "smear"], ["Off", "Blend with the canvas", "Running colour", "Smear"], p.mix_mode, func(v: String) -> void:
 			p.mix_mode = v
@@ -502,6 +507,7 @@ func _name_and_group(box: Control, b: Brush) -> void:
 	var tabs: Array = main.BRUSH_TABS + ["Mine"]
 	var tab_label := func() -> void: tab.text = "In: " + (b.category if b.category in main.BRUSH_TABS else "Mine")
 	tab_label.call()
+	Dropdown.mark(tab)
 	tab.pressed.connect(func() -> void:
 		var now: String = b.category if b.category in main.BRUSH_TABS else "Mine"
 		PickPanel.of(self, "Brush group", tabs, [], now, func(v: String) -> void:
@@ -634,6 +640,7 @@ func _tip_section(box: Control) -> void:
 	var label := func() -> void:
 		turn.text = {"": "Tip turns with: nothing more", "pressure": "Tip turns with: pressure", "tilt": "Tip turns with: the pen's lean"}[p.tip_angle]
 	label.call()
+	Dropdown.mark(turn)
 	turn.pressed.connect(func() -> void:
 		var order := ["", "pressure", "tilt"]
 		PickPanel.of(self, "Tip turns with", order, ["Nothing more", "Pressure", "The pen's lean"], p.tip_angle, func(v: String) -> void:
@@ -655,6 +662,7 @@ func _tip_section(box: Control) -> void:
 	flip.focus_mode = Control.FOCUS_NONE
 	flip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	flip.set_meta("ui_name", "BS_tip_flip")
+	Dropdown.mark(flip)
 	flip.pressed.connect(func() -> void:
 		var order := ["", "x", "y", "random"]
 		PickPanel.of(self, "Flip the tip", order, ["No flip", "Flip across", "Flip up-down", "Flip at random"], p.tip_opts.get("flip", ""), func(v: String) -> void:
@@ -722,6 +730,7 @@ func _dynamics_extra(box: Control, colour: Control) -> void:
 	target_label.call()
 	target.focus_mode = Control.FOCUS_NONE
 	target.set_meta("ui_name", "BS_jitter_target")
+	Dropdown.mark(target)
 	target.pressed.connect(func() -> void:
 		PickPanel.of(self, "Varies", ["main", "sub", "both"], ["The main colour", "The sub colour", "Both colours"], p.jitter_target, func(v: String) -> void:
 			p.jitter_target = v
@@ -951,6 +960,7 @@ func _paper_section(box: Control) -> void:
 	mode.focus_mode = Control.FOCUS_NONE
 	mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode.set_meta("ui_name", "BS_texture_mode")
+	Dropdown.mark(mode)
 	mode.pressed.connect(func() -> void:
 		var modes := RunPainter.TEXTURE_MODES
 		var names := Array(modes).map(func(n: String) -> String: return n.capitalize())
@@ -1001,6 +1011,7 @@ func _more_rows(ink: Control, dyn: Control, b: Brush) -> void:
 	rib.set_meta("ui_name", "BS_ribbon")
 	var rib_label := func() -> void: rib.text = "Ribbon along the line: " + (p.ribbon.capitalize() if p.ribbon != "" else "none")
 	rib_label.call()
+	Dropdown.mark(rib)
 	rib.pressed.connect(func() -> void:
 		var order: Array = [""] + Ribbons.NAMES
 		var names := order.map(func(n: String) -> String: return n.capitalize() if n != "" else "None")

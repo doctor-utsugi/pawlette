@@ -120,6 +120,7 @@ func fill() -> void:
 				b.text = "%s" % names[l].get(int(cel), "?")
 				b.tooltip_text = "Shows cel %s again: tap for another" % b.text
 			if not own:
+				Dropdown.mark(b)
 				b.pressed.connect(func() -> void:
 					var owns: Array = names[l].keys()
 					owns.sort()

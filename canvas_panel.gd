@@ -96,6 +96,7 @@ func open(page: Vector2, ui_scale: float, dpi := 300.0) -> void:
 	smooth.tooltip_text = "How raster layers are resampled when the drawing is scaled (CSP's interpolation)"
 	smooth.focus_mode = Control.FOCUS_NONE
 	smooth.set_meta("ui_name", "Canvas_smoothing")
+	Dropdown.mark(smooth)
 	smooth.pressed.connect(func() -> void:
 		PickPanel.of(self, "Pictures scaled", [0, 1, 2, 3], ["Nearest pixel", "Bilinear", "Bicubic", "Smart smoothing"], smoothing, func(v: int) -> void:
 			smoothing = v

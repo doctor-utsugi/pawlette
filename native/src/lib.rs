@@ -5591,42 +5591,75 @@ fn vectorize_px(rgba: &[u8], w: usize, h: usize, threshold: f32, min_len: f32, c
     out
 }
 
-/// Lines joined end to end wherever exactly two ends lie within `reach`.
-fn join_ends(mut lines: Vec<Vec<(f32, f32, f32)>>, reach: f32) -> Vec<Vec<(f32, f32, f32)>> {
-    let near = |a: (f32, f32, f32), b: (f32, f32, f32)| ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt() <= reach;
-    loop {
-        // Every end: (line, is its last point).
-        let ends: Vec<(usize, bool)> = (0..lines.len()).flat_map(|k| [(k, false), (k, true)]).collect();
-        let at = |e: (usize, bool), lines: &Vec<Vec<(f32, f32, f32)>>| if e.1 { *lines[e.0].last().unwrap() } else { lines[e.0][0] };
-        let mut joined = false;
-        'outer: for i in 0..ends.len() {
-            let a = ends[i];
-            let mates: Vec<(usize, bool)> = ends.iter().copied().filter(|&b| b != a && near(at(a, &lines), at(b, &lines))).collect();
-            if mates.len() != 1 || mates[0].0 == a.0 {
-                continue;
+/// Lines joined end to end wherever exactly two ends lie within `reach`. Ends are found through a
+/// grid and each pair is linked once, so a page of thousands of pieces stays quick.
+fn join_ends(lines: Vec<Vec<(f32, f32, f32)>>, reach: f32) -> Vec<Vec<(f32, f32, f32)>> {
+    let n = lines.len();
+    // End e: line e / 2, its last point when e is odd.
+    let at = |e: usize| -> (f32, f32) {
+        let l = &lines[e / 2];
+        let p = if e % 2 == 1 { l[l.len() - 1] } else { l[0] };
+        (p.0, p.1)
+    };
+    let cell = |p: (f32, f32)| -> (i32, i32) { ((p.0 / reach).floor() as i32, (p.1 / reach).floor() as i32) };
+    let mut grid: std::collections::HashMap<(i32, i32), Vec<usize>> = std::collections::HashMap::new();
+    for e in 0..n * 2 {
+        grid.entry(cell(at(e))).or_default().push(e);
+    }
+    let mates = |e: usize| -> Vec<usize> {
+        let p = at(e);
+        let c = cell(p);
+        let mut out = Vec::new();
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                if let Some(v) = grid.get(&(c.0 + dx, c.1 + dy)) {
+                    for &o in v {
+                        let q = at(o);
+                        if o != e && ((p.0 - q.0).powi(2) + (p.1 - q.1).powi(2)).sqrt() <= reach {
+                            out.push(o);
+                        }
+                    }
+                }
             }
-            let b = mates[0];
-            // Only these two meet there: b's own neighbours near it must be just a.
-            let back: Vec<(usize, bool)> = ends.iter().copied().filter(|&c| c != b && near(at(b, &lines), at(c, &lines))).collect();
-            if back.len() != 1 {
-                continue;
-            }
-            let mut first = lines[a.0].clone();
-            let mut second = lines[b.0].clone();
-            if !a.1 { first.reverse(); } // first now ends at the meeting point
-            if b.1 { second.reverse(); } // second now starts there
-            first.extend(second);
-            let (lo, hi) = if a.0 < b.0 { (a.0, b.0) } else { (b.0, a.0) };
-            lines.remove(hi);
-            lines.remove(lo);
-            lines.push(first);
-            joined = true;
-            break 'outer;
         }
-        if !joined {
-            return lines;
+        out
+    };
+    let mut link = vec![usize::MAX; n * 2];
+    for e in 0..n * 2 {
+        let m = mates(e);
+        if m.len() == 1 && m[0] / 2 != e / 2 && mates(m[0]).len() == 1 {
+            link[e] = m[0];
         }
     }
+    let mut used = vec![false; n];
+    let mut out = Vec::new();
+    // A chain entered at end `from`: each line put in order, then on through the link at its far end.
+    let chain = |from: usize, used: &mut Vec<bool>, out: &mut Vec<Vec<(f32, f32, f32)>>| {
+        let mut joined: Vec<(f32, f32, f32)> = Vec::new();
+        let mut e = from;
+        while e != usize::MAX && !used[e / 2] {
+            used[e / 2] = true;
+            let l = &lines[e / 2];
+            if e % 2 == 1 {
+                joined.extend(l.iter().rev());
+            } else {
+                joined.extend(l.iter());
+            }
+            e = link[e ^ 1];
+        }
+        out.push(joined);
+    };
+    for e in 0..n * 2 {
+        if link[e] == usize::MAX && !used[e / 2] {
+            chain(e, &mut used, &mut out);
+        }
+    }
+    for k in 0..n {
+        if !used[k] {
+            chain(k * 2, &mut used, &mut out); // a ring of pieces: no free end to start from
+        }
+    }
+    out
 }
 
 fn rdp(pts: &[(f32, f32, f32)], tol: f32) -> Vec<(f32, f32, f32)> {

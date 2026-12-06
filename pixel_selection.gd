@@ -7,7 +7,7 @@ extends Node2D
 ## the floating pixels on their quadrilateral with a handle at each corner
 ## and one above to turn them.
 
-const ANTS_SHADER := "shader_type canvas_item;\nuniform vec2 edge = vec2(0.001);\nvoid fragment() {\n\tfloat m = texture(TEXTURE, UV).r;\n\tfloat e = max(max(abs(m - texture(TEXTURE, UV + vec2(edge.x, 0.0)).r), abs(m - texture(TEXTURE, UV - vec2(edge.x, 0.0)).r)),\n\t\tmax(abs(m - texture(TEXTURE, UV + vec2(0.0, edge.y)).r), abs(m - texture(TEXTURE, UV - vec2(0.0, edge.y)).r)));\n\tfloat ants = step(0.5, fract((FRAGCOORD.x + FRAGCOORD.y) / 14.0 + TIME * 0.6));\n\tvec4 line = mix(vec4(1.0), vec4(0.1, 0.11, 0.2, 1.0), ants);\n\tCOLOR = e > 0.3 ? line : vec4(0.24, 0.42, 0.94, 0.07 * m);\n}\n"
+const ANTS_SHADER := "shader_type canvas_item;\nuniform vec2 edge = vec2(0.001);\nuniform vec4 inside = vec4(0.24, 0.42, 0.94, 0.07);\nvoid fragment() {\n\tfloat m = texture(TEXTURE, UV).r;\n\tfloat e = max(max(abs(m - texture(TEXTURE, UV + vec2(edge.x, 0.0)).r), abs(m - texture(TEXTURE, UV - vec2(edge.x, 0.0)).r)),\n\t\tmax(abs(m - texture(TEXTURE, UV + vec2(0.0, edge.y)).r), abs(m - texture(TEXTURE, UV - vec2(0.0, edge.y)).r)));\n\tfloat ants = step(0.5, fract((FRAGCOORD.x + FRAGCOORD.y) / 14.0 + TIME * 0.6));\n\tvec4 line = mix(vec4(1.0), vec4(0.1, 0.11, 0.2, 1.0), ants);\n\tCOLOR = e > 0.3 ? line : vec4(inside.rgb, inside.a * m);\n}\n"
 
 var mask := PackedByteArray()  # empty: nothing selected
 var rect := Rect2i()  # what the mask covers
@@ -55,6 +55,11 @@ func set_mask(m: PackedByteArray, page_size: Vector2i) -> void:
 	_sprite.texture = ImageTexture.create_from_image(Image.create_from_data(page.x, page.y, false, Image.FORMAT_L8, mask))
 	_sprite.visible = true
 	refresh_scale(ui_scale)
+
+
+## How the inside is tinted: faintly blue, or (painting what to erase) a strong red.
+func tint_inside(c: Color) -> void:
+	(_sprite.material as ShaderMaterial).set_shader_parameter("inside", c)
 
 
 func clear() -> void:

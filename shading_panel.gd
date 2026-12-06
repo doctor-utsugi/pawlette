@@ -311,7 +311,7 @@ func _apply() -> void:
 func close() -> void:
 	for job: Dictionary in [_quick, _whole]:
 		for id: int in job.get("ids", []):
-			Jobs.take(id)
+			JobDrop.job(id)
 	_quick = {}
 	_whole = {}
 	_width = null  # nothing more is started while it goes

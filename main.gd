@@ -35,7 +35,6 @@ var layer_panel: PanelContainer
 var layer_list: VBoxContainer
 var layer_opacity: ValueSlider
 var blend_button: Button
-var blend_grid: GridContainer
 var layer_menu_groups := []  # [caption Label, GridContainer], in LAYER_MENU's order
 var fingers_box: GridContainer  # a pose layer's fingers, a slider each
 var _finger_drag := false  # a finger slider being dragged: one undo step for the drag
@@ -312,7 +311,7 @@ const TOOL_ACTIONS := {"pen": Tool.PEN, "select": Tool.SELECT, "eraser": Tool.ER
 static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"manage_plugins": "Plugins: see, install and delete them",
 	"undo": "Undo", "redo": "Redo",
-	"pen": "Pen", "select": "Select", "eraser": "Eraser (toggle)", "fill": "Fill",
+	"pen": "Pen", "select": "Object", "eraser": "Eraser (toggle)", "fill": "Fill",
 	"size_up": "Brush size up", "size_down": "Brush size down", "opacity_up": "Brush opacity up (10%)", "line_brush": "Give the picked lines the brush in use", "short_lines": "Delete short lines (the picked ones, or the layer's)", "opacity_down": "Brush opacity down (10%)",
 	"zoom_in": "Zoom in", "zoom_out": "Zoom out", "fit": "Fit page", "actual": "Actual size (100%)",
 	"flip_view": "Flip the view", "color_mode": "The drawing's colour mode: colour, grey or monochrome (black and white out)", "cmyk_proof": "CMYK proof: the page as it would print", "proof_profile": "CMYK proof: the printer profile (.icc) it goes through", "proof_intent": "CMYK proof: rendering intent", "palette": "Popup palette", "radial_menu": "Radial menu: eight commands round the pen", "palette_from_picture": "Colour set from a picture", "eyedropper": "Eyedropper (under the pen)", "eyedrop_tap": "Eyedropper: tap or drag on the picture to pick a colour", "fast_palette": "Fast palette: collect colours off the picture", "toggle_timeline": "Animation timeline", "hand_tool": "Hand: drag the page with one finger or the pen",
@@ -523,6 +522,7 @@ var eraser_curve_editor: CurveEditor
 var selection: PixelSelection
 var marquee_box: VBoxContainer
 var marquee_kind := "rect"  # "rect", "ellipse", "lasso", "wand"
+var _marquee_buttons := {}  # the Selection tool's shape and join buttons, by kind and "mode_" + mode
 var wand_tolerance := 0.12  # how far a colour may be from the one tapped and still be taken
 var wand_grow := 0  # px the wand's area grows by once found (CSP's expand area)
 var wand_antialias := true  # its edge softened by a pixel, as CSP's anti-aliasing for selections
@@ -725,6 +725,9 @@ var _ctrl_tool := -1  # the tool Ctrl held at a press set aside for Select, back
 var space_held := false  # Space + drag pans, as in Krita and CSP
 var desktop := false  # the desktop layout: a menu bar, panels docked to the window's edges
 var menu_bar: MenuBar
+var _erase_ctx := {}  # Erase an object, while its panel is open: the tool settings to give back, the result shown
+var _view_watch_until := -1  # a process frame: till then any move of the page after a mode switch is logged
+var _view_watched := Transform2D()
 var _view_held_until := -1  # a process frame: till then a layout leaves the page where it is
 var canvas_rect := Rect2()  # the work area the docks leave the page
 var compact: CompactShell  # the compact interface (CSP's simple mode), while it is in use
@@ -804,7 +807,7 @@ func _ready() -> void:
 	TOUCH = control[0]
 	UiTheme.control_extra = control[1]
 	UiTheme.use_theme(settings.get_value("interface", "theme"))
-	UiTheme.text_scale = float(settings.get_value("interface", "text_scale")) * (1.0 if OS.has_feature("mobile") else UiTheme.DESKTOP_TEXT)
+	UiTheme.text_scale = float(settings.get_value("interface", "text_scale")) * (1.0 if UiTheme.android_look else UiTheme.DESKTOP_TEXT)
 	theme = UiTheme.build(ui_scale)
 	predict = settings.get_value("pen", "prediction")
 	_load_pressure_curve()
@@ -885,6 +888,7 @@ func _ready() -> void:
 	cursor.visible = false
 	add_child(cursor)
 	view.changed.connect(_on_view_changed)
+	get_window().files_dropped.connect(_on_files_dropped)
 
 	pen = PenInput.new()
 	add_child(pen)
@@ -980,7 +984,7 @@ func _ready() -> void:
 		_open_settings.call_deferred()
 	var launches: int = int(settings.get_value("interface", "launches")) + 1
 	settings.set_value("interface", "launches", launches)
-	if launches % SUPPORT_EVERY == 0 and not settings.get_value("interface", "support_never") and not crashed and not e2e_mode and not OS.has_feature("mobile"):
+	if launches % SUPPORT_EVERY == 0 and not settings.get_value("interface", "support_never") and not crashed and not e2e_mode and not UiTheme.android_look:
 		_ask_support.call_deferred()  # (the Android app is bought on Google Play: it has paid already)
 	RatePrompt.count_day(settings)
 	if not crashed and not e2e_mode and RatePrompt.due(settings):
@@ -1521,7 +1525,8 @@ func _point_at(path: String) -> void:
 ## The desktop window's name, with a dot while the drawing has changes not saved.
 func _retitle(path: String) -> void:
 	if not OS.has_feature("mobile") and path != "":
-		DisplayServer.window_set_title("%s%s - Pawlette" % ["• " if unsaved else "", path.get_file().get_basename()])
+		DisplayServer.window_set_title("%s%s - Pawlette%s" % ["• " if unsaved else "", path.get_file().get_basename(),
+				" Android" if UiTheme.android_look else ""])
 
 
 ## A fresh drawing's file name, by when it was made.
@@ -1955,6 +1960,7 @@ func _build_top_bar() -> void:
 	_show_turn_lock()
 	_gap(toolbar)
 	stab_button = _button("", _pick_stabilizer, toolbar, "Stab")
+	Dropdown.mark(stab_button)
 	stab_button.gui_input.connect(_on_stab_button_input)
 	# As wide as its widest reading ("10.0") from the start: a number that
 	# changed width would move the whole top bar.
@@ -2113,7 +2119,7 @@ func _fit_tool_buttons() -> void:
 ## Everything for drawing, CSP-style down the left: tools, size, brush,
 ## pressure curve, colours, and what can be done to a selected stroke.
 ## The tools by name, in the order of the Tool enum.
-const TOOL_NAMES := ["Pen", "Select", "Eraser", "Fill", "Panel", "Ruler", "Shape", "Text", "Balloon", "Blur", "Smudge", "Selection", "Mix colour", "Liquify", "Copy stamp"]
+const TOOL_NAMES := ["Pen", "Object", "Eraser", "Fill", "Panel", "Ruler", "Shape", "Text", "Balloon", "Blur", "Smudge", "Selection", "Mix colour", "Liquify", "Copy stamp"]
 var tool_options_title: Label
 
 
@@ -2168,7 +2174,7 @@ func _arrange_tool_options() -> void:
 		{"title": "Settings", "rest": true}])
 	go.call(brush_box, "Pen", [{"title": "Brush", "rest": true}])
 	go.call(taper_box, "Line settings", [{"title": "Settings", "rest": true}])
-	go.call(selection_box, "Select", [
+	go.call(selection_box, "Select", [  # (the folds are kept under this name)
 		{"title": "Edit mode", "how": "tiles", "take": names.call("Mode_", ["move", "bend", "points", "redraw", "fatten", "thin", "pinch", "rewidth", "recolor"])},
 		{"title": "Points", "take": ["Point_delete"]},
 		{"title": "Actions", "take": ["Block_actions"]},
@@ -2388,7 +2394,7 @@ func _build_rail() -> void:
 	studio_mode_button.gui_input.connect(_on_mode_button_input.bind(studio_mode_button))
 	studio_mode_button.tooltip_text = "Compact interface (right click: phone / desktop mode)"
 	studio_mode_button.theme_type_variation = "RoundButton"
-	for t in [["Pen", Tool.PEN, "Pen"], ["Sel", Tool.SELECT, "Select"], ["Erase", Tool.ERASER, "Eraser"], ["Fill", Tool.FILL, "Fill"],
+	for t in [["Pen", Tool.PEN, "Pen"], ["Object", Tool.SELECT, "Select"], ["Erase", Tool.ERASER, "Eraser"], ["Fill", Tool.FILL, "Fill"],
 			["Panel", Tool.FRAME, "Frame"], ["Ruler", Tool.RULER, "Ruler"], ["Shape", Tool.SHAPE, "Shape"],
 			["Text", Tool.TEXT, "Text"], ["Bubble", Tool.BALLOON, "Balloon"], ["Blur", Tool.BLUR, "Blur"],
 			["Smudge", Tool.SMUDGE, "Smudge"], ["Mix colour", Tool.MIXER, "Mixer"], ["Liquify", Tool.LIQUIFY, "Liquify"], ["Copy stamp", Tool.CLONE, "Clone"],
@@ -2414,6 +2420,7 @@ func _build_rail() -> void:
 		fb.button_pressed = m[1] == fill_mode
 		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var gap_b := _button("Gap 0", Callable(), fill_box, "Fill_gap")
+	Dropdown.mark(gap_b)
 	gap_b.pressed.connect(func() -> void:
 		# Up to as wide a gap as CSP's widest close-gap setting closes (measured
 		# on the tablet: a gap of about 12 px that 10 px left open).
@@ -2426,6 +2433,7 @@ func _build_rail() -> void:
 	var grow_b := _button("Grow %d" % fill_grow, Callable(), tune, "Fill_grow")
 	grow_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grow_b.tooltip_text = "How far a fill reaches in under the lines (px)"
+	Dropdown.mark(grow_b)
 	grow_b.pressed.connect(func() -> void:
 		PickPanel.of(self, "Reach under the lines", FILL_GROWS, FILL_GROWS.map(func(v: int) -> String: return "%d px" % v), fill_grow, func(v: int) -> void:
 			fill_grow = v
@@ -2433,6 +2441,7 @@ func _build_rail() -> void:
 	var margin_b := _button("Margin %d%%" % roundi(fill_margin * 100.0), Callable(), tune, "Fill_margin")
 	margin_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin_b.tooltip_text = "How different a colour may be and still fill"
+	Dropdown.mark(margin_b)
 	margin_b.pressed.connect(func() -> void:
 		PickPanel.of(self, "Colour margin", FILL_MARGINS, FILL_MARGINS.map(func(v: float) -> String: return "%d%%" % roundi(v * 100.0)), fill_margin, func(v: float) -> void:
 			fill_margin = v
@@ -2454,6 +2463,7 @@ func _build_rail() -> void:
 		lines_b.icon = UiTheme.icon("circle-slash")
 		lines_b.set_pressed_no_signal(fill_not_on_lines)
 		lines_b.tooltip_text = "A tap on a dark line fills nothing" if fill_not_on_lines else "A tap anywhere fills, a line too"
+	Dropdown.mark(shape_b)
 	shape_b.pressed.connect(func() -> void:
 		PickPanel.of(self, "Grows under the lines", [0, 1, 2], ["Square", "Round", "To the darkest pixel"], fill_grow_mode, func(v: int) -> void:
 			fill_grow_mode = v
@@ -2469,6 +2479,7 @@ func _build_rail() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	show_more.call()
 	gradient_end_button = _button("Gradient to clear", Callable(), fill_box, "Fill_gradient_end")
+	Dropdown.mark(gradient_end_button)
 	gradient_end_button.pressed.connect(func() -> void:
 		# To clear, to the other colour, then CSP's gradient sets and the user's own.
 		var order := ["clear", "sub"] + _gradient_sets().keys()
@@ -2476,6 +2487,7 @@ func _build_rail() -> void:
 		PickPanel.of(self, "Gradient", order, ["To clear", "To the sub colour"] + _gradient_sets().keys(), now, _pick_gradient_set))
 	_button("Edit gradient set...", _open_gradient_sets, fill_box, "Fill_gradient_edit").size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var repeat_b := _button("Ends: solid", Callable(), fill_box, "Fill_gradient_repeat")
+	Dropdown.mark(repeat_b)
 	repeat_b.pressed.connect(func() -> void:
 		var ends := {"none": "solid", "repeat": "repeat", "mirror": "mirror", "clip": "not drawn", "centre": "from the centre"}
 		PickPanel.of(self, "Gradient ends", ends.keys(), ends.values().map(func(n: String) -> String: return n.left(1).to_upper() + n.substr(1)), gradient_repeat, func(v: String) -> void:
@@ -2501,6 +2513,7 @@ func _build_rail() -> void:
 			_regenerate(_generated_item("gradient", g.points[0], g.points[1])))
 	_button("Colour from hints", _run_action.bind("colorize_hints"), fill_box, "Fill_hints").size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var refer_b := _button("All layers", Callable(), fill_box, "Fill_refer")
+	Dropdown.mark(refer_b)
 	refer_b.pressed.connect(func() -> void:
 		var refers := {"all": "All layers", "layer": "This layer", "reference": "Reference layers", "centre": "Vector centre lines"}
 		PickPanel.of(self, "The fill looks at", refers.keys(), refers.values(), fill_refer, func(v: String) -> void:
@@ -2532,6 +2545,7 @@ func _build_rail() -> void:
 		kb.button_group = kind_group
 		kb.button_pressed = k[1] == marquee_kind
 		kb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_marquee_buttons[k[1]] = kb
 	var joins := HBoxContainer.new()
 	marquee_box.add_child(joins)
 	var join_group := ButtonGroup.new()
@@ -2541,6 +2555,7 @@ func _build_rail() -> void:
 		mb.button_group = join_group
 		mb.button_pressed = m[1] == marquee_mode
 		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_marquee_buttons["mode_" + m[1]] = mb
 	for w in [["Wand tolerance", "Marquee_tolerance", 0.0, 60.0, "%", wand_tolerance * 100.0, func(v: float) -> void: wand_tolerance = v / 100.0],
 			["Wand grow", "Marquee_grow", 0.0, 20.0, " px", float(wand_grow), func(v: float) -> void: wand_grow = roundi(v)]]:
 		var ws := ValueSlider.new()
@@ -2592,6 +2607,7 @@ func _build_rail() -> void:
 	var interp_label := func() -> void:
 		interp_b.text = "Interpolation: " + ["nearest pixel", "bilinear", "bicubic", "smart smoothing"][int(settings.get_value("canvas", "transform_interpolation"))]
 	interp_label.call()
+	Dropdown.mark(interp_b)
 	interp_b.pressed.connect(func() -> void:
 		PickPanel.of(self, "Interpolation", [0, 1, 2, 3], ["Nearest pixel", "Bilinear", "Bicubic", "Smart smoothing"], int(settings.get_value("canvas", "transform_interpolation")), func(v: int) -> void:
 			settings.set_value("canvas", "transform_interpolation", v)
@@ -2603,6 +2619,7 @@ func _build_rail() -> void:
 	cells_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var cells_label := func() -> void: cells_b.text = "Mesh grid: %d x %d" % [settings.get_value("canvas", "mesh_cells"), settings.get_value("canvas", "mesh_cells")]
 	cells_label.call()
+	Dropdown.mark(cells_b)
 	cells_b.pressed.connect(func() -> void:
 		var steps := [3, 4, 6, 8, 12, 16, 20]
 		PickPanel.of(self, "Mesh grid", steps, steps.map(func(n: int) -> String: return "%d x %d" % [n, n]), int(settings.get_value("canvas", "mesh_cells")), func(v: int) -> void:
@@ -2815,6 +2832,7 @@ func _build_rail() -> void:
 	var sides_b := _button("Corners %d" % frame_sides, Callable(), frame_box, "Frame_sides")
 	sides_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sides_b.tooltip_text = "Polygon: how many corners a new panel has"
+	Dropdown.mark(sides_b)
 	sides_b.pressed.connect(func() -> void:
 		PickPanel.of(self, "Corners of a new panel", range(3, 9), [], frame_sides, func(v: int) -> void:
 			frame_sides = v
@@ -2822,6 +2840,7 @@ func _build_rail() -> void:
 	var div_b := _button("Divide 2 x 1", Callable(), frame_box, "Frame_divide_count")
 	div_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	div_b.tooltip_text = "Divide: how many columns and rows a tapped panel becomes"
+	Dropdown.mark(div_b)
 	div_b.pressed.connect(func() -> void:
 		var counts := [Vector2i(2, 1), Vector2i(3, 1), Vector2i(1, 2), Vector2i(1, 3), Vector2i(2, 2), Vector2i(3, 3)]
 		PickPanel.of(self, "Divide a panel into", counts, counts.map(func(c: Vector2i) -> String: return "%d x %d" % [c.x, c.y]), frame_divide, func(v: Vector2i) -> void:
@@ -2851,6 +2870,7 @@ func _build_rail() -> void:
 		_hint("Shapes make rulers" if on else "Shapes are drawn"))
 	var fill_b := _button("Line only", Callable(), shape_box, "Shape_fill")
 	fill_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Dropdown.mark(fill_b)
 	fill_b.pressed.connect(func() -> void:
 		var fills := {"line": "Line only", "fill": "Fill only", "both": "Line and fill"}
 		PickPanel.of(self, "The shape draws", fills.keys(), fills.values(), shape_fill, func(v: String) -> void:
@@ -2858,6 +2878,7 @@ func _build_rail() -> void:
 			fill_b.text = fills[v]))
 	var corner_b := _button("Square corners", Callable(), shape_box, "Shape_corner")
 	corner_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Dropdown.mark(corner_b)
 	corner_b.pressed.connect(func() -> void:
 		PickPanel.of(self, "Corners", [0.0, 40.0, 120.0], ["Square corners", "Round corners 40 px", "Round corners 120 px"], shape_corner, func(v: float) -> void:
 			shape_corner = v
@@ -2880,6 +2901,7 @@ func _build_rail() -> void:
 			if say:
 				_hint("%s: %s" % [spec[0], value])
 		show.call(false)
+		Dropdown.mark(eb)
 		eb.pressed.connect(func() -> void:
 			var vals: Array = spec[2]
 			var names := vals.map(func(v: float) -> String:
@@ -2963,17 +2985,20 @@ func _build_rail() -> void:
 		PickPanel.of(self, "Alignment", order, ["Left (top)", "Centre (middle)", "Right (bottom)", "Justified"], text_style.get("align", "left"), func(v: String) -> void:
 			text_style["align"] = v
 			_show_text_style()), trow, "Text_tool_align")
+	Dropdown.mark(text_align_button)
 	text_align_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_valign_button = _button("", func() -> void:
 		var order := ["top", "middle", "bottom"]
 		PickPanel.of(self, "Lines in a dragged frame", order, ["At the top", "In the middle", "At the bottom"], text_style.get("valign", "top"), func(v: String) -> void:
 			text_style["valign"] = v
 			_show_text_style()), trow, "Text_tool_valign")
+	Dropdown.mark(text_valign_button)
 	text_valign_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text_wrap_button = _button("No wrap", func() -> void:
 		PickPanel.of(self, "Wrap", [0.0, 8.0, 12.0, 16.0, 24.0], ["No wrap", "Wrap at 8", "Wrap at 12", "Wrap at 16", "Wrap at 24"], float(text_style.get("wrap", 0.0)), func(v: float) -> void:
 			text_style["wrap"] = v
 			_show_text_style()), text_box, "Text_tool_wrap")  # a row of its own: its state is in its words
+	Dropdown.mark(text_wrap_button)
 	text_wrap_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# CSP's styles inside a text: on what is selected while it is typed.
 	var styles := HFlowContainer.new()  # icons: onto a second line in a narrow dock
@@ -3022,6 +3047,7 @@ func _build_rail() -> void:
 	balloon_box.add_child(tail_more)
 	var width_b := _button("Tail: normal", Callable(), tail_more, "Balloon_tail_width")
 	width_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Dropdown.mark(width_b)
 	width_b.pressed.connect(func() -> void:
 		var widths := [0.12, 0.22, 0.34]
 		PickPanel.of(self, "Tail width", widths, ["Thin", "Normal", "Wide"], balloon_look["tail_width"], func(v: float) -> void:
@@ -3038,6 +3064,7 @@ func _build_rail() -> void:
 	balloon_box.add_child(looks)
 	var line_b := _button("Line and fill", Callable(), looks, "Balloon_line_fill")
 	line_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Dropdown.mark(line_b)
 	line_b.pressed.connect(func() -> void:
 		var order := [[true, true], [true, false], [false, true]]
 		var now := [balloon_look["line_on"], balloon_look["fill_on"]]
@@ -3064,6 +3091,7 @@ func _build_rail() -> void:
 	tone_b.icon = UiTheme.icon("grid-3x3")
 	tone_b.tooltip_text = "CSP's balloon toning: the fill as halftone dots"
 	tone_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Dropdown.mark(tone_b)
 	tone_b.pressed.connect(func() -> void:
 		var tones := [0.0, 0.1, 0.2, 0.3, 0.5]
 		var names := tones.map(func(t: float) -> String: return "Off" if t == 0.0 else "%d%%" % roundi(t * 100.0))
@@ -3095,6 +3123,7 @@ func _build_rail() -> void:
 	_button("From line", _ruler_from_line, ruler_row, "Ruler_from_line").size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# The symmetry ruler's mirror lines, as CSP's "number of lines".
 	sym_lines_button = _button("1 line", _pick_symmetry_lines, ruler_box, "Ruler_lines")
+	Dropdown.mark(sym_lines_button)
 	_button("Perspective grid", _run_action.bind("perspective_grid"), ruler_row, "Ruler_grid").size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button("Point at infinity", _toggle_infinite_vp, ruler_box, "Ruler_infinite").size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vp_lines_button = _button("Points from lines", Callable(), ruler_box, "Ruler_from_lines")
@@ -3107,7 +3136,7 @@ func _build_rail() -> void:
 		_toggle_vp_lines())
 	var fish := _button("Fisheye", func() -> void:
 		if ruler == null or ruler.kind != "perspective" or ruler.points.size() < 2:
-			_hint("Fisheye needs a 2 or 3 point perspective ruler")
+			_warn("Fisheye needs a 2 or 3 point perspective ruler")
 			return
 		_checkpoint()
 		ruler.fisheye = not ruler.fisheye
@@ -3852,6 +3881,12 @@ func _clear_guides() -> void:
 	_log_op("guide")
 
 
+## A panel that previews its result on the page is open, and p is on the page beside it:
+## the page moves and zooms there as it always does, but is not drawn on.
+func _previewing(p: Vector2) -> bool:
+	return (modal is ExtractPanel or modal is FilterPanel or modal is ShadingPanel or modal is PluginTunePanel) and not modal.covers(p)
+
+
 func _over_ui(p: Vector2, modal_too := true) -> bool:
 	if Time.get_ticks_msec() - _popup_seen_ms < 250:
 		return true  # a menu is up, or was until this press closed it: the pen came through the channel to it, not the page
@@ -3863,7 +3898,7 @@ func _over_ui(p: Vector2, modal_too := true) -> bool:
 		return true  # likewise the size palette
 	if no_drawing and canvas_rect.has_point(p):
 		return true  # no page to draw on
-	if modal and modal_too and not (modal is ShadingPanel and not modal.covers(p)):
+	if modal and modal_too and not ((modal is ShadingPanel or modal is EraseObjectPanel) and not modal.covers(p)):
 		return true  # (shading assist takes its handles and panel only: the page still moves)
 	if PickPanel.is_open(get_tree()):
 		return true  # a setting's choices are up: the pen is for them
@@ -3985,9 +4020,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	# The wheel, a touchpad's gestures and a right click are the page's only
 	# over the page: over a dock they belong to it (a list it did not scroll
 	# must not zoom the page instead).
-	var zooming: bool = e is InputEventGesture or (e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN])
-	var previewing: bool = (modal is ExtractPanel or modal is FilterPanel) and not modal.covers(e.position)  # the page beside it still zooms
-	if ((e is InputEventMouseButton and e.pressed) or e is InputEventGesture) and not (zooming and previewing) and _over_ui(e.position):  # a release still ends a pan
+	var moving_page: bool = e is InputEventGesture or (e is InputEventMouseButton and (e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_MIDDLE] or (e.button_index == MOUSE_BUTTON_LEFT and space_held)))
+	if ((e is InputEventMouseButton and e.pressed) or e is InputEventGesture) and not (moving_page and _previewing(e.position)) and _over_ui(e.position):  # a release still ends a pan
 		return
 	if e is InputEventPanGesture:  # a laptop's touchpad: two fingers pan
 		view.pan(-e.delta * 16.0)
@@ -4150,7 +4184,7 @@ func _on_finger(kind: int, id: int, p: Vector2, size := 0.0) -> void:
 		return
 	match kind:
 		PenSample.DOWN:
-			if _over_ui(p):
+			if _over_ui(p) and not _previewing(p):
 				return  # a button press, which Godot's UI handles
 			if touches.is_empty():
 				gesture_start_ms = Time.get_ticks_msec()
@@ -4174,11 +4208,11 @@ func _on_finger(kind: int, id: int, p: Vector2, size := 0.0) -> void:
 			var palm: bool = (active != null or not palms.is_empty()) and settings.get_value("pen", "palm_rejection")
 			if keys.size() >= 2 and not palm and settings.get_value("pen", "finger_gestures"):
 				view.pinch(old_a, old_b, touches[keys[0]], touches[keys[1]])
-			elif modal is ShadingPanel and not palm:
-				view.pan(moved)  # one finger is enough while the light is being set
+			elif _previewing(touches[id]) and not palm:
+				view.pan(moved)  # one finger is enough while a preview is up: nothing to draw
 		PenSample.UP:
 			if touches.erase(id) and touches.is_empty():
-				if modal is ShadingPanel:
+				if modal:
 					gesture_fingers = 0  # no tap actions (undo...) under the open panel
 				_end_gesture()
 		_:
@@ -4196,7 +4230,7 @@ var _object_finger_at := Vector2.ZERO  # where it is on screen
 ## Whether one finger at screen point p works the Object tool (picked thing, handle, line
 ## or picture, picked on the spot); elsewhere it stays a gesture.
 func _finger_takes(p: Vector2) -> bool:
-	if modal is ShadingPanel:
+	if modal:
 		return false
 	if fast_on:
 		return true  # one finger picks too (two still move the page)
@@ -4387,8 +4421,9 @@ func _on_pen_down(s: PenSample) -> void:
 		_set_tool(Tool.SELECT)
 	if (not current.visible or current.locked or current.kind in ["adjust", "folder"]) and tool != Tool.RULER:
 		return  # nothing is drawn on, or erased from, a layer you cannot see or have locked (rulers still move, as in CSP)
-	if current.kind == "image" and tool != Tool.SELECT:
-		print("PENGENERATED refused: an image layer takes Select, to move, scale and turn it")
+	if current.kind == "image" and tool not in [Tool.SELECT, Tool.MARQUEE]:  # a selection is the page's, not the picture's
+		print("PENGENERATED refused: an image layer takes Object, to move, scale and turn it")
+		_warn("An image layer keeps its picture as it is", "Move, scale or turn it with the Object tool, select a part of it with Selection, or draw on another layer.")
 		return
 	if current.kind in ["fill", "gradient"] and not (tool == Tool.FILL and not s.eraser):
 		print("PENGENERATED refused: a %s layer takes the %s, or a mask" % [current.kind, "bucket" if current.kind == "fill" else "gradient tool"])
@@ -4423,7 +4458,7 @@ func _on_pen_down(s: PenSample) -> void:
 				overlay.show_lasso(fill_lasso)
 			else:
 				print("PENFILL refused: the current layer is not a raster layer")
-				_hint("This tool needs a raster layer: add one with the raster button in the layer panel")
+				_warn("This tool needs a raster layer: add one with the raster button in the layer panel")
 		elif fill_mode == "gradient_contour":
 			_contour_at(s.position)
 		elif fill_mode == "gradient_free":
@@ -4434,7 +4469,7 @@ func _on_pen_down(s: PenSample) -> void:
 				grade_from = s.position
 			else:
 				print("PENFILL refused: the current layer is not a raster layer")
-				_hint("This tool needs a raster layer: add one with the raster button in the layer panel")
+				_warn("This tool needs a raster layer: add one with the raster button in the layer panel")
 		else:
 			_fill_at(s.position)
 		return
@@ -4491,7 +4526,7 @@ func _on_pen_down(s: PenSample) -> void:
 				_liquify_live_start()
 		else:
 			print("PENSMEAR refused: blur and smudge work on raster layers")
-			_hint("This tool needs a raster layer: add one with the raster button in the layer panel")
+			_warn("This tool needs a raster layer: add one with the raster button in the layer panel")
 		return
 	if stroke_tool == Tool.TEXT:
 		if current.kind != "frames" and current.visible:
@@ -4574,7 +4609,7 @@ func _on_pen_down(s: PenSample) -> void:
 			inside_stroke = false
 			var keeps_inside: bool = pen_paint.inside_lines and settings.get_value("pen", "colouring_clip")
 			if stroke_tool == Tool.PEN and keeps_inside and not raster:
-				_hint("Colour inside the lines works on a raster layer: its lines and colour on it")
+				_warn("Colour inside the lines works on a raster layer: its lines and colour on it")
 			elif raster and stroke_tool == Tool.PEN and keeps_inside:
 				_prepare_line_map()  # the lines as they are before this stroke; nothing to do unless they changed
 				inside_stroke = _line_map != 0
@@ -7073,7 +7108,7 @@ func _paint_with_pen(s: Stroke) -> void:
 ## CSP's object tool: the picked lines drawn again with the brush in use (their colour and width kept).
 func _line_brush() -> void:
 	if selected == null:
-		_hint("Pick a line with Select first")
+		_warn("Pick a line with Object first")
 		return
 	_replace_all(func(t: Stroke) -> Stroke:
 		var n := t.with_samples(t.points, t.pressures)
@@ -7599,6 +7634,11 @@ var _first_frame := true
 
 
 func _process(delta: float) -> void:
+	JobDrop.reap()
+	if Engine.get_process_frames() < _view_watch_until and view.transform != _view_watched:
+		print("PENVIEWMOVE frame=%d from=%s to=%s zoom=%.3f fitted=%s rect=%s" % [Engine.get_process_frames(), _view_watched.origin,
+				view.transform.origin, view.zoom, view.fitted, canvas_rect])
+		_view_watched = view.transform
 	for w in get_viewport().get_embedded_subwindows():
 		if w.visible and w is Popup:
 			_popup_seen_ms = Time.get_ticks_msec()
@@ -8308,20 +8348,12 @@ func _build_layer_panel() -> void:
 	box.add_child(layer_opacity)
 	var props := HBoxContainer.new()
 	box.add_child(props)
-	blend_button = _button("", _toggle_blend_grid, props, "Blend")
+	blend_button = _button("", _pick_blend, props, "Blend")
+	Dropdown.mark(blend_button)
 	blend_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tone_button = _button("", _pick_tone, props, "Tone")
+	Dropdown.mark(tone_button)
 	tone_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# The blend modes, folded open in place under the button (seventeen are
-	# too many to step through), three across; one picked folds them away.
-	blend_grid = GridContainer.new()
-	blend_grid.columns = 3
-	blend_grid.visible = false
-	box.add_child(blend_grid)
-	for mode: String in ["through"] + Layer.BLENDS:  # Through: a folder's own, see _set_blend
-		var mb := _button(mode.capitalize(), _set_blend.bind(mode), blend_grid, "Blend_" + mode)
-		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mb.clip_text = true
 	var lm_box := _build_layer_menu()
 	layer_menu_groups.clear()
 	var lm: GridContainer = null
@@ -8451,6 +8483,7 @@ func _build_layer_panel() -> void:
 			_apply_layer_keys()
 			_show_keys()
 			_log_op("layer_key")), keys_box, "Key_ease")
+	Dropdown.mark(key_ease_button)
 	key_ease_button.icon = UiTheme.icon("spline")
 	var kcurve := _button("Glide curve...", _key_curve, keys_box, "Key_curve")
 	kcurve.icon = UiTheme.icon("spline-pointer")
@@ -8499,7 +8532,7 @@ func _build_layer_panel() -> void:
 	# layer menu, which closes as one of its items is picked): it stays in
 	# sight while frames are stepped through.
 	box.add_child(keys_box)
-	box.move_child(keys_box, blend_grid.get_index() + 1)
+	box.move_child(keys_box, blend_button.get_parent().get_index() + 1)
 	_build_body_box(box)
 	# The list scrolls inside the dock rather than pushing the colours off it.
 	# CSP 2's layer search: put away until wanted, then over the list.
@@ -9146,15 +9179,27 @@ func _build_layer_row(row: HBoxContainer, layer: Layer) -> void:
 	var icon_px := roundi((16.0 if desktop else 20.0) * ui_scale)
 	var chosen := layer == current or layer == mask_owner or layer in picked_layers
 	var faded := UiTheme.TEXT.lerp(UiTheme.DOCK, 0.28)
-	var ink := Color.WHITE if chosen else (UiTheme.TEXT if layer.visible else faded)
+	var ink := Color.WHITE if chosen else (UiTheme.TEXT if layer.visible and layer.shown_by_folders else faded)
 	var soft := Color.WHITE if chosen else faded
 
 	var eye := _button("", _toggle_layer.bind(layer), row, "Eye_" + slug)
 	eye.icon = UiTheme.tinted("eye" if layer.visible else "eye-off", UiTheme.TEXT if layer.visible else faded, icon_px)
-	eye.tooltip_text = "Hide" if layer.visible else "Show"
+	eye.tooltip_text = ("Hide" if layer.visible else "Show") + " (right click: solo)"
+	if solo == layer:  # FL Studio's lit solo
+		eye.icon = UiTheme.tinted("eye", SOLO_RED, icon_px)
+		eye.tooltip_text = "Solo: only this layer shows (right click: end solo)"
+	elif solo and not layer.shown_by_folders:
+		eye.icon = UiTheme.tinted("eye-off", faded, icon_px)
+		eye.tooltip_text = "Hidden while another layer is soloed (right click: solo this one)"
+	eye.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
+			eye.accept_event()
+			_toggle_solo.call_deferred(layer))
 	eye.custom_minimum_size = Vector2(tall * 0.9, tall)
 	eye.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_skin_row_part(eye, Color(0, 0, 0, 0), UiTheme.HOVER, 1)
+	if solo == layer:
+		_skin_row_part(eye, Color(SOLO_RED, 0.16), Color(SOLO_RED, 0.24), 1)
 
 	var pick := _button("", func() -> void:
 			if layer_held:  # the release of a long press that opened the menu
@@ -9187,6 +9232,15 @@ func _build_layer_row(row: HBoxContainer, layer: Layer) -> void:
 	body.offset_right = -6.0 * ui_scale
 	pick.add_child(body)
 
+	# Its kind in a column of its own, as crisp as the eye (white when chosen); raster leaves it empty.
+	var kind_icon: String = {"vector": "pen-tool", "image": "images", "pose": "person-standing", "fill": "paint-bucket",
+			"gradient": "blend", "adjust": "sliders-horizontal", "frames": "layout-dashboard", "text": "type"}.get(layer.kind, "")
+	var kind_mark := _row_mark(kind_icon, Color.WHITE if chosen else UiTheme.TEXT, icon_px, "") \
+			if kind_icon != "" else TextureRect.new()
+	kind_mark.custom_minimum_size.x = icon_px + 4.0 * ui_scale
+	kind_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(kind_mark)
+
 	for i in _depth(layer):  # a guide line for each folder it is in
 		var guide := CenterContainer.new()
 		guide.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -9218,7 +9272,7 @@ func _build_layer_row(row: HBoxContainer, layer: Layer) -> void:
 		var holder := CenterContainer.new()  # as wide for every document, so the names line up
 		holder.custom_minimum_size = Vector2(side, side)
 		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		holder.modulate.a = 1.0 if layer.visible else 0.4
+		holder.modulate.a = 1.0 if layer.visible and layer.shown_by_folders else 0.4
 		body.add_child(holder)
 		var paper := ColorRect.new()
 		paper.color = view.paper
@@ -9288,7 +9342,7 @@ func _build_layer_row(row: HBoxContainer, layer: Layer) -> void:
 		notes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		words.add_child(notes)
 
-	for state: Array in [[layer.locked, "lock", "Locked"], [layer.alpha_lock, "grid-3x3", "Transparency locked"],
+	for state: Array in [[layer.alpha_lock, "grid-3x3", "Transparency locked"],
 			[layer.reference, "lamp", "Reference layer"], [layer.draft, "pencil-line", "Draft layer"]]:
 		if state[0]:
 			body.add_child(_row_mark(state[1], soft, roundi(icon_px * 0.85), state[2]))
@@ -9318,6 +9372,21 @@ func _build_layer_row(row: HBoxContainer, layer: Layer) -> void:
 		on.set_corner_radius_all(roundi(7 * ui_scale))
 		for state in ["pressed", "hover_pressed"]:
 			into.add_theme_stylebox_override(state, on)
+
+	# The lock at the row's end, where a locked layer shows it: faint while open, solid once locked.
+	var lock_ink := Color.WHITE if chosen else UiTheme.TEXT
+	var lock := _button("", _toggle_layer_lock.bind(layer), body, "Lock_" + slug)
+	lock.icon = UiTheme.tinted("lock", lock_ink if layer.locked else Color(lock_ink, 0.25), roundi(icon_px * 0.85))
+	lock.tooltip_text = "Unlock" if layer.locked else "Lock: no drawing or moving on this layer"
+	lock.custom_minimum_size = Vector2(tall * 0.62, side)
+	lock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lock.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var lock_hover := StyleBoxFlat.new()
+	lock_hover.bg_color = Color(lock_ink, 0.12)
+	lock_hover.set_corner_radius_all(roundi(5 * ui_scale))
+	lock.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	for state in ["hover", "pressed", "hover_pressed"]:
+		lock.add_theme_stylebox_override(state, lock_hover)
 
 
 ## A row part's flat look: no box of its own, the accent when chosen, a hairline under it
@@ -9507,17 +9576,6 @@ func _pick_blend() -> void:
 	PickPanel.of(self, "Blending", modes, names, _blend_name(current), _set_blend)
 
 
-func _toggle_blend_grid() -> void:
-	blend_grid.visible = not blend_grid.visible
-	for b in blend_grid.get_children():
-		b.toggle_mode = true
-		b.set_pressed_no_signal(b.get_meta("ui_name", "") == "Blend_" + _blend_name(current))
-		if b.get_meta("ui_name", "") == "Blend_through":
-			b.visible = current.kind == "folder"
-	_layout.call_deferred()
-	_report_buttons.call_deferred()
-
-
 ## On a folder, any mode but Through makes it blend as a group (CSP's folder modes).
 func _set_blend(mode: String) -> void:
 	_checkpoint()
@@ -9525,10 +9583,6 @@ func _set_blend(mode: String) -> void:
 		current.group_blend = mode != "through"
 	current.blend = "normal" if mode == "through" else mode
 	blend_button.text = _blend_name(current).capitalize()
-	if blend_grid.visible:
-		blend_grid.visible = false
-		_layout.call_deferred()
-		_report_buttons.call_deferred()
 	_restack()  # it may read the page under it now, or no longer
 	_refresh_layers()  # the row says its blend mode
 	_log_op("blend")
@@ -9994,7 +10048,7 @@ func _open_gradient_sets() -> void:
 func _contour_at(p: Vector2) -> void:
 	if current.kind != "raster" or not current.visible:
 		print("PENFILL refused: the current layer is not a raster layer")
-		_hint("This tool needs a raster layer: add one with the raster button in the layer panel")
+		_warn("This tool needs a raster layer: add one with the raster button in the layer panel")
 		return
 	var w := _page_i().x
 	var h := _page_i().y
@@ -10089,7 +10143,7 @@ func _delete_layers_where(hidden: bool) -> void:
 			return not layers.any(func(o: Layer) -> bool: return o.folder == l)
 		return l.kind in ["vector", "raster"] and l.strokes.is_empty() and l.cels.is_empty() and l.mask == null)
 	if gone.is_empty() or gone.size() >= layers.size():
-		_hint("No %s layers to delete" % ("hidden" if hidden else "empty"))
+		_warn("No %s layers to delete" % ("hidden" if hidden else "empty"))
 		return
 	_checkpoint()
 	for l in layers.filter(func(o: Layer) -> bool: return gone.any(func(g: Layer) -> bool: return _inside(o, g))):
@@ -10146,6 +10200,18 @@ func _toggle_layer(layer: Layer) -> void:
 
 
 var _solo_hidden: Array = []  # the layers Show only this layer hid, to show again
+const SOLO_RED := Color("#e5484d")
+var solo: Layer = null  # FL Studio's solo: only this layer (and its folders) shows; no eye is changed
+
+
+## A right click on an eye: that layer soloed, or the solo lifted when it already is. Each layer's
+## own eye is left as it was, so the hidden ones stay hidden after.
+func _toggle_solo(layer: Layer) -> void:
+	solo = null if solo == layer else layer
+	_apply_folders()
+	_refresh_layers()
+	_hint("Solo: only \"%s\" shows (right click its eye again to end)" % layer.title if solo else "Solo off")
+	_log_op("solo")
 
 
 ## CSP's Hide all other layers: only `layer` (and the folders it is in) showing; again, the
@@ -10172,7 +10238,7 @@ func _solo_layer(layer: Layer = null) -> void:
 func _ungroup_folder() -> void:
 	var f := current if current.kind == "folder" else current.folder
 	if f == null:
-		_hint("Pick a folder (or a layer in one)")
+		_warn("Pick a folder (or a layer in one)")
 		return
 	_checkpoint()
 	for l in layers:
@@ -10195,7 +10261,7 @@ func _transfer_down() -> void:
 	var below := layers[k - 1]
 	if current.kind in ["pose", "folder", "adjust"] or below.kind in ["pose", "folder", "adjust"] or (below.kind != current.kind and below.kind != "raster") \
 			or not below.cels.is_empty() or not current.cels.is_empty():
-		_hint("These two layers cannot take each other's drawing")
+		_warn("These two layers cannot take each other's drawing")
 		return
 	_checkpoint()
 	var merged: Array[Stroke] = below.strokes.duplicate()
@@ -10381,7 +10447,7 @@ func _remember_color(c: Color) -> void:
 func _fill_at(p: Vector2) -> void:
 	if current.kind != "raster":
 		print("PENFILL refused: the current layer is not a raster layer")
-		_hint("This tool needs a raster layer: add one with the raster button in the layer panel")
+		_warn("This tool needs a raster layer: add one with the raster button in the layer panel")
 		return
 	var t0 := Time.get_ticks_usec()
 	var reference := _fill_reference()
@@ -11199,10 +11265,10 @@ func _open_plugins() -> void:
 ## whole page (the result a file to save); the original is left as it is either way.
 func _run_plugin(key: String) -> void:
 	if not plugins_installed.has(key):
-		_hint("That plugin is not installed")
+		_warn("That plugin is not installed")
 		return
 	if not _plugin_job.is_empty():
-		_hint("A plugin is still working")
+		_warn("A plugin is still working")
 		return
 	var plugin: Dictionary = plugins_installed[key]["plugin"]
 	var action: Dictionary = plugins_installed[key]["action"]
@@ -11226,19 +11292,27 @@ func _run_plugin(key: String) -> void:
 		var source := current
 		var drawn := source.area().intersection(Rect2i(Vector2i.ZERO, source.page_px()))
 		if source.kind in ["adjust", "folder", "frames", "pose"] or not drawn.has_area():
-			_hint("Pick a layer with a picture on it")
+			_warn("Pick a layer with a picture on it")
 			return
 		input = _layer_image(source).get_region(drawn)
+		var used := input.get_used_rect()
+		if not used.has_area():
+			_warn("The layer is empty", "Pick a layer with a picture on it.")
+			return
+		input = input.get_region(used)  # only what is drawn: a picture on a page-sized layer is far quicker
+		drawn.position += used.position
 		job["source"] = source
 		job["at"] = drawn.position
+		job["picture"] = input  # what the settings panel mixes with or runs again
+		job["gap"] = int(action.get("params", {}).get("gap", 6))
 	if input.get_width() * input.get_height() > most * 1000000.0:
-		_hint("Too large for this plugin: %d megapixels at most" % int(most))
+		_warn("Too large for this plugin: %d megapixels at most" % int(most))
 		return
 	job["engine"] = plugin["engine"]
 	job["size"] = input.get_size() * int(job["out"])
 	job["id"] = _start_engine(plugin, action, input, int(job["out"]))
 	if job["id"] == 0:
-		_hint("The plugin could not start")
+		_warn("The plugin could not start")
 		return
 	job["started"] = Time.get_ticks_msec()
 	_plugin_job = job
@@ -11285,7 +11359,7 @@ func _send_cloud(provider: String, model: String, key: String, prompt: String, a
 	else:
 		var drawn := source.area().intersection(Rect2i(Vector2i.ZERO, source.page_px()))
 		if source.kind in ["adjust", "folder", "frames", "pose"] or not drawn.has_area():
-			_hint("Pick a layer with a picture on it")
+			_warn("Pick a layer with a picture on it")
 			return
 		input = _layer_image(source).get_region(drawn)
 		at = drawn.position
@@ -11299,7 +11373,7 @@ func _send_cloud(provider: String, model: String, key: String, prompt: String, a
 		_plugin_cancel = null
 		service.queue_free()
 		if result == null:
-			_hint(error)
+			_warn("The picture did not come back", error)
 			return
 		result.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
 		if doc_path != asked_in:
@@ -11311,7 +11385,7 @@ func _send_cloud(provider: String, model: String, key: String, prompt: String, a
 	var error := service.send(provider, model, key, prompt, input)
 	if error != "":
 		service.queue_free()
-		_hint(error)
+		_warn("It could not be sent", error)
 		return
 	_plugin_job = {"cloud": true}
 	_plugin_cancel = _cancel_button("Cancel " + str(action["name"]).to_lower(), func() -> void:
@@ -11327,7 +11401,9 @@ func _send_cloud(provider: String, model: String, key: String, prompt: String, a
 
 func _ask_local(action: Dictionary) -> void:
 	if not selection.has():
-		_hint("Select the part to redraw first")
+		_set_tool(Tool.MARQUEE)
+		_warn("Select the part to redraw first",
+				"The Selection tool is on: go round what should change with the lasso or paint it with the selection pen, then choose Redraw selection again.")
 		return
 	if modal:
 		modal.close()
@@ -11340,19 +11416,78 @@ func _ask_local(action: Dictionary) -> void:
 	_report_buttons.call_deferred()
 
 
-## The selection filled in from a square of the page round it, by the plugin's own model.
+## Erase an object: its own panel, where what to remove is painted over on the page (the
+## Selection tool's brush or lasso, adding up), erased only on Erase, and shown before it is kept.
 func _erase_selected(plugin: Dictionary, action: Dictionary) -> void:
-	if not selection.has():
-		_hint("Select what to erase first")
+	if modal:
+		modal.close()
+	_erase_ctx = {"plugin": plugin, "action": action, "tool": tool, "kind": marquee_kind, "mode": marquee_mode, "width": pen_width}
+	_set_tool(Tool.MARQUEE)
+	marquee_kind = "pen"
+	marquee_mode = "add"
+	pen_width = clampf(minf(_page_i().x, _page_i().y) * 0.03, 12.0, 120.0)
+	_show_marquee_kind()
+	selection.tint_inside(Color(0.95, 0.2, 0.25, 0.45))
+	var panel := EraseObjectPanel.new()
+	modal = panel
+	add_child(panel)
+	panel.has_mask = func() -> bool: return selection.has()
+	panel.kind_chosen.connect(func(kind: String) -> void:
+		marquee_kind = kind
+		_show_marquee_kind())
+	panel.size_changed.connect(func(px: float) -> void: pen_width = px)
+	panel.cleared.connect(func() -> void: _set_selection(PackedByteArray()))
+	panel.erase_pressed.connect(_run_erase)
+	panel.back_pressed.connect(func() -> void:
+		_erase_unpreview()
+		panel.show_marking())
+	panel.kept.connect(_keep_erase)
+	panel.closed.connect(_end_erase)
+	panel.open(ui_scale, pen_width)
+	_report_buttons.call_deferred()
+	print("PENERASE open")
+
+
+## The Selection tool's options pressed as set from code (Erase an object sets them).
+func _show_marquee_kind() -> void:
+	for key in [marquee_kind, "mode_" + marquee_mode]:
+		var b: Variant = _marquee_buttons.get(key)
+		if b != null and is_instance_valid(b):
+			b.button_pressed = true  # unpresses the rest of its group; only "toggled" fires, not "pressed"
+
+
+func _end_erase() -> void:
+	if _plugin_job.get("engine", "") == "erase":
+		Upscale.cancel(_plugin_job.get("id", 0))
+	selection.tint_inside(Color(0.24, 0.42, 0.94, 0.07))
+	_free_canvas()
+	_erase_unpreview()
+	if not _erase_ctx.is_empty():
+		pen_width = _erase_ctx["width"]
+		marquee_kind = _erase_ctx["kind"]
+		marquee_mode = _erase_ctx["mode"]
+		_set_tool(_erase_ctx["tool"])
+		_show_marquee_kind()
+	_erase_ctx = {}
+	_on_modal_closed()
+
+
+## The marked area filled in from a square of the page round it. The marks are grown a little,
+## so an object's outline goes too (left in, the model draws the object back from it), and the
+## fill fades in at its edge.
+func _run_erase() -> void:
+	if not selection.has() or _erase_ctx.is_empty():
 		return
 	var page := _page_i()
-	var mask: PackedByteArray = selection.mask.duplicate()
-	var rect := selection.rect
+	var reach := maxi(4, roundi(maxf(selection.rect.size.x, selection.rect.size.y) * 0.04))
+	var marks := Ops.grow_mask(selection.mask, page.x, page.y, reach)
+	var holes_page := Ops.grow_mask(marks, page.x, page.y, 3)
+	var soft := Ops.blur_mask(marks, page.x, page.y, 3)
+	var rect := selection.rect.grow(reach + 3).intersection(Rect2i(Vector2i.ZERO, page))
 	var side := maxi(maxi(rect.size.x, rect.size.y) * 2, 256)  # as much around it as it is wide
 	var box := Rect2i(rect.get_center() - Vector2i(side, side) / 2, Vector2i(side, side))
 	box.position = box.position.clamp(Vector2i.ZERO, (page - box.size).max(Vector2i.ZERO))
 	box = box.intersection(Rect2i(Vector2i.ZERO, page))
-	var source := current
 	var whole := await _render_page(true, view.paper_shown)
 	whole.convert(Image.FORMAT_RGBA8)
 	var picture := Image.create(box.size.x, box.size.y, false, Image.FORMAT_RGBA8)
@@ -11361,27 +11496,68 @@ func _erase_selected(plugin: Dictionary, action: Dictionary) -> void:
 	picture.resize(512, 512, Image.INTERPOLATE_LANCZOS)
 	var cut := PackedByteArray()
 	for y in range(box.position.y, box.end.y):
-		cut.append_array(mask.slice(y * page.x + box.position.x, y * page.x + box.end.x))
+		cut.append_array(holes_page.slice(y * page.x + box.position.x, y * page.x + box.end.x))
 	var marked := Image.create_from_data(box.size.x, box.size.y, false, Image.FORMAT_L8, cut)
 	marked.resize(512, 512, Image.INTERPOLATE_BILINEAR)
 	var holes := marked.get_data()
 	for i in holes.size():
-		holes[i] = 255 if holes[i] > 0 else 0  # a partly selected pixel is filled whole
+		holes[i] = 255 if holes[i] > 0 else 0  # a partly marked pixel is filled whole
+	var plugin: Dictionary = _erase_ctx["plugin"]
 	var weights := FileAccess.get_file_as_bytes(str(plugin["dir"]).path_join(plugin["model"]["file"]))
 	var id: int = Upscale.start_inpaint(weights, picture.get_data(), holes)
 	if id == 0:
-		_hint("The plugin could not start")
+		_warn("The plugin could not start")
 		return
-	_plugin_job = {"id": id, "name": action["name"], "engine": "erase", "input": "selection", "size": Vector2i(512, 512),
-			"started": Time.get_ticks_msec(), "source": source, "box": box, "mask": mask, "page": page}
-	_plugin_cancel = _cancel_button("Cancel " + str(action["name"]).to_lower(), func() -> void: Upscale.cancel(_plugin_job.get("id", 0)))
-	print("PENPLUGIN erase box=%s" % box)
+	_plugin_job = {"id": id, "name": "Erase", "engine": "erase", "input": "selection", "size": Vector2i(512, 512),
+			"started": Time.get_ticks_msec(), "source": current, "box": box, "mask": soft, "page": page}
+	_plugin_cancel = _cancel_button("Cancel", func() -> void: Upscale.cancel(_plugin_job.get("id", 0)))
+	_plugin_cancel.visible = false  # the canvas's working card has the way out
+	if modal is EraseObjectPanel:
+		modal.show_working()
+		_busy_canvas("Erasing the object...", modal, func() -> void: Upscale.cancel(_plugin_job.get("id", 0)))
+	print("PENPLUGIN erase box=%s reach=%d" % [box, reach])
+
+
+## The erased area shown over the layer, before it is kept.
+func _erase_preview(result: Image, box: Rect2i, mask: PackedByteArray, source: Layer) -> void:
+	_erase_unpreview()
+	var page := _page_i()
+	var kept := Image.create_from_data(box.size.x, box.size.y, false, Image.FORMAT_RGBA8,
+			Masks.masked(result.get_data(), box, mask, page.x, false))
+	_erase_ctx["result"] = result
+	_erase_ctx["box"] = box
+	_erase_ctx["mask"] = mask
+	_erase_ctx["source"] = source
+	var shown := Sprite2D.new()
+	shown.centered = false
+	shown.texture = ImageTexture.create_from_image(kept)
+	shown.position = Vector2(box.position) - source.sprite.position
+	source.sprite.add_child(shown)
+	_erase_ctx["shown"] = shown
+	selection.visible = false  # the red marks would hide what came back
+
+
+func _erase_unpreview() -> void:
+	var shown: Variant = _erase_ctx.get("shown")
+	if shown != null and is_instance_valid(shown):
+		shown.queue_free()
+	_erase_ctx.erase("shown")
+	selection.visible = true
+
+
+func _keep_erase() -> void:
+	if not _erase_ctx.has("result") or not layers.has(_erase_ctx["source"]):
+		return
+	_lay_redrawn(_erase_ctx["result"], _erase_ctx["box"], _erase_ctx["mask"], _erase_ctx["source"], "Erase", "Erased")
+	_set_selection(PackedByteArray())
+	if modal is EraseObjectPanel:
+		modal.close()
 
 
 ## The selection with some of what surrounds it, so what comes back fits in.
 func _send_local(server: String, model: String, prompt: String, strength: float, action: Dictionary) -> void:
 	if not selection.has():
-		_hint("The selection is gone")
+		_warn("The selection is gone", "Select the part to redraw again, then choose Redraw selection.")
 		return
 	var page := _page_i()
 	var mask: PackedByteArray = selection.mask.duplicate()
@@ -11404,7 +11580,7 @@ func _send_local(server: String, model: String, prompt: String, strength: float,
 	service.done.connect(func(result: Image, error: String) -> void:
 		stop.call()
 		if result == null:
-			_hint(error)
+			_warn("The redraw failed", error)
 		elif doc_path != asked_in or not layers.has(source) or _page_i() != page:
 			_hint("The drawing it was for has changed: the picture was dropped")
 		else:
@@ -11487,22 +11663,53 @@ func _poll_plugin() -> void:
 	var px: Vector2i = job["size"]
 	print("PENPLUGIN done bytes=%d ms=%d" % [data.size(), Time.get_ticks_msec() - int(job["started"])])
 	if data.size() != px.x * px.y * 4:
-		_hint("%s failed" % job["name"] if failed else "%s cancelled" % job["name"])
+		if job["engine"] == "erase" and modal is EraseObjectPanel:
+			_free_canvas()
+			modal.show_marking()  # back to the marks, as they were
+		if failed:
+			_warn("%s failed" % job["name"])
+		else:
+			_hint("%s cancelled" % job["name"])
 		return
 	var result := Image.create_from_data(px.x, px.y, false, Image.FORMAT_RGBA8, data)
 	if job["engine"] == "erase":
 		var box: Rect2i = job["box"]
 		result.resize(box.size.x, box.size.y, Image.INTERPOLATE_LANCZOS)
-		if layers.has(job["source"]) and _page_i() == job["page"]:
+		if modal is EraseObjectPanel and layers.has(job["source"]) and _page_i() == job["page"]:
+			_free_canvas()
+			_erase_preview(result, box, job["mask"], job["source"])
+			modal.show_result()
+		elif layers.has(job["source"]) and _page_i() == job["page"]:
 			_lay_redrawn(result, box, job["mask"], job["source"], job["name"], "Erased")
 		else:
 			_hint("The drawing it was for has changed: the picture was dropped")
 	elif job["input"] == "page":
 		_save_plugin_picture(result, int(job["out"]))
+	elif job.has("picture") and job["engine"] in ["flats", "tiled_image", "matte"] and layers.has(job["source"]):
+		_tune_plugin(job, result)
 	elif job["engine"] == "flats":
 		_lay_flats(result, job["source"], job["at"])
 	else:
 		_lay_plugin_layer(result, job["source"], job["at"], job["name"], " (cut out)" if job["engine"] == "matte" else "")
+
+
+## The result shown on its layer with what can be set about it, laid as before once kept.
+func _tune_plugin(job: Dictionary, result: Image) -> void:
+	if modal:
+		modal.close()
+	var panel := PluginTunePanel.new()
+	modal = panel
+	add_child(panel)
+	panel.closed.connect(_on_modal_closed)
+	var source: Layer = job["source"]
+	var at: Vector2i = job["at"]
+	panel.kept.connect(func(img: Image) -> void:
+		if job["engine"] == "flats":
+			_lay_flats(img, source, at)
+		else:
+			_lay_plugin_layer(img, source, at, job["name"], " (cut out)" if job["engine"] == "matte" else ""))
+	panel.open(ui_scale, str(job["name"]), job["engine"], source, at, job["picture"], result, int(job.get("gap", 6)))
+	_report_buttons.call_deferred()
 
 
 func _lay_plugin_layer(result: Image, source: Layer, at: Vector2i, name: String, suffix := "") -> void:
@@ -11532,7 +11739,7 @@ func _lay_flats(result: Image, source: Layer, at: Vector2i) -> void:
 		_hint("Flat colours: the line layer is gone, the result was dropped")
 		return
 	var lines := _layer_image(source).get_region(Rect2i(at, result.get_size()))
-	var scan := lines.detect_alpha() == Image.ALPHA_NONE
+	var scan := PluginTunePanel.is_scan(lines)
 	_checkpoint()
 	var page := source.page_px()
 	var whole := Image.create(page.x, page.y, false, Image.FORMAT_RGBA8)
@@ -11551,13 +11758,35 @@ func _lay_flats(result: Image, source: Layer, at: Vector2i) -> void:
 func _save_plugin_picture(img: Image, scale: int) -> void:
 	var name := "%s-%dx.png" % [doc_path.get_file().get_basename() if doc_path != "" else "drawing", scale]
 	var data := img.save_png_to_buffer()
+	if modal:
+		modal.close()
+	var ask := ChoicePanel.new()
+	modal = ask
+	add_child(ask)
+	ask.chosen.connect(func(what: String) -> void:
+		modal = null
+		if what == "save":
+			_save_upscaled(name, data))
+	ask.open("The %dx picture is ready" % scale,
+			"%d × %d px, %d times the page. It is too big for this drawing, so it is saved as a PNG of its own; the drawing stays as it is." % [img.get_width(), img.get_height(), scale],
+			[["Save the PNG...", "save", "Upscaled_save", ""], ["Drop it", "drop", "Upscaled_drop", ""]], ui_scale, "drop")
+
+
+func _save_upscaled(name: String, data: PackedByteArray) -> void:
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
-		_write_file(DRAWINGS + "/" + name, data, "png")
+		var path := DRAWINGS + "/" + name
+		if _write_file(path, data, "png"):
+			_warn("Saved", "The picture is in Pawlette's drawings folder as %s." % name)
+		else:
+			_warn("The picture could not be saved")
 		return
 	DisplayServer.file_dialog_show("Save the picture", "", name, false, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE,
 			PackedStringArray(["*.png"]), func(ok: bool, paths: PackedStringArray, _filter: int) -> void:
 				if ok and not paths.is_empty():
-					_write_file(paths[0], data, "png"))
+					if _write_file(paths[0], data, "png"):
+						_hint("Saved as %s" % paths[0].get_file())
+					else:
+						_warn("The picture could not be saved", paths[0]))
 
 
 func _toggle_menu() -> void:
@@ -11764,6 +11993,33 @@ func _open_shortcuts() -> void:
 	panel.closed.connect(_on_modal_closed)
 	panel.open(settings, ACTIONS, ui_scale)
 	_report_buttons.call_deferred()
+
+
+var canvas_busy: CanvasBusy  # the canvas's working mode, while a tool works something out
+
+
+## The canvas into its working mode: dimmed, a spinner and `words` over the page, and nothing
+## else usable but `keep` (the panel that asked) until _free_canvas. Escape calls `on_cancel`.
+func _busy_canvas(words: String, keep: Control = null, on_cancel := Callable()) -> void:
+	if canvas_busy == null:
+		canvas_busy = CanvasBusy.new()
+		canvas_busy.ui = ui_scale
+		canvas_busy.where = func() -> Rect2:  # the canvas's room between the bars, wherever the page is
+			return canvas_rect if canvas_rect.size.x > 0.0 else get_viewport_rect()
+		add_child(canvas_busy)
+	canvas_busy.words = words
+	canvas_busy.keep = keep
+	for c: Dictionary in canvas_busy.cancelled.get_connections():
+		canvas_busy.cancelled.disconnect(c["callable"])
+	if on_cancel.is_valid():
+		canvas_busy.cancelled.connect(on_cancel)
+	move_child(canvas_busy, keep.get_index() if keep and keep.get_parent() == self else -1)
+
+
+func _free_canvas() -> void:
+	if canvas_busy:
+		canvas_busy.queue_free()
+		canvas_busy = null
 
 
 func _on_modal_closed() -> void:
@@ -13380,7 +13636,7 @@ func _pick_polygon_sides() -> void:
 ## CSP 4.0's ruler from a vector line: the picked line becomes a straight or a curve ruler.
 func _ruler_from_line() -> void:
 	if selected == null or selected.points.size() < 2 or selected is Fill or selected is TextItem or selected is Balloon:
-		_hint("Pick a line first (Select)")
+		_warn("Pick a line first (Object)")
 		return
 	var pts := selected.points
 	var straight := true
@@ -13428,7 +13684,7 @@ func _shape_ruler(pts: PackedVector2Array) -> void:
 func _draw_along_ruler() -> void:
 	var line := ruler.drawable_line() if ruler else PackedVector2Array()
 	if line.size() < 2:
-		_hint("Pick a straight, curve, ellipse or rectangle ruler first")
+		_warn("Pick a straight, curve, ellipse or rectangle ruler first")
 		return
 	var was := [shape_to_ruler, shape_fill]
 	shape_to_ruler = false
@@ -13584,7 +13840,7 @@ func _align_selection(how: String) -> void:
 		for key in sets:
 			items.append([key, sets[key]])
 	if items.size() < 2:
-		_hint("Pick two lines or more (lasso them with Select), or two layers or more")
+		_hint("Pick two lines or more (lasso them with Object), or two layers or more")
 		return
 	var box: Rect2 = items[0][1]
 	for it: Array in items:
@@ -13770,7 +14026,7 @@ func _paste_image() -> void:
 ## save since; asked first, history goes too.
 func _revert() -> void:
 	if not opened_copies.has(doc_path):
-		_hint("This drawing was made this session: nothing to go back to")
+		_warn("This drawing was made this session: nothing to go back to")
 		return
 	if modal:
 		modal.close()
@@ -13843,8 +14099,13 @@ func _duplicate_selection() -> void:
 # --- Layer operations ---------------------------------------------------------------
 
 func _toggle_lock() -> void:
-	current.locked = not current.locked
-	_set_selected(null)
+	_toggle_layer_lock(current)
+
+
+func _toggle_layer_lock(layer: Layer) -> void:
+	layer.locked = not layer.locked
+	if layer == current:
+		_set_selected(null)
 	_refresh_layers()
 	_log_op("lock")
 
@@ -13971,7 +14232,7 @@ func _merge_picked() -> void:
 	var into := those.slice(1).filter(func(l: Layer) -> bool:
 		return l.kind not in ["pose", "folder"] and l.cels.is_empty() and (l.kind == target.kind or target.kind == "raster"))
 	if target.kind in ["pose", "folder"] or not target.cels.is_empty() or into.is_empty():
-		_hint("These layers cannot be merged together")
+		_warn("These layers cannot be merged together")
 		print("PENMERGE refused: picked")
 		return
 	_checkpoint()
@@ -14693,7 +14954,7 @@ func _next_text_font(latin := false) -> void:
 ## CSP's special characters, typed where the caret is.
 func _open_chars() -> void:
 	if inline_text == null:
-		_hint("Tap the page with the Text tool first, then pick a character")
+		_warn("Tap the page with the Text tool first, then pick a character")
 		return
 	if modal:
 		modal.close()
@@ -15070,7 +15331,7 @@ func _apply_library_pose(entry: Dictionary) -> void:
 ## named, with a thumbnail of the layer as it shows. A scene goes in a file of its own.
 func _save_my_pose(gallery: PoseGallery, whole := false) -> void:
 	if current.kind != "pose" or current.pose() == null or (not whole and not current.pose().has("model")):
-		_hint("Pick a figure under Models first")
+		_warn("Pick a figure under Models first")
 		return
 	var scene: Dictionary = current.pose().duplicate(true)
 	var bones: Dictionary = current.pose().get("bones", {}).duplicate()
@@ -15092,7 +15353,7 @@ func _save_my_pose(gallery: PoseGallery, whole := false) -> void:
 			return
 		if whole:
 			if Materials.save_scene({"items": _scene_items(scene), "scene": scene}, picture, name) == "":
-				_hint("The scene could not be saved")
+				_warn("The scene could not be saved")
 				return
 		else:
 			mine.append({"id": "mine_%d" % Time.get_unix_time_from_system(), "name": name, "set": "body", "bones": bones, "png": png})
@@ -15483,7 +15744,7 @@ func _set_balloon_shape(which: String) -> void:
 	balloon_shape = which
 	for b in balloon_box.find_children("*", "Button", true, false):
 		if b.get_meta("ui_name", "") == "Balloon_" + which:
-			b.set_pressed_no_signal(true)
+			b.button_pressed = true  # unpresses the rest of its group; only "toggled" fires, not "pressed"
 	if tool != Tool.BALLOON:
 		_set_tool(Tool.BALLOON)
 	print("PENBALLOON shape=%s bend=%.2f" % [balloon_shape, balloon_bend])
@@ -15961,7 +16222,7 @@ func _colors_from(img: Image, name: String) -> void:
 func _export_color_set() -> void:
 	var colors := _set_colors()
 	if colors.is_empty():
-		_hint("This colour set is empty")
+		_warn("This colour set is empty")
 		return
 	var name: String = settings.get_value("colors", "set")
 	name = name if name != "" else "Pawlette colours"
@@ -16045,8 +16306,8 @@ func _apply_filter(kind: String, params: Dictionary) -> void:
 func _in_background(label: String, ids: Array, done: Callable) -> bool:
 	if busy_job != "":
 		for id in ids:
-			Jobs.take(id)  # let it finish and drop it
-		_hint("Still working: %s" % busy_job)
+			JobDrop.job(id)
+		_warn("Still working: %s" % busy_job)
 		return false
 	busy_job = label
 	_busy_since = Time.get_ticks_msec()
@@ -16093,8 +16354,20 @@ func _open_extract() -> void:
 	add_child(panel)
 	panel.closed.connect(_on_modal_closed)
 	panel.chosen.connect(_extract_line)
+	panel.setting_up.connect(func(on: bool) -> void:
+		if on:
+			_busy_canvas("Finding the best settings for this picture...", panel, panel.close)
+		else:
+			_free_canvas())
+	panel.tracing.connect(func(on: bool) -> void:
+		if on:
+			_busy_canvas("Tracing the vector lines...", panel, panel.stop_tracing)
+		else:
+			_free_canvas())
+	panel.closed.connect(_free_canvas)
 	panel.settings = settings
-	panel.open(ui_scale, current, _on_paper(_layer_image(current)))
+	var ink := _layer_image(current)
+	panel.open(ui_scale, current, _on_paper(ink), ink.get_used_rect())
 	await get_tree().process_frame  # the panel sizes and places itself a frame late
 	await get_tree().process_frame
 	_report_buttons()
@@ -16112,7 +16385,7 @@ func _on_paper(img: Image) -> Image:
 ## above it (the layer itself kept, hidden), and with `tone` its mid
 ## greys as a second one with screentone on.
 ## `read`: the page's lines as a line_art plugin read them, worked on in the picture's place.
-func _extract_line(thickness: float, detail: float, black: float, tone: bool, flatten := 0.0, specks := 0.0, dark := 0.0, bright := 0.0, vector := false, read: Image = null, gaps := 0.0) -> void:
+func _extract_line(thickness: float, detail: float, black: float, tone: bool, flatten := 0.0, specks := 0.0, dark := 0.0, bright := 0.0, vector := false, read: Image = null, gaps := 0.0, smooth := 0.0, weight := 0.0) -> void:
 	var t0 := Time.get_ticks_msec()
 	var source := current
 	var img := _layer_image(source)
@@ -16127,31 +16400,42 @@ func _extract_line(thickness: float, detail: float, black: float, tone: bool, fl
 	if tone:
 		ids.append(Jobs.start("tone", img.get_data(), w, h, PackedFloat32Array([black, 0.85])))
 	var started := _in_background("Extracting lines", ids, func(got: Array) -> void:
-		if modal is ExtractPanel:
-			modal.close()  # it said "Extracting" until now
-		if not layers.has(source) or got[0].size() != w * h * 4:
-			return  # deleted while it was worked on
-		var at := layers.find(source) + 1
-		_checkpoint()
-		var made := 0
-		if got.size() > 1:
-			var tones := _make_layer(source.title + " tone", "raster")
-			_fill_layer(tones, Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, got[1]))
-			tones.tone_lpi = 60
-			_insert_layer(tones, at)
-			made += 1
-		var lines := _make_layer(source.title + " lines", "raster")
-		_fill_layer(lines, Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, got[0]))
-		_insert_layer(lines, at + made)
-		source.visible = false  # kept, hidden: the extracted lines are what to look at now
-		_refresh_layers()
-		print("PENEXTRACT layers=%d ms=%d" % [made + 1, Time.get_ticks_msec() - t0])
-		_log_op("extract_line")
-		if vector:  # traced into vector lines, the raster ones hidden under them
-			_pick_layer(lines)
-			_vectorize_layer(true, 0.15 if soft else 0.0))
+		if not vector and weight != 0.0 and got[0].size() == w * h * 4:  # vector lines take the weight once traced
+			var rest := got.slice(1)
+			var weighed := _in_background("Extracting lines", [Jobs.start("line_width", got[0], w, h, PackedFloat32Array([weight * 0.5]))],
+					func(more: Array) -> void: _land_lines(source, w, h, [more[0]] + rest, false, soft, smooth, 0.0, t0))
+			if weighed:
+				return
+		_land_lines(source, w, h, got, vector, soft, smooth, weight, t0))
 	if not started and modal is ExtractPanel:
 		modal.close()
+
+
+func _land_lines(source: Layer, w: int, h: int, got: Array, vector: bool, soft: bool, smooth: float, weight: float, t0: int) -> void:
+	if modal is ExtractPanel:
+		modal.close()  # it said "Extracting" until now
+	if not layers.has(source) or got[0].size() != w * h * 4:
+		return  # deleted while it was worked on
+	var at := layers.find(source) + 1
+	_checkpoint()
+	var made := 0
+	if got.size() > 1:
+		var tones := _make_layer(source.title + " tone", "raster")
+		_fill_layer(tones, Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, got[1]))
+		tones.tone_lpi = 60
+		_insert_layer(tones, at)
+		made += 1
+	var lines := _make_layer(source.title + " lines", "raster")
+	var drawn := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, got[0])
+	_fill_layer(lines, drawn)
+	_insert_layer(lines, at + made)
+	source.visible = false  # kept, hidden: the extracted lines are what to look at now
+	_refresh_layers()
+	print("PENEXTRACT layers=%d ms=%d" % [made + 1, Time.get_ticks_msec() - t0])
+	_log_op("extract_line")
+	if vector:  # traced into vector lines that take the raster ones' place
+		_pick_layer(lines)
+		_vectorize_layer(true, 0.15 if soft else 0.0, drawn, smooth, weight)
 
 
 ## A layer's content set to one page-sized image (black ink stays the
@@ -16321,7 +16605,7 @@ func _fill_layer(layer: Layer, img: Image) -> void:
 func _apply_adjust() -> void:
 	var adj := current
 	if adj.kind != "adjust":
-		_hint("Pick an adjustment layer: its correction goes into the layers below it")
+		_warn("Pick an adjustment layer: its correction goes into the layers below it")
 		return
 	var targets: Array = _picked_all().filter(func(l: Layer) -> bool: return l.kind == "raster" and l != adj)
 	if targets.is_empty():
@@ -16765,7 +17049,7 @@ func _save_loader(picture: Image) -> void:
 	var write := func(path: String) -> void:
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f == null or not f.store_buffer(data):
-			_hint("The picture could not be saved there")
+			_warn("The picture could not be saved there")
 			return
 		f.close()
 		_offer_loader_page()
@@ -16891,7 +17175,7 @@ func _export_as(format: String, opts := {}) -> void:
 		"timelapse_mp4":
 			data = await _timelapse_mp4()
 			if data.is_empty():
-				_hint("This device could not make an MP4")
+				_warn("This device could not make an MP4")
 		"gif":
 			var imgs := _held(await _animation_images(GIF_HEIGHT))
 			var rgba := []
@@ -16941,7 +17225,7 @@ func _export_as(format: String, opts := {}) -> void:
 			data = await _webp_anim()
 		"comps":
 			if layer_comps.is_empty():
-				_hint("No layer comps yet: keep some in Layer > Layer comps")
+				_warn("No layer comps yet: keep some in Layer > Layer comps")
 				return
 			data = await _comps_zip()
 		"epub":
@@ -16972,7 +17256,7 @@ func _export_as(format: String, opts := {}) -> void:
 		"mp4":
 			data = await _mp4()
 			if data.is_empty():
-				_hint("This device could not make an MP4")
+				_warn("This device could not make an MP4")
 				return
 	if data.is_empty():  # nothing made (no animation, no sound...; the export said why): no empty file saved
 		print("PENEXPORT nothing format=%s" % format)
@@ -17017,7 +17301,7 @@ func _print_image(img: Image) -> void:
 		var ok: bool = tool != null and tool.printImage(png, stem)
 		print("PENPRINT android ok=%s" % ok)
 		if not ok:
-			_hint("Printing is not available here")
+			_warn("Printing is not available here")
 		return
 	var pdf := ProjectSettings.globalize_path("user://print_page.pdf")
 	var f := FileAccess.open(pdf, FileAccess.WRITE)
@@ -17554,7 +17838,7 @@ func _each_frame(height: int, use: Callable, on_paper := true) -> void:
 	_goto_frame(back)
 
 
-func _write_file(path: String, data: PackedByteArray, format: String) -> void:
+func _write_file(path: String, data: PackedByteArray, format: String) -> bool:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	var err := FileAccess.get_open_error() if f == null else OK
 	if f:
@@ -17563,6 +17847,7 @@ func _write_file(path: String, data: PackedByteArray, format: String) -> void:
 	print("PENEXPORT err=%d format=%s bytes=%d path=%s" % [err, format, data.size(), path])
 	if err == OK:
 		RatePrompt.count_save(settings)
+	return err == OK
 
 
 ## An image from the system's file picker, as a new raster layer above the
@@ -17635,7 +17920,7 @@ func _import_video() -> void:
 		await get_tree().process_frame
 		var paths := _video_frames(path)
 		if paths.is_empty():
-			_hint("This device cannot decode this movie (try one in plain H.264 or VP9)")
+			_warn("This device cannot decode this movie (try one in plain H.264 or VP9)")
 			return
 		_place_frames(paths)
 		current.title = _picked_name(path, "Movie")  # the layer named after the movie, not its first frame
@@ -17673,7 +17958,7 @@ func _drawing_from_movie(path: String) -> void:
 	await get_tree().process_frame
 	var paths := _video_frames(path, 1920)
 	if paths.is_empty():
-		_hint("This device cannot decode this movie (try one in plain H.264 or VP9)")
+		_warn("This device cannot decode this movie (try one in plain H.264 or VP9)")
 		return
 	var first := _decode_image(paths[0])
 	if first == null:
@@ -17731,7 +18016,7 @@ func _video_frames(path: String, side_override := 0) -> PackedStringArray:
 	else:
 		var ff := ExportPanel.ffmpeg()
 		if ff == "":
-			_hint("Importing a movie needs ffmpeg on this computer")
+			_warn("Importing a movie needs ffmpeg on this computer")
 			return out
 		OS.execute(ff, ["-y", "-loglevel", "error", "-i", path, "-vf", "fps=%d,scale='min(%d,iw)':-2" % [anim_fps, side],
 				"-frames:v", str(VIDEO_FRAMES_MAX), dir.path_join("frame_%05d.png")])
@@ -17829,6 +18114,23 @@ func _pick_image_layers() -> void:
 					_image_layers_from(paths))
 
 
+## Pictures dragged onto the window from the file manager: an image layer each, in the drawing open.
+func _on_files_dropped(paths: PackedStringArray) -> void:
+	var pictures := PackedStringArray()
+	for p in paths:
+		if p.get_extension().to_lower() in ["png", "jpg", "jpeg", "webp"]:
+			pictures.append(p)
+	print("PENDROP files=%d pictures=%d" % [paths.size(), pictures.size()])
+	if pictures.is_empty():
+		_warn("Only pictures can be dropped here", "PNG, JPEG or WebP: each one goes on a layer of its own.")
+		return
+	if no_drawing or layers.is_empty():
+		_warn("Open a drawing first", "The pictures go on layers of the drawing open.")
+		return
+	_image_layers_from(pictures)
+	_toast("%d picture%s added as layers" % [pictures.size(), "" if pictures.size() == 1 else "s"], "image-plus")
+
+
 func _image_layers_from(paths: PackedStringArray) -> void:
 	_checkpoint()
 	for path in paths:
@@ -17863,7 +18165,7 @@ func _image_layer_from(path: String, undo_step := true) -> void:
 
 func _toggle_image_tile() -> void:
 	if current.kind != "image" or current.strokes.is_empty() or not current.strokes[0] is Fill:
-		_hint("Tile: pick an image layer first")
+		_warn("Tile: pick an image layer first")
 		return
 	var was: Fill = current.strokes[0]
 	var next := Fill.new()
@@ -18103,7 +18405,7 @@ func _use_material(entry: Dictionary, category: String, at := Vector2.INF) -> vo
 		_mask_to_panel(layer, panel)
 	if props["paste"] == "adjust" and not props["tile"]:
 		_set_tool(Tool.SELECT)
-		_toast("An image layer: move, size or turn it with Select", "images")
+		_toast("An image layer: move, size or turn it with Object", "images")
 	print("PENMATERIAL used=%s category=images size=%dx%d" % [title.replace(" ", "_"), size.x, size.y])
 	_log_op("material")
 
@@ -18138,7 +18440,7 @@ func _frame_at(p: Vector2) -> Frame:
 ## CSP's swap material: the image layer's picture replaced, shown as wide as the one it replaces.
 func _swap_image(img: Image, title: String) -> void:
 	if current.kind != "image" or current.strokes.is_empty() or not current.strokes[0] is Fill:
-		_hint("Swap: pick an image layer first")
+		_warn("Swap: pick an image layer first")
 		return
 	var was: Fill = current.strokes[0]
 	var wide := was.image.get_width() * was.place.get_scale().x
@@ -18486,7 +18788,7 @@ func _save_set() -> void:
 func _use_set(entry: Dictionary) -> void:
 	var data: Variant = Materials.data(entry)
 	if not data is Dictionary:
-		_hint("That set could not be read")
+		_warn("That set could not be read")
 		return
 	var name: String = entry["name"]
 	if data.get("kind") == "colors":
@@ -18526,7 +18828,7 @@ func _apply_frame_template(name: String) -> void:
 func _paste_template(entry: Dictionary) -> void:
 	var packed: Variant = Materials.data(entry)
 	if not packed is Dictionary or not packed.has("layers"):
-		_hint("That template could not be read")
+		_warn("That template could not be read")
 		return
 	var doc := Document._unpack_page(packed)
 	_checkpoint()
@@ -19737,6 +20039,7 @@ func _build_timeline() -> void:
 	_button("Dup", _add_frame.bind(true), row, "Frame_duplicate")
 	_button("-", _delete_frame, row, "Frame_delete")
 	hold_button = _button("", _pick_hold, row, "Frame_hold")
+	Dropdown.mark(hold_button)
 	light_button = _button("", _run_action.bind("light_table"), row, "Frame_light")
 	_button("Light table...", _open_light_table, row, "Light_table_panel")
 	_button("Camera", _run_action.bind("camera_key"), row, "Camera_key")
@@ -19749,6 +20052,7 @@ func _build_timeline() -> void:
 	cel_button = _button("Cels", _run_action.bind("specify_cel"), row, "Cel_pick")
 	cel_button.toggle_mode = true
 	onion_button = _button("", _pick_onion, row, "Onion")
+	Dropdown.mark(onion_button)
 	_button("Onion...", _onion_settings, row, "Onion_settings")
 	var scrub := _button("Scrub", Callable(), row, "Frame_scrub")
 	scrub.toggle_mode = true
@@ -19779,6 +20083,7 @@ func _build_timeline() -> void:
 			anim_fps = v
 			_refresh_timeline()
 			_log_op("fps")), row, "Fps")
+	Dropdown.mark(fps_button)
 	# Icons only, their words as tooltips: in words the bar took five rows of a tablet's screen. The
 	# buttons that show a value (hold, onion, rate, light table count) keep it.
 	for b in row.get_children():
@@ -20405,7 +20710,7 @@ func _insert_frames(n: int, only: Layer = null) -> void:
 		_toast("%d frames added" % n, "plus")
 		return
 	if only.cels.is_empty():
-		_hint("Insert on this layer only: pick an animated layer")
+		_warn("Insert on this layer only: pick an animated layer")
 		return
 	_checkpoint()
 	only.cels[_cel_of(only, anim_frame)] = only.strokes.duplicate()
@@ -20642,7 +20947,7 @@ func _frame_at_time(t: float) -> int:
 func _load_audio(path: String) -> void:
 	var bytes := FileAccess.get_file_as_bytes(path)
 	if not _add_sound(_picked_name(path, "Sound") + "." + path.get_extension().to_lower(), bytes, anim_frame if not _sound_tracks().is_empty() else 0):
-		_hint("Could not read that sound")
+		_warn("Could not read that sound")
 		return
 	_log_op("audio")
 
@@ -22311,7 +22616,7 @@ func _pose_add(kind: String, model := PackedByteArray()) -> void:
 func _pose_add_prop(id: String) -> void:
 	var bytes := PropLibrary.bytes(id)
 	if bytes.is_empty() or PoseView.model_scene(bytes) == null:
-		_hint("That object could not be read")
+		_warn("That object could not be read")
 		return
 	var tall := clampf(PoseView.model_height(bytes) / 100.0, 0.05, 60.0)  # the objects are in centimetres
 	_pose_edit(func(p: Dictionary) -> Dictionary:
@@ -22335,7 +22640,7 @@ func _pose_scan() -> void:
 	_pick_file("Photo", PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp"]), func(path: String) -> void:
 		var img := _decode_image(path)
 		if img == null:
-			_hint("That picture could not be read")
+			_warn("That picture could not be read")
 			return
 		var t := Time.get_ticks_msec()
 		var found := PoseScan.scan(img)
@@ -22358,7 +22663,7 @@ func _pose_scan_hand() -> void:
 	_pick_file("Photo of a hand", PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp"]), func(path: String) -> void:
 		var img := _decode_image(path)
 		if img == null:
-			_hint("That picture could not be read")
+			_warn("That picture could not be read")
 			return
 		var t := Time.get_ticks_msec()
 		var found := PoseScan.scan_hand(img)
@@ -22425,7 +22730,7 @@ func _pose_import_model() -> void:
 		if path.get_extension().to_lower() == "obj":
 			bytes = PoseView.obj_to_glb(bytes.get_string_from_utf8())  # kept as a .glb, as every model is
 		if PoseView.model_scene(bytes) == null:
-			_hint("That model could not be read: a .glb or .vrm, an .obj, or a .gltf with everything inside, under 40 MB")
+			_warn("That model could not be read: a .glb or .vrm, an .obj, or a .gltf with everything inside, under 40 MB")
 			print("PENPOSE model=failed bytes=%d" % bytes.size())
 			return
 		_pose_add("model", bytes))
@@ -22460,7 +22765,7 @@ const POSE_LENSES := [20.0, 30.0, 45.0, 65.0]  # degrees of view: long, normal, 
 ## CSP's 3D camera, by numbers: its roll about the line of sight and its lens, live.
 func _pose_camera_panel() -> void:
 	if current.kind != "pose" or current.pose() == null:
-		_hint("Pick a 3D layer first")
+		_warn("Pick a 3D layer first")
 		return
 	var was: Dictionary = current.pose().duplicate(true)
 	_checkpoint()
@@ -22476,7 +22781,7 @@ func _pose_camera_panel() -> void:
 
 func _open_pose_objects() -> void:
 	if current.kind != "pose" or current.pose() == null:
-		_hint("Pick a 3D layer first")
+		_warn("Pick a 3D layer first")
 		return
 	if modal:
 		modal.close()
@@ -22526,7 +22831,7 @@ func _set_pose_fog(amount: float) -> void:
 ## CSP's lens shift by numbers, live.
 func _pose_shift_panel() -> void:
 	if current.kind != "pose" or current.pose() == null:
-		_hint("Pick a 3D layer first")
+		_warn("Pick a 3D layer first")
 		return
 	var was: Dictionary = current.pose().duplicate(true)
 	_checkpoint()
@@ -22546,7 +22851,7 @@ func _pose_shift_panel() -> void:
 ## CSP's panorama background: a picture all round the 3D scene (an equirectangular one), or none.
 func _pose_panorama() -> void:
 	if current.kind != "pose" or current.pose() == null:
-		_hint("Pick a 3D layer first")
+		_warn("Pick a 3D layer first")
 		return
 	if current.pose().has("panorama"):
 		_pose_edit(func(p: Dictionary) -> Dictionary:
@@ -22567,7 +22872,7 @@ func _pose_panorama() -> void:
 func _pose_copies() -> void:
 	var p0: Variant = current.pose() if current.kind == "pose" else null
 	if p0 == null or int(p0.get("picked", -1)) < 0 or int(p0["picked"]) >= p0.get("props", []).size():
-		_hint("Pick a 3D object first (tap it)")
+		_warn("Pick a 3D object first (tap it)")
 		return
 	var was: Dictionary = p0.duplicate(true)
 	_checkpoint()
@@ -22845,7 +23150,7 @@ func _swap_pose_figure() -> void:
 			return next, "pose_swap")
 		return
 	if i < 0 or i >= props.size() or props[i]["kind"] != "figure":
-		_hint("Pick a copied figure first (drag its square)")
+		_warn("Pick a copied figure first (drag its square)")
 		return
 	var held: Dictionary = current.pose_view.figure_joints()
 	_pose_edit(func(q: Dictionary) -> Dictionary:
@@ -23042,7 +23347,8 @@ func _menu_command(what: String) -> void:
 
 func _apply_layout_mode() -> void:
 	var mode: String = settings.get_value("interface", "layout")
-	desktop = mode == "desktop" or (mode == "auto" and not OS.has_feature("mobile"))
+	var forced := OS.get_cmdline_user_args().has("--android")  # the Pawlette Android launcher
+	desktop = not forced and (mode == "desktop" or (mode == "auto" and not UiTheme.android_look))
 	menu_bar.visible = desktop and not (OS.get_name() == "macOS" and menu_bar.is_native_menu())
 	menu_strip.visible = menu_bar.visible
 	menu_button.visible = not desktop
@@ -23503,6 +23809,8 @@ func _focus_target() -> void:
 
 
 func _fit() -> void:
+	if Engine.get_process_frames() < _view_watch_until:
+		print("PENVIEWMOVE fit frame=%d" % Engine.get_process_frames())
 	view.fit_rect(canvas_rect if canvas_rect.size.x > 0.0 else get_viewport_rect())
 
 
@@ -23538,6 +23846,8 @@ func _remember_view() -> void:
 ## The drawing on the canvas as it was last left: its position and zoom; fitted when it has none
 ## kept (or was fitted).
 func _fit_remembered() -> void:
+	if Engine.get_process_frames() < _view_watch_until:
+		print("PENVIEWMOVE fit_remembered frame=%d" % Engine.get_process_frames())
 	var v: Dictionary = {} if e2e_mode and not FileAccess.file_exists("user://e2e_views") else _read_views().get(doc_path, {})
 	var t: Array = v.get("t", [])
 	if v.is_empty() or v.get("fitted", true) or t.size() != 6:
@@ -23830,6 +24140,20 @@ func _hint(text: String, toast := true) -> void:
 		compact.say(text)
 
 
+## A warning or an error: said in a dialog that waits for OK, over whatever is open (a panel open
+## stays as it was).
+func _warn(text: String, more := "") -> void:
+	print("PENWARN %s" % text)
+	var ask := ChoicePanel.new()
+	add_child(ask)
+	if modal == null:
+		modal = ask
+	ask.chosen.connect(func(_a: String) -> void:
+		if modal == ask:
+			modal = null)
+	ask.open(text, more, [["OK", "ok", "Warn_ok", ""]], ui_scale, "ok")
+
+
 ## The tool info box at rest: the tool in use and the way to its help.
 func _show_tool_info() -> void:
 	if hint_label:
@@ -23986,10 +24310,14 @@ func _apply_ui_mode() -> void:
 	if first:
 		_fit()
 	else:
+		print("PENVIEWMOVE switch frame=%d before=%s after_layout=%s zoom=%.3f fitted=%s" % [Engine.get_process_frames(), stays[0].origin,
+				view.transform.origin, view.zoom, view.fitted])
 		view.transform = stays[0]
 		view.zoom = stays[1]
 		view.angle = stays[2]
 		view.changed.emit()
+		_view_watched = view.transform
+		_view_watch_until = Engine.get_process_frames() + 300  # about five seconds of whatever moves it next
 	_report_buttons.call_deferred()
 
 
@@ -24527,7 +24855,7 @@ func _invert_selection() -> void:
 func _fill_selection() -> void:
 	if current.kind != "raster" or not selection.has():
 		print("PENSELECTION refused: fill needs a raster layer and a selection")
-		_hint("Fill selection needs a selection on a raster layer")
+		_warn("Fill selection needs a selection on a raster layer")
 		return
 	var r := selection.rect
 	var img := Image.create(r.size.x, r.size.y, false, Image.FORMAT_RGBA8)
@@ -24585,9 +24913,9 @@ func _set_tone_density(next: float) -> void:
 ## of the selection, as wide as the brush, on a raster layer as one step.
 func _stroke_selection() -> void:
 	if current.kind != "raster" or not selection.has():
-		_hint("Stroking needs a selection and a raster layer")
+		_warn("Stroking needs a selection and a raster layer")
 		print("PENSELECTION refused: stroke needs a raster layer and a selection")
-		_hint("Stroke selection needs a selection on a raster layer")
+		_warn("Stroke selection needs a selection on a raster layer")
 		return
 	var w := _page_i().x
 	var h := _page_i().y
@@ -24617,12 +24945,12 @@ func _clear_pixels() -> void:
 ## its (mean and spread in Lab, Ops.color_match); one undo step.
 func _color_match() -> void:
 	if current.kind != "raster":
-		_hint("Color match works on a raster layer")
+		_warn("Color match works on a raster layer")
 		return
 	_pick_file("Picture to match", PackedStringArray(["*.png", "*.jpg", "*.jpeg", "*.webp"]), func(path: String) -> void:
 		var ref := _decode_image(path)
 		if ref == null:
-			_hint("That picture could not be read")
+			_warn("That picture could not be read")
 			return
 		ref.convert(Image.FORMAT_RGBA8)
 		if maxi(ref.get_width(), ref.get_height()) > 1024:
@@ -24643,7 +24971,7 @@ func _color_match_from(ref: Image) -> void:
 		var own := _layer_image(current)
 		var r := own.get_used_rect()
 		if not r.has_area():
-			_hint("The layer is empty")
+			_warn("The layer is empty")
 			return
 		var part := own.get_region(r)
 		var out: PackedByteArray = Ops.color_match(part.get_data(), ref.get_data(), answer.to_float())
@@ -24886,7 +25214,7 @@ func _clip_stroke(layer: Layer, stroke: Stroke, before: Image, overflow := Packe
 func _begin_pixel_xform(mesh := false, puppet := false) -> void:
 	if current.kind != "raster":
 		print("PENXFORM refused: transforming pixels needs a raster layer (vector lines transform with Select)")
-		_hint("Transforming pixels needs a raster layer (lines transform with the Object tool)")
+		_warn("Transforming pixels needs a raster layer (lines transform with the Object tool)")
 		return
 	var img := _layer_image(current)
 	var r := selection.rect if selection.has() else img.get_used_rect()
@@ -25448,7 +25776,7 @@ func _recolor_layer() -> void:
 	if current.kind == "image":
 		_rasterize()
 	if current.kind != "raster":
-		_hint("Change to drawing colour works on raster, vector and image layers")
+		_warn("Change to drawing colour works on raster, vector and image layers")
 		return
 	var img := _layer_image(current)
 	var data := img.get_data()
@@ -25551,8 +25879,10 @@ func _normalize_layers() -> void:
 ## A folder's visibility and opacity reach everything inside it; a folder blending as a group
 ## lays its opacity on the group's picture instead, so the product stops there.
 func _apply_folders() -> void:
+	if solo and not solo in layers:
+		solo = null
 	for layer in layers:
-		var shown := true
+		var shown := solo == null or layer == solo or _inside(layer, solo) or _inside(solo, layer)
 		var op := 1.0
 		var grouped := false
 		var f := layer.folder
@@ -25604,7 +25934,7 @@ func _panel_mask(k: int) -> Texture2D:
 func _pick_folder_panel() -> void:
 	var folder := current if current.kind == "folder" else current.folder
 	if folder == null:
-		_hint("Clip to a panel: pick a folder first")
+		_warn("Clip to a panel: pick a folder first")
 		return
 	var count := 0
 	for l in layers:
@@ -26800,37 +27130,33 @@ func _selection_from_layer(mode := "new") -> void:
 ## CSP's vectorize: a raster layer's lines traced into a new vector layer
 ## above it (centre lines, each point as wide as the ink was there), on a
 ## worker: a whole page takes a few seconds.
-## `hide_source`: the raster layer hidden once traced (extract line art's vector lines).
+## `replace_source`: the raster layer gives way to the vector one, under its name, in one undo step
+## with what made it (extract line art's vector lines); kept if no line is found.
 ## `cut`: how opaque ink must be to count, 0 for one half; a plugin's soft grey lines need less.
-func _vectorize_layer(hide_source := false, cut := 0.0) -> void:
+## `drawn`: the layer's picture when it is known, as a layer just filled does not read back yet.
+## `smooth` (0-1): each traced line redrawn as a clean stroke (see _clean_trace).
+func _vectorize_layer(replace_source := false, cut := 0.0, drawn: Image = null, smooth := 0.0, weight := 0.0) -> void:
 	if current.kind != "raster":
-		_hint("Vectorize works on a raster layer")
+		_warn("Vectorize works on a raster layer")
 		return
 	var source := current
-	var img := _layer_image(source)
+	var img := drawn if drawn else _layer_image(source)
 	var t0 := Time.get_ticks_msec()
 	# On a job of the extension's own (its calls refuse a Godot worker thread).
 	_in_background("Tracing the lines", [Jobs.start("vectorize", img.get_data(), img.get_width(), img.get_height(), PackedFloat32Array([0.55, 6.0, cut]))],
 			func(got: Array) -> void:
-				var bytes: PackedByteArray = got[0]
-				var lines := []
-				var at := 0
-				while at + 4 <= bytes.size():
-					var n := bytes.decode_u32(at)
-					at += 4
-					var pts := PackedVector2Array()
-					var radii := PackedFloat32Array()
-					for k in n:
-						pts.append(Vector2(bytes.decode_float(at), bytes.decode_float(at + 4)))
-						radii.append(bytes.decode_float(at + 8))
-						at += 12
-					lines.append([pts, radii])
+				var lines := LineClean.decode(got[0])
+				if smooth > 0.0:
+					lines = LineClean.clean(lines, smooth)
+				if weight != 0.0:
+					lines = LineClean.weigh(lines, weight)
 				if lines.is_empty():
-					_hint("No lines found on this layer")
+					_warn("No lines found on this layer")
 					print("PENVECTORIZE lines=0 ink=%s" % [img.get_used_rect()])
 					return
-				_checkpoint()
-				var layer := _make_layer(source.title + " (vector)", "vector")
+				if not replace_source:
+					_checkpoint()
+				var layer := _make_layer(source.title if replace_source else source.title + " (vector)", "vector")
 				for l: Array in lines:
 					var pts: PackedVector2Array = l[0]
 					var radii: PackedFloat32Array = l[1]
@@ -26847,8 +27173,10 @@ func _vectorize_layer(hide_source := false, cut := 0.0) -> void:
 					layer.index.add(st)
 				_insert_layer(layer, layers.find(source) + 1)
 				layer.repaint()
-				if hide_source:
-					source.visible = false
+				if replace_source and layers.has(source):
+					layers.erase(source)
+					source.detach()
+					current = layer
 				_refresh_layers()
 				_log_op("vectorize")
 				_toast("%d lines traced onto a vector layer" % lines.size(), "spline")
@@ -26891,7 +27219,7 @@ func _brightness_to_opacity() -> void:
 	if current.kind == "image":
 		_rasterize()  # a kept picture is turned into pixels first
 	if current.kind != "raster":
-		_hint("Brightness to opacity works on raster and image layers")
+		_warn("Brightness to opacity works on raster and image layers")
 		return
 	var img := _layer_image(current)
 	var r := img.get_used_rect()
@@ -27492,7 +27820,7 @@ static func _is_open_raster(path: String) -> bool:
 func _load_ora(path: String) -> void:
 	var got := OpenRaster.read(path)
 	if got["error"] != "" or got["layers"].is_empty():
-		_hint("Cannot open that OpenRaster file: %s" % (got["error"] if got["error"] != "" else "no layers"))
+		_warn("Cannot open that OpenRaster file: %s" % (got["error"] if got["error"] != "" else "no layers"))
 		print("PENORA_IMPORT error=%s" % got["error"])
 		return
 	_open_layered(got, "OpenRaster", "PENORA_IMPORT")
@@ -27504,11 +27832,11 @@ func _load_ora(path: String) -> void:
 func _load_psd(path: String) -> void:
 	var got: Dictionary = Formats.psd_read(FileAccess.get_file_as_bytes(path))
 	if got["error"] != "":
-		_hint("Cannot open that Photoshop file: %s" % got["error"])
+		_warn("Cannot open that Photoshop file: %s" % got["error"])
 		print("PENPSD_IMPORT error=%s" % got["error"])
 		return
 	if got["layers"].is_empty():
-		_hint("That Photoshop file has no layers to open")
+		_warn("That Photoshop file has no layers to open")
 		print("PENPSD_IMPORT error=no layers")
 		return
 	_open_layered(got, "Photoshop", "PENPSD_IMPORT")
@@ -27536,7 +27864,7 @@ func _load_clip(path: String) -> void:
 	var got: Dictionary = Formats.clip(ProjectSettings.globalize_path(copy), ProjectSettings.globalize_path("user://import_clip.db"), true)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(copy))
 	if got["error"] != "":
-		_hint("Not a Clip Studio drawing: %s" % got["error"])
+		_warn("Not a Clip Studio drawing: %s" % got["error"])
 		print("PENCLIP_IMPORT error=%s" % got["error"])
 		return
 	_open_layered(got, "Clip Studio", "PENCLIP_IMPORT")
@@ -27562,7 +27890,7 @@ func _load_sut(path: String) -> void:
 	var got: Dictionary = Formats.sut(ProjectSettings.globalize_path(copy))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(copy))
 	if got["error"] != "":
-		_hint("Not a Clip Studio brush file: %s" % got["error"])
+		_warn("Not a Clip Studio brush file: %s" % got["error"])
 		print("PENSUT error=%s" % got["error"])
 		return
 	var stamp := Time.get_unix_time_from_system()

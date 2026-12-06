@@ -117,6 +117,7 @@ func build(current_model: String, ui_scale: float, start_tab := "body", thumb_si
 	_cat_button.size_flags_stretch_ratio = 0.8
 	_cat_button.set_meta("ui_name", "Pose_category")
 	_cat_button.pressed.connect(_pick_category)
+	Dropdown.mark(_cat_button)
 	filters.add_child(_cat_button)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

@@ -408,10 +408,10 @@ func _unshow() -> void:
 
 func close() -> void:
 	for id: int in _thumb_jobs:
-		Jobs.take(id)
+		JobDrop.job(id)
 	_thumb_jobs.clear()
 	if _job != 0:
-		Jobs.take(_job)  # let it finish and drop it
+		JobDrop.job(_job)
 		_job = 0
 	_unshow()
 	closed.emit()

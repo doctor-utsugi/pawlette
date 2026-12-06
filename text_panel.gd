@@ -79,12 +79,15 @@ func open(text: String, size_px: float, ui_scale: float, style := {}) -> void:
 	# of their own would push OK under the on-screen keyboard).
 	_line_b = _small_button("", "move-vertical", "Text_line_gap", func() -> void:
 		PickPanel.of(self, "Line spacing", LINE_GAPS, LINE_GAPS.map(func(v: float) -> String: return "%.2f" % v), _style["line_gap"], _set_style.bind("line_gap")))
+	Dropdown.mark(_line_b)
 	faces.add_child(_line_b)
 	_letter_b = _small_button("", "move-horizontal", "Text_letter_gap", func() -> void:
 		PickPanel.of(self, "Letter spacing", LETTER_GAPS, LETTER_GAPS.map(func(v: float) -> String: return "%+d%%" % roundi(v * 100.0)), _style["letter_gap"], _set_style.bind("letter_gap")))
+	Dropdown.mark(_letter_b)
 	faces.add_child(_letter_b)
 	_align_b = _small_button("", "align-left", "Text_align", func() -> void:
 		PickPanel.of(self, "Alignment", ALIGNS, ["Left (top)", "Centre (middle)", "Right (bottom)", "Justified"], _style["align"], _set_style.bind("align")))
+	Dropdown.mark(_align_b)
 	faces.add_child(_align_b)
 	var edge := HBoxContainer.new()
 	box.add_child(edge)
@@ -113,16 +116,20 @@ func open(text: String, size_px: float, ui_scale: float, style := {}) -> void:
 	edge.add_child(_vertical_b)
 	_squeeze_b = _small_button("", "unfold-horizontal", "Text_squeeze", func() -> void:
 		PickPanel.of(self, "Width of the letters", SQUEEZES, SQUEEZES.map(func(v: float) -> String: return "%d%%" % roundi(v * 100.0)), _style["squeeze"], _set_style.bind("squeeze")))
+	Dropdown.mark(_squeeze_b)
 	faces.add_child(_squeeze_b)
 	_back_b = _small_button("", "highlighter", "Text_background", func() -> void:
 		PickPanel.of(self, "Background", BACKGROUNDS, ["None", "White", "Black"], _style["background"], _set_style.bind("background")))
+	Dropdown.mark(_back_b)
 	edge.add_child(_back_b)
 	_across_b = _small_button("", "hash", "Text_across", func() -> void:
 		PickPanel.of(self, "Short numbers across", [0, 2, 3, 4], ["Off", "Up to 2", "Up to 3", "Up to 4"], int(_style["across"]), _set_style.bind("across")))
+	Dropdown.mark(_across_b)
 	edge.add_child(_across_b)
 	_arc_b = _small_button("", "rotate-ccw", "Text_arc", func() -> void:
 		var names := ARCS.map(func(v: float) -> String: return "Straight" if v == 0.0 else "Round a circle, %d°" % roundi(v))
 		PickPanel.of(self, "Arc", ARCS, names, float(_style["arc"]), _set_style.bind("arc")))
+	Dropdown.mark(_arc_b)
 	edge.add_child(_arc_b)
 	_show_style()
 	var row := HBoxContainer.new()

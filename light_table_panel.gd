@@ -122,6 +122,7 @@ func _row(e: Array) -> void:
 	top.add_child(name)
 	var looks := ["tint", "own", "half", "grey"]
 	var look := _btn({"tint": "Tinted", "own": "Own colours", "half": "Half colour", "grey": "Grey"}[o.get("look", "tint")], "palette", top, "LT_look")
+	Dropdown.mark(look)
 	look.pressed.connect(func() -> void:
 		PickPanel.of(self, "Shown as", looks, ["Tinted", "Own colours", "Half colour", "Grey"], o.get("look", "tint"), func(v: String) -> void:
 			o["look"] = v

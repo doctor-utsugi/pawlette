@@ -159,6 +159,9 @@ static func backdrop(root: Control) -> void:
 
 
 const DESKTOP_TEXT := 1.35  # a monitor is read from farther than a tablet
+## The Android look: on a phone or tablet, or on a computer started with `-- --android`
+## (the "Pawlette Android" launcher, to see the tablet layout there).
+static var android_look := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--android")
 static var text_scale := 1.0  # the letters' size over the interface's: set before build()
 
 
@@ -173,7 +176,7 @@ static func build(scale: float) -> Theme:
 	# On a phone or tablet the docks are narrow and every word in them
 	# counts: IBM Plex Sans Condensed instead, its headings emboldened (the
 	# face has the one weight here).
-	if OS.has_feature("mobile") and narrow():
+	if android_look and narrow():
 		var body := FontVariation.new()
 		body.base_font = narrow()
 		t.default_font = body
@@ -314,6 +317,19 @@ static func _build_rest(t: Theme, scale: float) -> Theme:
 		t.set_color("font_placeholder_color", type, DIM)
 		t.set_color("caret_color", type, ACCENT)
 		t.set_color("selection_color", type, ACCENT_SOFT)
+	# A dropdown: a field showing the value in use, a chevron at its end (Dropdown draws it).
+	t.set_type_variation(Dropdown.FIELD, "Button")
+	for state: Array in [["normal", INSET, EDGE], ["hover", INSET, DIM], ["pressed", INSET, ACCENT],
+			["hover_pressed", INSET, ACCENT], ["disabled", Color(INSET, 0.5), EDGE]]:
+		var box := _box(state[1], radius, pad, extra)
+		box.border_color = state[2]
+		box.set_border_width_all(maxi(1, roundi(scale)))
+		box.content_margin_right = pad + Dropdown.CHEVRON * scale + 4.0 * scale
+		t.set_stylebox(state[0], Dropdown.FIELD, box)
+	for state in ["font_pressed_color", "font_hover_pressed_color"]:
+		t.set_color(state, Dropdown.FIELD, TEXT)
+	for state in ["icon_pressed_color", "icon_hover_pressed_color"]:
+		t.set_color(state, Dropdown.FIELD, TEXT)
 	# Scroll bars: thin, a pill to grab, dark enough to see on the pearl
 	# docks (a light one there read as nothing: what was below went unseen),
 	# on a faint lane that shows how far it runs.

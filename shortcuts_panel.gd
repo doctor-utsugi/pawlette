@@ -374,6 +374,7 @@ func _modifier_row(box: Control, text: String, key: String) -> void:
 			if a[0] == now:
 				b.text = a[1]
 	show.call()
+	Dropdown.mark(b)
 	b.pressed.connect(func() -> void:
 		var ids := MODIFIER_ACTIONS.map(func(a: Array) -> String: return a[0])
 		PickPanel.of(self, text, ids, MODIFIER_ACTIONS.map(func(a: Array) -> String: return a[1]), settings.get_value("modifiers", key), func(v: String) -> void:
@@ -391,6 +392,7 @@ func _gesture(box: Control, text: String, key: String) -> void:
 		var action: String = settings.get_value("gestures", key)
 		b.text = actions.get(action, "Nothing") if action != "none" else "Nothing"
 	show.call()
+	Dropdown.mark(b)
 	b.pressed.connect(func() -> void:
 		var names := GESTURE_ACTIONS.map(func(a: String) -> String: return actions.get(a, "Nothing") if a != "none" else "Nothing")
 		PickPanel.of(self, text, GESTURE_ACTIONS, names, settings.get_value("gestures", key), func(v: String) -> void:

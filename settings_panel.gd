@@ -125,6 +125,7 @@ func _preset_picker(box: VBoxContainer) -> void:
 	b.icon = UiTheme.icon("chevron-down")
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	b.custom_minimum_size.x = 170 * ui_scale
+	Dropdown.mark(b)
 	b.pressed.connect(func() -> void:
 		var names: Array = settings.all_key_presets().keys()
 		PickPanel.of(self, "Key preset", names, [], settings.current_key_preset(), func(v: String) -> void:
@@ -481,6 +482,7 @@ func _choice(box: VBoxContainer, text: String, section: String, key: String, val
 		var k := values.find(settings.get_value(section, key))
 		b.text = str(names[k] if k >= 0 else settings.get_value(section, key))
 	show.call()
+	Dropdown.mark(b)
 	b.pressed.connect(func() -> void:
 		PickPanel.of(self, text, values, names, settings.get_value(section, key), func(v: Variant) -> void:
 			picked.call(v)

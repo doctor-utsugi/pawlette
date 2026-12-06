@@ -197,6 +197,7 @@ func build(scale: float) -> void:
 	_axis_b.theme_type_variation = "Caption"
 	_axis_b.set_meta("ui_name", "Approx_axis")
 	_axis_b.pressed.connect(pick_axis)
+	Dropdown.mark(_axis_b)
 	approx_row.add_child(_axis_b)
 	_approx = GridContainer.new()
 	_approx.columns = APPROX_COLS

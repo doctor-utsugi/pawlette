@@ -78,6 +78,7 @@ func open(f: Dictionary, ui_scale: float) -> void:
 			if p[0] == folio["place"]:
 				place.text = "Where: " + p[1]
 	show_place.call()
+	Dropdown.mark(place)
 	place.pressed.connect(func() -> void:
 		var ids := PLACES.map(func(p: Array) -> String: return p[0])
 		PickPanel.of(self, "Where", ids, PLACES.map(func(p: Array) -> String: return p[1]), folio["place"], func(v: String) -> void:

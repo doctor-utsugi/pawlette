@@ -68,12 +68,14 @@ func setup(m: Node, scale: float, sections: DockSections) -> void:
 	_delete = _tool("Delete: tap a material to remove it", "trash-2", "Mat_delete", _toggle_delete, tools)
 	_delete.toggle_mode = true
 	var sorter := _tool("Sort: by name, newest first, most used first", "arrow-up-down", "Mat_sort", Callable(), tools)
+	Dropdown.mark(sorter)
 	sorter.pressed.connect(func() -> void:
 		var sorts := {"name": "Sorted by name", "date": "Newest first", "uses": "Most used first"}
 		PickPanel.of(self, "Sort materials", sorts.keys(), sorts.values(), sort_by, func(v: String) -> void:
 			sort_by = v
 			refresh()))
 	var sizer := _tool("Thumbnails: large, small, or a list with names", "layout-grid", "Mat_view", Callable(), tools)
+	Dropdown.mark(sizer)
 	sizer.pressed.connect(func() -> void:
 		PickPanel.of(self, "Thumbnails", ["large", "small", "list"], ["Large", "Small", "List with names"], view_size, func(v: String) -> void:
 			view_size = v

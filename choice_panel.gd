@@ -27,6 +27,8 @@ func open(heading: String, text: String, answers: Array, ui_scale: float, cancel
 	title.text = heading
 	title.theme_type_variation = "Heading"
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if text == "":
+		title.custom_minimum_size.x = 380 * ui_scale  # a wrapping heading alone would shrink to nothing
 	box.add_child(title)
 	var words := Label.new()
 	words.text = text

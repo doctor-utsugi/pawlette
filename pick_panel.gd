@@ -9,11 +9,17 @@ const WIDTH := 340.0  # dp
 const ROW := 44.0  # dp
 const DROP_ROW := 30.0  # dp, a dropdown's
 const DROP_MIN := 120.0  # dp
+const DROP_MOST := 12  # rows a dropdown shows before it scrolls
+const EDGE_GAP := 8.0  # dp kept clear at the window's edge
 
 var _done: Callable
 var _heading := ""
 var _dropdown := false
 var _anchor := Rect2()  # what a dropdown hangs from
+var _rows: Array[Button] = []
+var _scroll: ScrollContainer
+var _first := -1  # the value in use when it opened: Escape goes back to it
+var _at := -1  # the row the arrow keys are on
 
 
 ## `current` is -1 for none; `done` gets the picked index. Text after a newline in
@@ -102,6 +108,9 @@ func _build(labels: Array, current: int, scale: float) -> void:
 			text.custom_minimum_size.x = WIDTH * scale
 			box.add_child(text)
 	var scroll := ScrollContainer.new()
+	_scroll = scroll
+	_first = current
+	_at = current
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(scroll)
 	var list := VBoxContainer.new()
@@ -125,6 +134,13 @@ func _build(labels: Array, current: int, scale: float) -> void:
 		b.set_meta("ui_name", "Pick_%d" % k)
 		b.pressed.connect(_picked.bind(k))
 		list.add_child(b)
+		_rows.append(b)
+		if _dropdown:
+			for state in ["hover", "pressed", "hover_pressed"]:  # a plain row's insets: the words stay put
+				var skin := b.get_theme_stylebox(state).duplicate()
+				for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+					skin.set_content_margin(side, plain.get_content_margin(side))
+				b.add_theme_stylebox_override(state, skin)
 		if k == current:
 			marked = b
 	if not _dropdown:
@@ -174,17 +190,19 @@ func _confirm_row(box: Control, scroll: Control, cancel: Button, action: Button,
 ## Under what was pressed, or over it where there is more room; never off the window.
 func _drop(panel: PanelContainer, scroll: ScrollContainer, list: Control, rest: float, view: Vector2, scale: float) -> void:
 	var tall := list.get_combined_minimum_size().y
-	var below := view.y - _anchor.end.y - rest
-	var above := _anchor.position.y - rest
+	var gap := EDGE_GAP * scale
+	var below := view.y - _anchor.end.y - rest - gap
+	var above := _anchor.position.y - rest - gap
 	var down := tall <= below or below >= above
 	var room := maxf(below if down else above, minf(tall, DROP_ROW * scale * 6))
+	room = minf(room, DROP_ROW * scale * DROP_MOST)
 	scroll.custom_minimum_size.y = minf(tall, room)
 	var bar := scroll.get_v_scroll_bar().get_combined_minimum_size().x if tall > room else 0.0
 	scroll.custom_minimum_size.x = maxf(list.get_combined_minimum_size().x + bar, maxf(_anchor.size.x, DROP_MIN * scale) - panel.get_theme_stylebox("panel").get_minimum_size().x)
 	panel.reset_size()
 	panel.size = panel.get_combined_minimum_size().min(view)
 	var at := Vector2(_anchor.position.x, _anchor.end.y if down else _anchor.position.y - panel.size.y)
-	panel.position = at.clamp(Vector2.ZERO, view - panel.size).round()
+	panel.position = at.clamp(Vector2.ZERO, (view - panel.size).max(Vector2.ZERO)).round()
 	panel.modulate.a = 1.0
 
 
@@ -202,6 +220,43 @@ func _gui_input(e: InputEvent) -> void:
 
 
 func _input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE:
+	if not (e is InputEventKey and e.pressed) or not is_in_group(GROUP):
+		return
+	if e.keycode == KEY_ESCAPE and not e.echo:
 		get_viewport().set_input_as_handled()
+		if _dropdown and _at != _first and _first >= 0:
+			_apply(_first)  # the arrows tried values out: back to the one it opened with
 		close()
+		return
+	if not _dropdown or _rows.is_empty():
+		return
+	var page := maxi(1, floori(_scroll.size.y / maxf(1.0, _rows[0].size.y)) - 1)
+	var to := _at
+	match e.keycode:
+		KEY_UP: to = _rows.size() - 1 if _at < 0 else _at - 1
+		KEY_DOWN: to = _at + 1
+		KEY_PAGEUP: to = _at - page
+		KEY_PAGEDOWN: to = _at + page
+		KEY_HOME: to = 0
+		KEY_END: to = _rows.size() - 1
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			get_viewport().set_input_as_handled()
+			if not e.echo:
+				close()
+			return
+		_: return
+	get_viewport().set_input_as_handled()
+	to = clampi(to, 0, _rows.size() - 1)
+	if to != _at:
+		_apply(to)
+
+
+## The arrows' row becomes the value in use at once; the list stays open.
+func _apply(k: int) -> void:
+	if _at >= 0 and _at < _rows.size():
+		_rows[_at].set_pressed_no_signal(false)
+	_at = k
+	_rows[k].set_pressed_no_signal(true)
+	_scroll.ensure_control_visible(_rows[k])
+	if _done.is_valid():
+		_done.call(k)

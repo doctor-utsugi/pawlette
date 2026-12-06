@@ -51,6 +51,7 @@ func open(title: String, prompt: String, ui_scale: float) -> void:
 			_look()
 		else:
 			PickPanel.of(self, "Model", _found, _found, _chosen, _choose))
+	Dropdown.mark(_model)
 	_prompt = TextEdit.new()
 	_prompt.text = AiImage.kept("comfy_prompt", prompt)
 	_prompt.placeholder_text = "What should be there"

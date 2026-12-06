@@ -79,10 +79,10 @@ func open(ui_scale: float, desktop := false) -> void:
 	head.add_child(shut)
 	all.add_child(HSeparator.new())
 
-	var side := _column(8)
-	var look := _column(8)  # the page as picked: its picture and measures
-	var set_up := _column(8)  # what else it is: colour, comic, proof
-	_build_look(look, 220.0 if tall else 150.0)
+	var side := _column(6)
+	var look := _column(6)  # the page as picked: its picture and measures
+	var set_up := _column(6)  # what else it is: colour, comic, proof
+	_build_look(look, 220.0 if tall else 48.0)
 	_build_set_up(set_up)
 	var cards := _build_cards(1 if wide < 480.0 else 2)
 
@@ -105,9 +105,13 @@ func open(ui_scale: float, desktop := false) -> void:
 		var left := _scroller(_padded(cards))
 		middle.add_child(left)
 		middle.add_child(VSeparator.new())
+		look.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		side.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		side.add_child(look)
 		side.add_child(set_up)
-		var right := _scroller(_padded(side))
+		var inside := _padded(side)
+		inside.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var right := _scroller(inside)  # scrolls only once Comic page's rows take the preview's room
 		right.size_flags_horizontal = Control.SIZE_FILL
 		right.custom_minimum_size.x = (370.0 if desktop else 390.0) * ui_scale
 		middle.add_child(right)
@@ -226,13 +230,20 @@ func _draw_card(b: Button, key: String, page: Vector2) -> void:
 func _build_look(box: VBoxContainer, height: float) -> void:
 	_preview = Control.new()
 	_preview.custom_minimum_size.y = height * _scale
+	if height < 100.0:  # beside the cards: it takes whatever height the settings leave
+		_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_preview.draw.connect(_draw_preview)
 	_preview.resized.connect(_preview.queue_redraw)
 	box.add_child(_preview)
+	var says := HBoxContainer.new()
+	says.add_theme_constant_override("separation", roundi(10 * _scale))
+	box.add_child(says)
 	_name = _label("", "Heading")
-	box.add_child(_name)
+	says.add_child(_name)
 	_measure = _dim("")
-	box.add_child(_measure)
+	_measure.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_measure.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	says.add_child(_measure)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", roundi(6 * _scale))
 	box.add_child(row)
@@ -451,21 +462,24 @@ func _switch(into: Control, icon: String, title: String, says: String, ui_name: 
 	var skin := StyleBoxFlat.new()
 	skin.bg_color = UiTheme.BUTTON
 	skin.set_content_margin_all(8.0 * _scale)
+	skin.content_margin_top = 5.0 * _scale
+	skin.content_margin_bottom = 6.0 * _scale
 	card.add_theme_stylebox_override("panel", skin)
 	into.add_child(card)
+	var words := _column(0)
+	card.add_child(words)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", roundi(10 * _scale))
-	card.add_child(row)
+	words.add_child(row)
 	var sign := TextureRect.new()
 	sign.texture = UiTheme.tinted(icon, UiTheme.TEXT, roundi(18 * _scale))
 	sign.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	row.add_child(sign)
-	var words := _column(0)
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(words)
-	words.add_child(_label(title))
-	words.add_child(_dim(says))
+	var name := _label(title)
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name)
 	var b := SwitchButton.of(false, Vector2(46, 26) * _scale)
 	b.set_meta("ui_name", ui_name)
 	row.add_child(b)
+	words.add_child(_dim(says))  # under the whole row: one line where it would wrap beside the switch
 	return b

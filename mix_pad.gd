@@ -64,6 +64,7 @@ func setup(scale: float) -> void:
 	size_b.focus_mode = Control.FOCUS_NONE
 	size_b.custom_minimum_size = Vector2(36, 36) * scale
 	size_b.set_meta("ui_name", "Mix_size")
+	Dropdown.mark(size_b)
 	size_b.pressed.connect(func() -> void:
 		var sizes := {"S": 6.0, "M": 12.0, "L": 26.0}
 		var order := ["S", "M", "L"]

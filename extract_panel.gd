@@ -6,14 +6,19 @@ extends Control
 ## dark counts as solid black, specks dropped, and whether the mid greys come out too, as a
 ## screentone layer. Every change shows on the layer as it is made.
 
-signal chosen(thickness: float, detail: float, black: float, tone: bool, flatten: float, specks: float, dark: float, bright: float, vector: bool, read: Image, gaps: float)
+signal setting_up(on: bool)  # the canvas waits, in its working mode, while Auto reads the picture
+signal tracing(on: bool)  # likewise while the vector preview is traced
+signal chosen(thickness: float, detail: float, black: float, tone: bool, flatten: float, specks: float, dark: float, bright: float, vector: bool, read: Image, gaps: float, smooth: float, weight: float)
 signal closed
 
-const PREVIEW_SIDE := 1024  # the preview's longest side: quick to work out, sharp enough to judge
+const PREVIEW_SIDE := 8192  # the preview worked out at the page's own size (a whole page reads in well under a second), so it is what Extract gives
 
 var _flatten: ValueSlider
 var _specks: ValueSlider
 var _gaps: ValueSlider
+var _smooth: ValueSlider  # how much vector lines are evened out once traced
+var _weight: ValueSlider  # px added to (or taken from) every line's width, raster or vector
+var _wjob := 0  # the raster preview made wider or thinner
 var _dark: ValueSlider
 var _bright: ValueSlider
 var layer: Layer
@@ -24,8 +29,15 @@ var _job := 0
 var _dirty := false
 var _shower: Node2D
 var _shown: ImageTexture
+var _lines_out: Image  # the last preview's lines, as raster: what the vector preview traces
+var _vec_job := 0
+var _strokes: Array = []  # the vector preview's clean lines, [points, radii] in preview pixels
+var _traced: Array = []  # the same lines as traced, before smoothing: a new smoothing needs no new trace
+var _resmooth := false
 var _panel: PanelContainer
-var _busy: Label  # "Working..." while the preview or Auto is worked out
+var _busy: Label  # "Working..." while the preview or Auto is worked out; its line always kept
+var _since := 0  # when the preview being worked out started
+var _setting_up := true  # Auto still reading the picture: everything but Cancel waits for it
 var _guess_job := 0
 var _extracting := false
 var _vector: Button
@@ -42,6 +54,8 @@ var _name: LineEdit
 var _ai_job := 0
 var _ai_page: Image  # its lines at the page's size
 var _ai_small: Image  # and at the preview's
+var _ai_area := Rect2i()  # the part of the page the model reads: where the layer has anything
+var _ai_sent := Vector2i()  # that part's size as the model got it
 var _plain: Image  # the picture itself at the preview's size
 var _use_ai: SwitchButton
 var _ai_row: Control
@@ -49,7 +63,8 @@ var _ok_waiting := false  # Extract pressed while the plugin was still reading
 
 
 ## `whole`: the layer's pixels as they show, on white paper.
-func open(ui_scale: float, of_layer: Layer, whole: Image) -> void:
+## `used`: where the layer has anything on the page (the model reads that part alone).
+func open(ui_scale: float, of_layer: Layer, whole: Image, used := Rect2i()) -> void:
 	layer = of_layer
 	_page = Vector2(whole.get_size())
 	_scale = minf(1.0, PREVIEW_SIDE / maxf(_page.x, _page.y))
@@ -77,7 +92,7 @@ func open(ui_scale: float, of_layer: Layer, whole: Image) -> void:
 	note.add_theme_color_override("font_color", UiTheme.DIM)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(note)
-	_start_ai(whole, box, ui_scale)
+	_start_ai(whole, used, box, ui_scale)
 	var auto := Button.new()
 	auto.text = "Auto: settings from this picture"
 	auto.icon = UiTheme.icon("sparkles")
@@ -85,16 +100,20 @@ func open(ui_scale: float, of_layer: Layer, whole: Image) -> void:
 	auto.set_meta("ui_name", "Extract_auto")
 	auto.pressed.connect(_guess)
 	box.add_child(auto)
+	var status := HBoxContainer.new()
+	status.add_theme_constant_override("separation", roundi(8 * ui_scale))
+	status.custom_minimum_size.y = UiTheme.font_px(12.0, ui_scale) * 1.6
+	box.add_child(status)
 	_busy = Label.new()
 	_busy.theme_type_variation = "Hint"
 	_busy.add_theme_color_override("font_color", UiTheme.ACCENT)
-	_busy.visible = false
-	box.add_child(_busy)
+	_busy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	status.add_child(_busy)
 	_caption(box, "Lines", ui_scale)
 	_flatten = _slider(box, "Even out light", 0.0, 200.0, 40.0, " px", "Extract_flatten", ui_scale)
 	_dark = _slider(box, "Darken lines", 0.0, 100.0, 0.0, "%", "Extract_dark", ui_scale)
 	_bright = _slider(box, "Keep faint lines", 0.0, 100.0, 100.0, "%", "Extract_bright", ui_scale)
-	_thickness = _slider(box, "Line width", 1.0, 12.0, 3.0, " px", "Extract_width", ui_scale)
+	_thickness = _slider(box, "Width to look for", 1.0, 12.0, 3.0, " px", "Extract_width", ui_scale)
 	_detail = _slider(box, "Detail", 0.0, 100.0, 50.0, "%", "Extract_detail", ui_scale)
 	_black = _slider(box, "Fill dark areas", 0.0, 60.0, 15.0, "%", "Extract_black", ui_scale)
 	_gaps = _slider(box, "Close gaps", 0.0, 20.0, 0.0, " px", "Extract_gaps", ui_scale)
@@ -102,7 +121,17 @@ func open(ui_scale: float, of_layer: Layer, whole: Image) -> void:
 	for s: ValueSlider in [_flatten, _dark, _bright, _thickness, _detail, _black, _gaps, _specks]:
 		s.value_changed.connect(func(_v: float) -> void: _dirty = true)
 	_caption(box, "Result", ui_scale)
+	_weight = _slider(box, "Line weight", -6.0, 10.0, 0.0, " px", "Extract_weight", ui_scale)
+	_weight.value_changed.connect(func(_v: float) -> void: _reweigh())
 	_vector = _switch_row(box, "As vector lines (smooth, editable)", "Extract_vector", ui_scale)
+	_smooth = _slider(box, "Smooth vector lines", 0.0, 100.0, 60.0, "%", "Extract_smooth", ui_scale)
+	_smooth.value_changed.connect(func(_v: float) -> void: _resmooth = true)  # once a frame at most
+	_smooth.visible = _vector.button_pressed
+	_vector.toggled.connect(func(on: bool) -> void:
+		_smooth.visible = on  # it only shapes vector lines
+		if _panel:
+			_panel.reset_size()
+		_trace())
 	_tone = _switch_row(box, "Greys as screentone too", "Extract_tone", ui_scale)
 	# CSP 4.0's presets for line and tone extraction: the settings kept by name, one tap back.
 	_caption(box, "Presets", ui_scale)
@@ -138,6 +167,7 @@ func open(ui_scale: float, of_layer: Layer, whole: Image) -> void:
 		b.pressed.connect(pair[1])
 		row.add_child(b)
 	_fit_sliders()
+	_lock(true)
 	if _ai_job == 0:
 		_guess()
 	_dirty = true
@@ -178,7 +208,7 @@ func _guess() -> void:
 	if _guess_job != 0 or _ai_pending():
 		return
 	_guess_job = Jobs.start("lines_guess", _source.get_data(), _source.get_width(), _source.get_height(), PackedFloat32Array())
-	_set_busy("Reading the picture...")
+	_lock(true)
 
 
 func _take_guess(got: PackedByteArray) -> void:
@@ -198,18 +228,30 @@ func _take_guess(got: PackedByteArray) -> void:
 
 
 ## The first line_art plugin switched on reads the whole page on a thread.
-func _start_ai(whole: Image, box: Control, ui_scale: float) -> void:
+func _start_ai(whole: Image, used: Rect2i, box: Control, ui_scale: float) -> void:
 	var dir := Plugins.dir_of("line_art")
 	var m := Plugins.read(dir) if dir != "" else {}
 	if m.is_empty():
 		return
 	var weights := FileAccess.get_file_as_bytes(str(m["dir"]).path_join(str(m["model"]["file"])))
-	_ai_job = Upscale.start_lineart(weights, whole.get_data(), whole.get_width(), whole.get_height(), int(m["model"]["side"]))
+	# The model reads at `side` at most: a small picture on a big page would reach it as a
+	# thumbnail and come back as noise, so it gets the picture's own part, brought up to `side`.
+	var side := int(m["model"]["side"])
+	var page := Rect2i(Vector2i.ZERO, whole.get_size())
+	_ai_area = used.grow(maxi(8, roundi(maxf(used.size.x, used.size.y) * 0.02))).intersection(page) if used.has_area() else page
+	var part := whole.get_region(_ai_area)
+	var up := float(side) / maxf(part.get_width(), part.get_height())
+	if up > 1.0:
+		part.resize(maxi(1, roundi(part.get_width() * up)), maxi(1, roundi(part.get_height() * up)), Image.INTERPOLATE_CUBIC)
+	_ai_sent = part.get_size()
+	_ai_job = Upscale.start_lineart(weights, part.get_data(), part.get_width(), part.get_height(), side)
 	if _ai_job == 0:
 		return
 	_use_ai = _switch_row(box, "Use the %s" % m["name"], "Extract_plugin", ui_scale, true)
 	_ai_row = _use_ai.get_parent()
 	_use_ai.toggled.connect(func(_on: bool) -> void:
+		if _setting_up:
+			return
 		_source = _ai_small if _use_ai.button_pressed and _ai_small else _plain
 		_fit_sliders()
 		_guess()
@@ -222,7 +264,7 @@ func _reading() -> bool:
 	return _ai_small != null and _use_ai != null and _use_ai.button_pressed
 
 
-## Even out light and Line width only mean something to the app's own reading.
+## Even out light and Width to look for only mean something to the app's own reading.
 func _fit_sliders() -> void:
 	var own := _use_ai == null or not _use_ai.button_pressed
 	_flatten.visible = own
@@ -240,13 +282,18 @@ func _take_ai() -> void:
 	_ai_job = 0
 	var w := int(_page.x)
 	var h := int(_page.y)
-	if got.size() != w * h * 4:
+	if got.size() != _ai_sent.x * _ai_sent.y * 4:
 		print("PENEXTRACT plugin failed")
 		_ai_row.visible = false
 		_use_ai.button_pressed = false  # the app's own reading, as without the plugin
 		_guess()
 		return
-	_ai_page = Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, got)
+	var part := Image.create_from_data(_ai_sent.x, _ai_sent.y, false, Image.FORMAT_RGBA8, got)
+	if _ai_sent != _ai_area.size:
+		part.resize(_ai_area.size.x, _ai_area.size.y, Image.INTERPOLATE_BILINEAR)
+	_ai_page = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	_ai_page.fill(Color.WHITE)  # the model's own background, where the layer has nothing
+	_ai_page.blit_rect(part, Rect2i(Vector2i.ZERO, part.get_size()), _ai_area.position)
 	_ai_small = _ai_page.duplicate() as Image
 	_ai_small.resize(_plain.get_width(), _plain.get_height(), Image.INTERPOLATE_BILINEAR)
 	if _use_ai.button_pressed:
@@ -256,10 +303,36 @@ func _take_ai() -> void:
 	_dirty = true
 
 
+## While Auto reads the picture (and the plugin its lines) nothing can be changed but Cancel,
+## and the canvas shows it is working; the first preview comes with the settings found.
+func _lock(on: bool) -> void:
+	if on != _setting_up or on:
+		setting_up.emit(on)
+	_setting_up = on
+	if on:
+		_set_busy("Finding the best settings for this picture...")
+	elif _busy and _busy.text.begins_with("Finding"):
+		_set_busy("")
+	_freeze(on)
+
+
+## Every control but Cancel out of reach (or back), while something is worked out.
+func _freeze(on: bool) -> void:
+	if _panel == null:
+		return
+	for c: Node in _panel.find_children("*", "", true, false):
+		if c is BaseButton and c.get_meta("ui_name", "") != "Extract_cancel":
+			c.disabled = on
+		elif c is LineEdit:
+			c.editable = not on
+		elif c is ValueSlider:
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
+			c.modulate.a = 0.45 if on else 1.0
+
+
 func _set_busy(words: String) -> void:
 	if _busy:
 		_busy.text = words
-		_busy.visible = words != ""
 
 
 func covers(screen: Vector2) -> bool:
@@ -283,13 +356,42 @@ func _process(_delta: float) -> void:
 		var got: PackedByteArray = Jobs.take(_job)
 		_job = 0
 		if got.size() == _source.get_width() * _source.get_height() * 4:
-			_show(Image.create_from_data(_source.get_width(), _source.get_height(), false, Image.FORMAT_RGBA8, got))
-	if _guess_job == 0:
-		_set_busy(waiting if waiting != "" else "" if _job == 0 and not _dirty else "Working...")
+			_lines_out = Image.create_from_data(_source.get_width(), _source.get_height(), false, Image.FORMAT_RGBA8, got)
+			if _vector.button_pressed:
+				_trace()  # the vector preview stays up until the new one is traced
+			else:
+				_reweigh()
+	if _wjob != 0 and Jobs.done(_wjob):
+		var weighed: PackedByteArray = Jobs.take(_wjob)
+		_wjob = 0
+		if not _vector.button_pressed and weighed.size() == _lines_out.get_width() * _lines_out.get_height() * 4:
+			_show(Image.create_from_data(_lines_out.get_width(), _lines_out.get_height(), false, Image.FORMAT_RGBA8, weighed))
+	if _vec_job != 0 and Jobs.done(_vec_job):
+		_traced = LineClean.decode(Jobs.take(_vec_job))
+		_vec_job = 0
+		_tracing(false)
+		_resmooth = true
+	if _resmooth and _vec_job == 0 and not _traced.is_empty() and _vector.button_pressed:
+		_resmooth = false  # a trace under way smooths with the value in place when it lands
+		_strokes = LineClean.clean(_traced, _smooth.value / 100.0, _scale) if _smooth.value > 0.0 else _traced
+		if _weight.value != 0.0:
+			_strokes = LineClean.weigh(_strokes, _weight.value * _scale)
+		_strokes = LineClean.curved(_strokes, 1.0)  # curved as the vector layer will draw them
+		_show(null)
+	if _setting_up:
+		if _ai_pending() or _guess_job != 0:
+			return  # no preview from half-made settings
+		if not _dirty and _job == 0:
+			_lock(false)  # the settings and their first preview are in
+	if _guess_job == 0 and not _setting_up and _vec_job == 0:  # tracing says so itself
+		var slow := _job != 0 and Time.get_ticks_msec() - _since > 500  # a quick preview says nothing
+		_set_busy(waiting if waiting != "" else "Working..." if slow else "")
 	if not _dirty or _job != 0 or _guess_job != 0:
 		return
 	_dirty = false
-	_set_busy(waiting if waiting != "" else "Working...")
+	_since = Time.get_ticks_msec()
+	if not _setting_up:
+		_set_busy(waiting)
 	if _reading():
 		_job = Jobs.start("lines_read", _source.get_data(), _source.get_width(), _source.get_height(), PackedFloat32Array([
 				_detail.value / 100.0, _black.value / 100.0, _specks.value * _scale * _scale, _dark.value / 100.0, _bright.value / 100.0,
@@ -300,25 +402,102 @@ func _process(_delta: float) -> void:
 			_flatten.value * _scale, _specks.value * _scale * _scale, _dark.value / 100.0, _bright.value / 100.0, _gaps.value * _scale]))
 
 
-## The lines in the layer's place as they would come out, black on clear.
+## The vector preview: the last lines traced again, as the vector option would, and smoothed.
+func _trace() -> void:
+	if _lines_out == null:
+		return
+	if not _vector.button_pressed:
+		stop_tracing()
+		_strokes = []
+		_reweigh()
+		return
+	if _vec_job != 0:
+		JobDrop.job(_vec_job)
+	else:
+		_tracing(true)
+	_since = Time.get_ticks_msec()
+	_vec_job = Jobs.start("vectorize", _lines_out.get_data(), _lines_out.get_width(), _lines_out.get_height(),
+			PackedFloat32Array([0.55, 6.0 * _scale, 0.15 if _reading() else 0.0]))
+
+
+## Line weight on the preview: vector lines take it as they are smoothed, raster lines from a
+## quick native pass (the newest value wins over one still being worked out).
+func _reweigh() -> void:
+	if _vector.button_pressed:
+		_resmooth = true
+		return
+	if _lines_out == null:
+		return
+	JobDrop.job(_wjob)
+	_wjob = 0
+	var passes := roundf(_weight.value * _scale * 0.5)  # each pass adds a pixel on either side
+	if passes == 0.0:
+		_show(_lines_out)
+		return
+	_wjob = Jobs.start("line_width", _lines_out.get_data(), _lines_out.get_width(), _lines_out.get_height(), PackedFloat32Array([passes]))
+
+
+## The canvas waits while the vector preview is traced; the panel stays free, and a change in it
+## drops the trace under way for one with the new settings (Smooth alone needs no new trace).
+func _tracing(on: bool) -> void:
+	tracing.emit(on)
+	if not _setting_up:
+		_set_busy("Tracing the vector lines..." if on else "")
+
+
+## The vector preview given up (Escape on the canvas's working card): back to the raster lines.
+func stop_tracing() -> void:
+	if _vec_job != 0:
+		JobDrop.job(_vec_job)
+		_vec_job = 0
+		_tracing(false)
+	if _vector.button_pressed:
+		_vector.button_pressed = false  # its toggled shows the raster lines again
+
+
+## The lines in the layer's place as they would come out, black on clear: `out` as a picture,
+## or null for the traced vector lines.
 func _show(out: Image) -> void:
 	if not is_instance_valid(layer.sprite):
 		return
-	out.premultiply_alpha()
-	if _shown and Vector2i(_shown.get_size()) == out.get_size():
-		_shown.update(out)
-	else:
-		_shown = ImageTexture.create_from_image(out)
+	if out:
+		_strokes = []
+		out = out.duplicate()
+		out.premultiply_alpha()
+		if _shown and Vector2i(_shown.get_size()) == out.get_size():
+			_shown.update(out)
+		else:
+			_shown = ImageTexture.create_from_image(out)
 	if _shower == null:
 		_shower = Node2D.new()
-		_shower.draw.connect(func() -> void:
-			var paper := Rect2(Vector2.ZERO, _page)
-			_shower.draw_rect(paper, Color.WHITE)
-			if _shown:
-				_shower.draw_texture_rect(_shown, paper, false))
+		_shower.draw.connect(_draw_preview)
+		_shower.position = -layer.sprite.position  # page coordinates, wherever the layer's area begins
 		layer.sprite.add_child(_shower)
 	layer.sprite.texture = null
 	_shower.queue_redraw()
+
+
+func _draw_preview() -> void:
+	var paper := Rect2(Vector2.ZERO, _page)
+	_shower.draw_rect(paper, Color.WHITE)
+	if _strokes.is_empty():
+		if _shown:
+			_shower.draw_texture_rect(_shown, paper, false)
+		return
+	var to_page := 1.0 / _scale
+	for l: Array in _strokes:  # each point a disc, each step a quad between them: the stroke's outline
+		var pts: PackedVector2Array = l[0]
+		var radii: PackedFloat32Array = l[1]
+		for k in pts.size():
+			var q := pts[k] * to_page
+			var r := maxf(radii[k], 0.5) * to_page
+			_shower.draw_circle(q, r, Color.BLACK, true, -1.0, false)  # unsmoothed like the quads: no halo where they meet
+			if k > 0:
+				var a := pts[k - 1] * to_page
+				var ra := maxf(radii[k - 1], 0.5) * to_page
+				var d := (q - a).normalized().orthogonal()
+				if d != Vector2.ZERO:
+					_shower.draw_colored_polygon(PackedVector2Array([a + d * ra, q + d * r, q - d * r, a - d * ra]), Color.BLACK)
 
 
 func _unshow() -> void:
@@ -363,6 +542,8 @@ func _fill_presets() -> void:
 			_bright.value = p.get("bright", 100.0)
 			_specks.value = p.get("specks", 0.0)
 			_gaps.value = p.get("gaps", 0.0)
+			_smooth.value = p.get("smooth", 60.0)
+			_weight.value = p.get("weight", 0.0)
 			_tone.button_pressed = p["tone"])
 		_presets_row.add_child(b)
 
@@ -373,7 +554,7 @@ func _keep_preset() -> void:
 		return
 	var list: Array = settings.get_value("canvas", "extract_presets").filter(func(p: Dictionary) -> bool: return p["name"] != name)
 	list.append({"name": name, "width": _thickness.value, "detail": _detail.value, "black": _black.value, "tone": _tone.button_pressed,
-			"flatten": _flatten.value, "specks": _specks.value, "dark": _dark.value, "bright": _bright.value, "gaps": _gaps.value})
+			"flatten": _flatten.value, "specks": _specks.value, "dark": _dark.value, "bright": _bright.value, "gaps": _gaps.value, "smooth": _smooth.value, "weight": _weight.value})
 	settings.set_value("canvas", "extract_presets", list)
 	_name.text = ""
 	_fill_presets()
@@ -391,19 +572,18 @@ func _ok() -> void:
 		b.disabled = true
 	chosen.emit(_thickness.value, _detail.value / 100.0, _black.value / 100.0, _tone.button_pressed, _flatten.value, _specks.value,
 			_dark.value / 100.0, _bright.value / 100.0, _vector.button_pressed,
-			_ai_page if _reading() else null, _gaps.value)
+			_ai_page if _reading() else null, _gaps.value, _smooth.value / 100.0, _weight.value)
 
 
 func close() -> void:
-	for id: int in [_job, _guess_job]:
-		if id != 0:
-			Jobs.take(id)  # let it finish and drop it
+	for id: int in [_job, _guess_job, _vec_job, _wjob]:
+		JobDrop.job(id)
+	_wjob = 0
 	_job = 0
 	_guess_job = 0
-	if _ai_job != 0:
-		Upscale.cancel(_ai_job)
-		Upscale.take(_ai_job)
-		_ai_job = 0
+	_vec_job = 0
+	JobDrop.model(_ai_job)
+	_ai_job = 0
 	_unshow()
 	closed.emit()
 	queue_free()

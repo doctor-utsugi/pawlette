@@ -43,6 +43,7 @@ func open(title: String, providers: Dictionary, prompt: String, ui_scale: float)
 	_service = _button(box, "", "Ai_service", func() -> void:
 		var ids: Array = AiImage.PROVIDERS.keys()
 		PickPanel.of(self, "Service", ids, AiImage.PROVIDERS.values(), _provider, _show_provider))
+	Dropdown.mark(_service)
 	_model = _field(box, "Model", "Ai_model", ui_scale)
 	_key = _field(box, "Your API key", "Ai_key", ui_scale)
 	_key.secret = true
