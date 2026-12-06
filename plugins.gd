@@ -8,7 +8,7 @@ const BUNDLED := "res://plugins_bundled"
 const INSTALLED := "user://plugins"
 const REMOVED := "user://plugins/removed.json"  # bundled ones deleted here
 const DISABLED := "user://plugins/disabled.json"  # installed but switched off
-const ENGINES := ["tiled_image", "flats", "matte", "cloud_image", "pose_library", "model_pack", "brush_pack", "local_ai"]
+const ENGINES := ["tiled_image", "flats", "matte", "cloud_image", "pose_library", "model_pack", "brush_pack", "local_ai", "line_art"]
 
 
 ## The manifest in `dir`, with its "dir" and "bundled"; {} if it is not a plugin this app
@@ -52,6 +52,10 @@ static func valid(m: Dictionary) -> bool:
 				return x is Dictionary and safe_id(str(x.get("id", ""))) and x.get("name") is String \
 						and x.get("input") == "selection" \
 						and (x.get("kind") == "redraw" or (x.get("kind") == "erase" and has_model)))
+	if m["engine"] == "line_art":  # takes over Extract line art's reading of the picture
+		var lines: Variant = m.get("model")
+		return lines is Dictionary and lines.get("file") in m["files"] and int(lines.get("side", 0)) >= 256 \
+				and int(lines["side"]) <= 4096 and m["actions"].is_empty()
 	if m["engine"] in ["flats", "cloud_image"]:  # no model file: the app's filling, or a service's
 		return m["actions"].all(_action_ok.bind(1))
 	var model: Variant = m.get("model")

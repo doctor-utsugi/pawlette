@@ -55,6 +55,8 @@ apply to them, not Pawlette's licence.
   converted to ONNX in `pose3d/scan/` for the pose scan.
 - **Real-ESRGAN realesr-animevideov3** (BSD-3-Clause), (c) 2021 Xintao Wang,
   converted to ONNX in `plugins_bundled/upscale-anime/`, licence next to it.
+- **informative-drawings line generator** (MIT), (c) 2022 Caroline Chan, the `sk_model.pth`
+  weights, converted to ONNX in `plugins_bundled/line-art/`, licence next to it.
 - **Figures and poses in `figures/`** are built by `tools/figures/make_figures.py` from
   MakeHuman's CC0 data (the base mesh, rig, weights and morph targets of
   `makehumancommunity/mpfb2`, and the cartoon01, poses01 and poses02 asset packs).

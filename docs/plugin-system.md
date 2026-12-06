@@ -33,6 +33,10 @@ server.
 `plugins_bundled/upscale-anime/model.onnx` is built from Real-ESRGAN's release weights by
 `tools/convert_realesrgan.py` of the plugin repository.
 
+`plugins_bundled/line-art/model.onnx` is informative-drawings' line generator (MIT), the
+`sk_model.pth` weights of ControlNet's lineart annotator, built by `tools/convert_lineart.py`.
+It is the `line_art` engine: Extract line art reads the page with it when it is switched on.
+
 ## Installing from a zip
 
 Plugins > From zip takes a zip with `plugin.json` at its root or in one folder. Only the files

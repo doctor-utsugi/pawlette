@@ -18,6 +18,9 @@ var ui_scale := 1.0  # as RulerOverlay: page px per screen px
 func _draw() -> void:
 	if view == null:
 		return
+	if view.light_tool:
+		_draw_sun(view.sun_gizmo())
+		return
 	for r: Array in view.ring_handles():  # the rotate rings: X red, Y green, Z blue
 		var tint: Color = {"x": RIGHT, "y": MIDDLE, "z": LEFT}[String(r[0]).split(":")[1]]
 		draw_polyline(r[1], HOT if held == r[0] else tint, (4.0 if held == r[0] else 2.5) * ui_scale, true)
@@ -49,3 +52,16 @@ func _side_color(name: String) -> Color:
 	if name.contains("Right"):
 		return RIGHT
 	return MIDDLE
+
+
+## The light's handle: a faceted gold ball orbiting the figure, its orbit faint behind the figure.
+func _draw_sun(g: Dictionary) -> void:
+	var gold := HOT if held == "sun" else Color(0.98, 0.72, 0.2)
+	for seg: Array in g.ring:
+		draw_line(seg[0], seg[1], Color(gold, 0.25 if seg[2] else 0.7), (1.0 if seg[2] else 1.5) * ui_scale, true)
+	draw_line(g.at, g.centre, Color(gold, 0.35), 1.0 * ui_scale, true)
+	var edge := gold.darkened(0.45)
+	for f: Array in g.faces:
+		draw_colored_polygon(f[0], gold.darkened(0.35).lerp(Color(1.0, 0.95, 0.7), f[1]))
+		var poly: PackedVector2Array = f[0]
+		draw_polyline(poly + PackedVector2Array([poly[0]]), edge, 1.0 * ui_scale, true)

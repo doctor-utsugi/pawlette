@@ -11,6 +11,7 @@ signal anim_frame(anim: Dictionary, frame: int, first: bool)  # an animation's f
 signal anim_released  # the frame slider let go
 signal prop_chosen(id: String)  # a PropLibrary entry, for the pose layer's objects
 signal hair_chosen(id: String)  # a PoseHair style, "" as the figure was made, or PoseHair.NONE
+signal part_chosen(kind: String, id: String)  # PoseParts ears or tail, "" for none
 signal save_pose_requested(whole: bool)  # under Mine: the whole scene, or the figure's pose alone
 signal scene_chosen(entry: Dictionary)  # one of the user's saved scenes (its "scene" set)
 
@@ -19,6 +20,7 @@ const PAGE := 60
 var tab := "body"
 var model_id := ""
 var hair: Variant = null  # the posed figure's hairstyle; null: no figure to put one on, so no Hair tab
+var parts := {}  # the posed figure's "ears" and "tail"; empty: no figure, so no tabs for them
 var _words := ""
 var _category := ""
 var _page := 0
@@ -36,6 +38,7 @@ var _anim := {}  # the animation picked, whose frames the slider goes through
 var _frame_slider: ValueSlider
 # Set before build() by the pose window, which lays tabs down its side and the search in its head.
 var tabs_into: BoxContainer
+var only: Array = []  # the tabs this window shows ([]: all of them)
 var search_into: Container
 var tab_height := 36.0  # a side tab's, at scale 1
 var _chips: HFlowContainer  # the categories, when they are few enough to lay out
@@ -61,11 +64,16 @@ func build(current_model: String, ui_scale: float, start_tab := "body", thumb_si
 	var tabs := [["fav", "Favourites", "star"], ["mine", "Mine", "bookmark"], ["body", "Body", "person-standing"], ["hand", "Hands", "hand"]]
 	if AnimLibrary.has_anims():
 		tabs.append(["anim", "Anim", "film"])
-	tabs += [["models", "Models", "users"], ["hair", "Hair", "scissors"], ["props", "Objects", "box"]]
+	tabs += [["models", "Models", "users"], ["hair", "Hair", "scissors"], ["ears", "Ears", "sparkles"], ["tail", "Tails", "sparkles"], ["props", "Objects", "box"]]
 	var has := {"fav": not _favs().is_empty(), "body": not PoseLibrary.poses("body").is_empty(),
 			"hand": not PoseLibrary.poses("hand").is_empty(), "models": not PoseLibrary.models().is_empty(),
 			"props": not PropLibrary.all().is_empty(),  # Mine always shows: saving is done there
-			"hair": hair != null and not PoseHair.list().is_empty()}
+			"hair": hair != null and not PoseHair.list().is_empty(),
+			"ears": not parts.is_empty() and not PoseParts.list("ears").is_empty(),
+			"tail": not parts.is_empty() and not PoseParts.list("tail").is_empty()}
+	for t in tabs:
+		if not only.is_empty() and not t[0] in only:
+			has[t[0]] = false
 	if not has.get(tab, true):
 		for t in tabs:
 			if t[0] != "fav" and has.get(t[0], true):
@@ -272,10 +280,12 @@ func _fill_hair() -> void:
 	var styles := [{"id": "", "name": "As made"}, {"id": PoseHair.NONE, "name": "No hair"}] + PoseHair.list()
 	var credit := PoseHair.credit(str(hair))
 	_page_label.text = "%d hairstyles" % PoseHair.list().size() + (" · " + credit if credit != "" else "")
+	var one := ButtonGroup.new()
 	for style: Dictionary in styles:
 		var id: String = style["id"]
 		var b := Button.new()
 		b.toggle_mode = true
+		b.button_group = one
 		b.button_pressed = id == hair
 		b.focus_mode = Control.FOCUS_NONE
 		var who := PoseHair.credit(id)
@@ -299,6 +309,105 @@ func _fill_hair() -> void:
 		_grid.add_child(b)
 
 
+## Ears or tails, after none at all; the one worn is marked.
+func _fill_parts(kind: String) -> void:
+	var all := PoseParts.list(kind)
+	_page_label.text = "%d %s" % [all.size(), "ears" if kind == "ears" else "tails"]
+	var one := ButtonGroup.new()
+	for part: Dictionary in [{"id": "", "name": "None"}] + all:
+		var id: String = part["id"]
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_group = one
+		b.button_pressed = id == str(parts.get(kind, ""))
+		b.focus_mode = Control.FOCUS_NONE
+		var words := String(part["name"]).trim_suffix(" ears").trim_suffix(" tail")
+		b.tooltip_text = words
+		b.custom_minimum_size = Vector2(_cell(), _cell())
+		if id == "":
+			b.text = words
+		else:
+			var picture := TextureRect.new()
+			picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(8 * _scale))
+			picture.offset_bottom = -18 * _scale
+			b.add_child(picture)
+			var label := Label.new()
+			label.text = words
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+			label.add_theme_font_size_override("font_size", UiTheme.font_px(10, _scale))
+			b.add_child(label)
+			if _part_pics.has(id):
+				picture.texture = _part_pics[id]
+			else:
+				_part_queue.append([id, picture])
+		b.set_meta("ui_name", "PosePart_" + (id if id != "" else kind + "_none"))
+		b.pressed.connect(func() -> void:
+			parts[kind] = id
+			part_chosen.emit(kind, id))
+		_grid.add_child(b)
+	_draw_parts.call_deferred()
+
+
+static var _part_pics := {}  # part id: its picture, drawn once
+var _part_queue := []  # [id, TextureRect] still to draw
+var _drawing_parts := false
+
+
+## Each queued part drawn alone in a small 3D view, one a frame, its picture kept for next time.
+func _draw_parts() -> void:
+	if _drawing_parts or _part_queue.is_empty():
+		return
+	_drawing_parts = true
+	var vp := SubViewport.new()
+	vp.size = Vector2i(160, 160)
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(vp)
+	var mi := MeshInstance3D.new()
+	vp.add_child(mi)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	vp.add_child(cam)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.6, 0.5, 0)
+	vp.add_child(sun)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_CLEAR_COLOR
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.55, 0.55, 0.6)
+	vp.add_child(env)
+	while not _part_queue.is_empty():
+		var job: Array = _part_queue.pop_front()
+		var id: String = job[0]
+		var mesh := PoseParts.mesh_of(id)
+		if mesh == null:
+			continue
+		mi.mesh = mesh
+		var box := mesh.get_aabb()
+		var tail := id.begins_with("tail")
+		var from := Vector3(1.0, 0.25, -0.6).normalized() if tail else Vector3(0.0, 0.15, 1.0).normalized()
+		cam.size = maxf(box.size.x, maxf(box.size.y, box.size.z)) * 1.15
+		cam.look_at_from_position(box.get_center() + from * (box.size.length() + 1.0), box.get_center())
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		if not is_inside_tree():
+			break
+		var pic := ImageTexture.create_from_image(vp.get_texture().get_image())
+		_part_pics[id] = pic
+		if is_instance_valid(job[1]):
+			job[1].texture = pic
+	vp.queue_free()
+	_drawing_parts = false
+
+
 func _cell() -> float:
 	return (_thumb_side * 1.4 if tab == "models" else _thumb_side) * _scale
 
@@ -313,13 +422,14 @@ func _fill() -> void:
 		_grid.remove_child(c)
 		c.queue_free()
 	_queue.clear()
+	_part_queue.clear()
 	for c in _figure_grid.get_children():
 		_figure_grid.remove_child(c)
 		c.queue_free()
 	_figure_head.visible = false
 	_entry_head.visible = false
 	_figure_grid.visible = false
-	_search.visible = not tab in ["models", "hair"]
+	_search.visible = not tab in ["models", "hair", "ears", "tail"]
 	_cat_button.visible = tab in ["models", "body", "props", "anim"]
 	_frame_slider.visible = tab == "anim" and not _anim.is_empty()
 	var side := _thumb_side * _scale
@@ -331,9 +441,11 @@ func _fill() -> void:
 	if tab == "models":
 		var shown := PoseLibrary.models().filter(func(m: Dictionary) -> bool: return _category == "" or m["category"] == _category)
 		_page_label.text = "%d figures" % shown.size()
+		var one := ButtonGroup.new()  # one figure marked: the last tried on
 		for m: Dictionary in shown:
 			var b := Button.new()
 			b.toggle_mode = true
+			b.button_group = one
 			b.button_pressed = m["id"] == model_id
 			b.focus_mode = Control.FOCUS_NONE
 			b.tooltip_text = m["name"]
@@ -361,6 +473,9 @@ func _fill() -> void:
 		return
 	if tab == "hair":
 		_fill_hair()
+		return
+	if tab in ["ears", "tail"]:
+		_fill_parts(tab)
 		return
 	var all := _entries()
 	if tab == "mine":
@@ -536,7 +651,7 @@ func _toggle_fav(kind: String, id: String) -> void:
 		list.append(key)
 	store.set_value("pose", "favorites", list)
 	if _tabs.has("fav"):  # its tab comes with the first favourite, and stays while shown
-		_tabs["fav"].visible = not list.is_empty() or tab == "fav"
+		_tabs["fav"].visible = (not list.is_empty() or tab == "fav") and (only.is_empty() or "fav" in only)
 	if tab == "fav":
 		_fill.call_deferred()
 
@@ -643,6 +758,7 @@ func _model_thumb(id: String) -> Texture2D:
 ## A word in a bubble over `over` for two seconds: a pressed picture's name.
 func _bubble(over: Control, text: String) -> void:
 	var tip := PanelContainer.new()
+	tip.top_level = true  # over the grid, not laid out under it
 	tip.theme_type_variation = "Dock"
 	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tip.z_index = 50

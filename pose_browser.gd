@@ -1,8 +1,8 @@
 class_name PoseBrowser
 extends Control
 
-## PoseForge's galleries (PoseGallery) in a sheet over the page: a model or an object picked
-## closes it, a pose is set and it stays for another.
+## PoseForge's galleries (PoseGallery) in a window over the page: whatever is picked closes it,
+## except an animation, whose frames are gone through with the slider.
 
 signal pose_chosen(pose: Dictionary)
 signal model_chosen(id: String)
@@ -14,9 +14,14 @@ signal anim_released
 signal save_requested(gallery: PoseGallery, whole: bool)
 signal scene_chosen(entry: Dictionary)
 signal hair_chosen(id: String)
+signal part_chosen(kind: String, id: String)
 
 var store: Settings
 var hair: Variant = null  # the posed figure's hairstyle, for the Hair tab
+var parts := {}  # its "ears" and "tail", for their tabs
+var look_pose := {}  # the posed figure, shown in T-pose beside the Look window; empty: no preview
+var _pending := {}  # what Wear puts on: "model", "hair", "ears", "tail"
+var _preview: PoseView
 var can_add := false  # a "+" on each figure, for another one in the scene
 
 
@@ -59,6 +64,13 @@ func open(current_model: String, ui_scale: float, start_tab := "body", desktop :
 	box.add_child(head)
 	var title := Label.new()
 	title.text = "Poses"
+	var only := ["fav", "mine", "body", "hand", "anim"]
+	if start_tab in ["models", "hair", "ears", "tail"]:
+		title.text = "Look"
+		only = ["models", "hair", "ears", "tail"]
+	elif start_tab == "props":
+		title.text = "Objects"
+		only = ["props"]
 	title.theme_type_variation = "Heading"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
@@ -90,29 +102,133 @@ func open(current_model: String, ui_scale: float, start_tab := "body", desktop :
 	gallery.store = store
 	gallery.can_add = can_add
 	gallery.tabs_into = tabs
+	gallery.only = only
 	gallery.search_into = search
 	gallery.tab_height = 36.0 if desktop else 50.0
 	gallery.save_pose_requested.connect(func(whole: bool) -> void: save_requested.emit(gallery, whole))
-	gallery.scene_chosen.connect(func(entry: Dictionary) -> void: scene_chosen.emit(entry))
+	gallery.scene_chosen.connect(func(entry: Dictionary) -> void:
+		scene_chosen.emit(entry)
+		close())
 	gallery.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	middle.add_child(gallery)
 	gallery.hair = hair
+	gallery.parts = parts
 	gallery.build(current_model, ui_scale, start_tab)
+	var looking := title.text == "Look" and not look_pose.is_empty()
+	if looking:
+		_build_preview(middle, ui_scale, touch)
 	gallery.hair_chosen.connect(func(id: String) -> void:
+		if looking:
+			_try("hair", id)
+			return
 		hair_chosen.emit(id)
+		close())
+	gallery.part_chosen.connect(func(kind: String, id: String) -> void:
+		if looking:
+			_try(kind, id)
+			return
+		part_chosen.emit(kind, id)
 		close())
 	gallery.model_added.connect(func(id: String) -> void:
 		model_added.emit(id)
 		close())
 	gallery.anim_frame.connect(func(anim: Dictionary, frame: int, first: bool) -> void: anim_frame.emit(anim, frame, first))
 	gallery.anim_released.connect(func() -> void: anim_released.emit())
-	gallery.pose_chosen.connect(func(entry: Dictionary) -> void: pose_chosen.emit(entry))
+	gallery.pose_chosen.connect(func(entry: Dictionary) -> void:
+		pose_chosen.emit(entry)
+		close())
 	gallery.model_chosen.connect(func(id: String) -> void:
+		if looking:
+			_try("model", id)
+			return
 		model_chosen.emit(id)
 		close())
 	gallery.prop_chosen.connect(func(id: String) -> void:
 		prop_chosen.emit(id)
 		close())
+
+
+## The figure in T-pose wearing what is picked, with Cancel and Wear under it.
+func _build_preview(middle: Container, ui_scale: float, touch: float) -> void:
+	middle.add_child(VSeparator.new())
+	var side := VBoxContainer.new()
+	side.custom_minimum_size.x = 300.0 * ui_scale
+	side.add_theme_constant_override("separation", roundi(8 * ui_scale))
+	middle.add_child(side)
+	var shown := SubViewportContainer.new()
+	shown.stretch = true
+	shown.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shown.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	side.add_child(shown)
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	shown.add_child(vp)
+	_preview = PoseView.new()
+	vp.add_child(_preview)
+	_preview.camera.keep_aspect = Camera3D.KEEP_WIDTH  # a tall narrow view: the arms' span decides
+	shown.resized.connect(func() -> void: _show_preview.call_deferred())
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(8 * ui_scale))
+	side.add_child(row)
+	for t: Array in [["Cancel", "DialogButton"], ["Wear", "PrimaryButton"]]:
+		var b := Button.new()
+		b.text = t[0]
+		b.theme_type_variation = t[1]
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size.y = touch
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.set_meta("ui_name", "PoseLook_" + String(t[0]).to_lower())
+		row.add_child(b)
+		if t[0] == "Cancel":
+			b.pressed.connect(close)
+		else:
+			b.pressed.connect(_wear)
+	_show_preview.call_deferred()
+
+
+func _try(key: String, id: String) -> void:
+	_pending[key] = id
+	_show_preview()
+
+
+func _show_preview() -> void:
+	if _preview == null or not _preview.is_inside_tree():
+		return
+	var p := look_pose.duplicate(true)
+	for key: String in _pending:
+		p[key] = _pending[key]
+		p[key + "_fit"] = {}  # as main puts a new piece on: unfitted
+	p.erase("model_fit")
+	for key: String in ["props", "panorama", "cameras", "focus"]:
+		p.erase(key)
+	p["bones"] = {}  # its rest pose
+	p["picked"] = -1
+	p["offset"] = Vector3.ZERO
+	p["turn"] = 0.0
+	p["fog"] = 0.0
+	p["guides"] = false
+	p["shift"] = Vector2.ZERO
+	p["roll"] = 0.0
+	p["fov"] = 30.0
+	p["dist"] = 5.0
+	p["ortho"] = false
+	p["manga"] = false
+	_preview.apply(PoseView.viewed_from(p, "three_quarter"))
+
+
+## What was tried on, put on the posed figure: the figure first, its parts over it.
+func _wear() -> void:
+	if _pending.has("model"):
+		model_chosen.emit(_pending["model"])
+	if _pending.has("hair"):
+		hair_chosen.emit(_pending["hair"])
+	for kind: String in ["ears", "tail"]:
+		if _pending.has(kind):
+			part_chosen.emit(kind, _pending[kind])
+	close()
 
 
 func close() -> void:

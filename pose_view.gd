@@ -437,7 +437,99 @@ func _scale_bone(name: String, s: Vector3) -> void:
 
 ## CSP's light source: the key light from `around` and `height` (degrees) at
 ## `strength`, the fill from the other side. The default is PoseForge's.
+var _light := {}
+var light_tool := false  # the 3D bar's Light mode: the sun is shown and taken, the joints not
+const SUN_REACH := 1.6  # m from the figure: where the light's handle sits
+
+
+## The light's handle on the page: a sun on a sphere round the figure, on the side it shines from.
+func sun_at() -> Vector2:
+	return _project(_sun_world())
+
+
+const SUN_SIZE := 0.13  # m: the handle's radius in the scene
+static var _ico: Array = []  # [vertices, faces] of a unit icosahedron
+
+
+static func _icosahedron() -> Array:
+	if _ico.is_empty():
+		var t := (1.0 + sqrt(5.0)) * 0.5
+		var v: Array[Vector3] = []
+		for q: Vector3 in [Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
+				Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t),
+				Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1)]:
+			v.append(q.normalized())
+		var f := [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4],
+				[11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+				[4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]
+		_ico = [v, f]
+	return _ico
+
+
+## The sun handle as faceted 3D: its faces facing the camera, far first, each [polygon, shade 0-1],
+## and its orbit at its height as segments [a, b, behind the figure].
+func sun_gizmo() -> Dictionary:
+	var at := _sun_world()
+	var eye := camera.global_position
+	var basis := camera.global_transform.basis
+	var key := (basis * Vector3(-0.45, 0.6, 0.65)).normalized()
+	var ico := _icosahedron()
+	var faces := []
+	for f: Array in ico[1]:
+		var w: Array[Vector3] = []
+		for k: int in f:
+			w.append(at + ico[0][k] * SUN_SIZE)
+		var c := (w[0] + w[1] + w[2]) / 3.0
+		var n := (w[1] - w[0]).cross(w[2] - w[0]).normalized()
+		if n.dot(c - at) < 0.0:
+			n = -n
+		if n.dot(eye - c) <= 0.0:
+			continue
+		faces.append([c.distance_to(eye), PackedVector2Array([_project(w[0]), _project(w[1]), _project(w[2])]), maxf(n.dot(key), 0.0)])
+	faces.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var ring := []
+	var e := deg_to_rad(float(_light.get("height", 59.0)))
+	var y := TARGET.y + sin(e) * SUN_REACH
+	var r := cos(e) * SUN_REACH
+	var prev := Vector3.ZERO
+	for k in 65:
+		var a := TAU * k / 64.0
+		var q := Vector3(TARGET.x + sin(a) * r, y, TARGET.z + cos(a) * r)
+		if k > 0:
+			ring.append([_project(prev), _project(q), ((prev + q) * 0.5 - TARGET).dot(-basis.z) > 0.0])
+		prev = q
+	return {"faces": faces.map(func(x: Array) -> Array: return [x[1], x[2]]), "ring": ring,
+			"centre": _project(TARGET), "at": _project(at)}
+
+
+func _sun_world() -> Vector3:
+	var a := deg_to_rad(float(_light.get("around", 56.0)))
+	var e := deg_to_rad(float(_light.get("height", 59.0)))
+	return TARGET + Vector3(sin(a) * cos(e), sin(e), cos(a) * cos(e)) * SUN_REACH
+
+
+## The light as the sun dragged to `p`: over the front of its sphere, or the back while it is behind.
+func _sun_dragged(light: Dictionary, p: Vector2) -> Dictionary:
+	var o := camera.project_ray_origin(p)
+	var d := camera.project_ray_normal(p)
+	var oc := o - TARGET
+	var b := oc.dot(d)
+	var disc := b * b - (oc.length_squared() - SUN_REACH * SUN_REACH)
+	var on: Vector3
+	if disc >= 0.0:
+		var behind := (_sun_world() - TARGET).dot(-camera.global_transform.basis.z) > 0.0
+		on = o + d * (-b + (sqrt(disc) if behind else -sqrt(disc)))
+	else:
+		on = TARGET + (o + d * -b - TARGET).normalized() * SUN_REACH  # off the sphere: its rim
+	var dir := (on - TARGET).normalized()
+	var next := light.duplicate()
+	next["around"] = roundf(rad_to_deg(atan2(dir.x, dir.z)))
+	next["height"] = clampf(roundf(rad_to_deg(asin(clampf(dir.y, -1.0, 1.0)))), LightPad.LOWEST, 90.0)
+	return next
+
+
 func _aim_lights(light: Dictionary) -> void:
+	_light = light
 	var around := deg_to_rad(float(light.get("around", 56.0)))
 	var height := deg_to_rad(float(light.get("height", 59.0)))
 	var k := float(light.get("strength", 1.0))
@@ -463,6 +555,7 @@ static func pose_bones(sk: Skeleton3D, map: Dictionary, turns: Dictionary) -> vo
 
 ## The model's surfaces in shading `mode` (see SHADERS).
 func _shade(mode: String) -> void:
+	_set_ink(mode == "outline")
 	if mode == _shader or model == null:
 		return
 	_shader = mode
@@ -509,15 +602,88 @@ func _shaded(base: Material, mode: String) -> Material:
 	else:  # toon and outline: lit in steps, as PoseForge's four-tone gradient
 		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		m.specular_mode = BaseMaterial3D.SPECULAR_TOON
-	if mode == "outline":
-		var edge := StandardMaterial3D.new()
-		edge.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		edge.albedo_color = Color.BLACK
-		edge.cull_mode = BaseMaterial3D.CULL_FRONT
-		edge.grow = true
-		edge.grow_amount = 0.007 / maxf(model.scale.x, 0.0001)  # PoseForge's 0.007, in the mesh's own units
-		m.next_pass = edge
-	return m
+	return m  # outline's lines are drawn over the whole view by _set_ink()
+
+
+var _ink: MeshInstance3D
+static var _ink_shader: Shader
+
+
+## PoseForge's edge pass: the lines a draughtsman would see (silhouettes, one part in front of
+## another, creases), found on screen from the depth, drawn over the cel shading.
+func _set_ink(on: bool) -> void:
+	if not on:
+		if _ink:
+			_ink.visible = false
+		return
+	if _ink == null:
+		if _ink_shader == null:
+			_ink_shader = Shader.new()
+			_ink_shader.code = INK_SHADER
+		var quad := QuadMesh.new()
+		quad.size = Vector2(2, 2)
+		var ink := ShaderMaterial.new()
+		ink.shader = _ink_shader
+		_ink = MeshInstance3D.new()
+		_ink.mesh = quad
+		_ink.material_override = ink
+		_ink.extra_cull_margin = 16384.0
+		_ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ink.position = Vector3(0, 0, -1)  # before the camera, so it is never culled
+		camera.add_child(_ink)
+	(_ink.material_override as ShaderMaterial).set_shader_parameter("far_z", camera.far)
+	_ink.visible = true
+
+
+const INK_SHADER := """shader_type spatial;
+render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+uniform vec4 ink : source_color = vec4(0.07, 0.07, 0.09, 1.0);
+uniform float depth_bias = 0.8;  // a jump of this much percent of the distance is an edge
+uniform float crease = 0.4;  // how much the surface must turn between neighbours
+uniform float far_z = 4000.0;
+void vertex() {
+	POSITION = vec4(VERTEX.xy, 0.0, 1.0);
+}
+vec3 at(vec2 uv, mat4 inv) {
+	float d = texture(depth_tex, uv).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 ndc = vec3(uv, d) * 2.0 - 1.0;
+#else
+	vec3 ndc = vec3(uv * 2.0 - 1.0, d);
+#endif
+	vec4 v = inv * vec4(ndc, 1.0);
+	return v.xyz / v.w;
+}
+vec3 facing(vec2 uv, vec2 px, mat4 inv) {
+	vec3 c = at(uv, inv);
+	return normalize(cross(at(uv + vec2(px.x, 0.0), inv) - c, at(uv + vec2(0.0, px.y), inv) - c));
+}
+void fragment() {
+	vec2 px = max(1.0, floor(VIEWPORT_SIZE.y / 900.0 + 0.5)) / VIEWPORT_SIZE;
+	mat4 inv = INV_PROJECTION_MATRIX;
+	vec2 uv = SCREEN_UV;
+	float zc = -at(uv, inv).z;
+	if (zc > far_z * 0.99) {
+		discard;
+	}
+	float zl = -at(uv - vec2(px.x, 0.0), inv).z;
+	float zr = -at(uv + vec2(px.x, 0.0), inv).z;
+	float zd = -at(uv - vec2(0.0, px.y), inv).z;
+	float zu = -at(uv + vec2(0.0, px.y), inv).z;
+	float jump = max(max(abs(zc - zl), abs(zc - zr)), max(abs(zc - zd), abs(zc - zu)));
+	float edge = step(depth_bias * 0.01 * zc, jump);
+	vec3 n = facing(uv, px, inv);
+	float turn = (1.0 - dot(n, facing(uv - vec2(px.x, 0.0), px, inv))) + (1.0 - dot(n, facing(uv + vec2(px.x, 0.0), px, inv)))
+			+ (1.0 - dot(n, facing(uv - vec2(0.0, px.y), px, inv))) + (1.0 - dot(n, facing(uv + vec2(0.0, px.y), px, inv)));
+	edge = max(edge, step(crease, turn));
+	if (edge < 0.5) {
+		discard;
+	}
+	ALBEDO = ink.rgb;
+	ALPHA = ink.a;
+}
+"""
 
 
 static var _clay: Shader
@@ -625,7 +791,7 @@ func apply(pose: Variant) -> void:
 			_apply_shape(pose.get("shape", {}))
 			if PoseHair.dress(model, skeleton, _bone, String(pose.get("hair", "")), pose.get("hair_fit", {})):
 				_shader = ""  # the new hair is shaded with the rest
-			if PoseParts.dress(model, skeleton, _bone, String(pose.get("ears", "")), String(pose.get("tail", ""))):
+			if PoseParts.dress(model, skeleton, _bone, String(pose.get("ears", "")), String(pose.get("tail", "")), pose.get("ears_fit", {}), pose.get("tail_fit", {})):
 				_shader = ""
 			if bool(pose.get("guides", true)) != _guided:
 				_guided = not _guided
@@ -707,7 +873,7 @@ func _sync_props(props: Array) -> void:
 				var map := bone_map(found[0])
 				pose_bones(found[0], map, p.get("bones", {}))
 				PoseHair.dress(inner, found[0], map, String(p.get("hair", "")), p.get("hair_fit", {}))
-				PoseParts.dress(inner, found[0], map, String(p.get("ears", "")), String(p.get("tail", "")))
+				PoseParts.dress(inner, found[0], map, String(p.get("ears", "")), String(p.get("tail", "")), p.get("ears_fit", {}), p.get("tail_fit", {}))
 
 
 # --- Painting on 3D (CSP 4.0) ---------------------------------------------------------------
@@ -1162,6 +1328,8 @@ func _ring_centre() -> Variant:
 
 ## The handle under `p` (page coordinates) within `reach`, or "".
 func handle_at(p: Vector2, reach: float) -> String:
+	if light_tool:  # the sun alone: anywhere else orbits
+		return "sun" if sun_at().distance_to(p) < reach * 1.5 else ""
 	var best := ""
 	var best_d := reach
 	for h: Array in axis_handles():  # the gizmo's tips first: they sit over the object's own handle
@@ -1204,6 +1372,9 @@ func handle_at(p: Vector2, reach: float) -> String:
 ## camera goes round the figure). The figure must be showing `pose`.
 func dragged(pose: Dictionary, grab: String, a: Vector2, b: Vector2) -> Dictionary:
 	var next := pose.duplicate(true)
+	if grab == "sun":
+		next["light"] = _sun_dragged(pose.get("light", {}), b)
+		return next
 	if grab == "orbit":
 		next["yaw"] = float(pose["yaw"]) - (b.x - a.x) * 0.0025
 		next["pitch"] = clampf(float(pose["pitch"]) + (b.y - a.y) * 0.0025, -1.4, 1.4)

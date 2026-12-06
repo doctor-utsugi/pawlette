@@ -91,6 +91,7 @@ my-plugin/
 | model_pack | Adds figures, hairstyles or objects to 3D. No actions |
 | brush_pack | Adds brushes under their own tab. No actions |
 | local_ai | Redraws the selection with the user's own ComfyUI. No model |
+| line_art | Reads the lines for Extract line art, in place of the app's own reading. No actions |
 
 **tiled_image** needs `model.file` (ONNX, input 1x3xTxT floats from 0 to 1, output enlarged by `scale`), `model.tile` (T, from 32 to 1024), `model.overlap` (pixels of context on each side that are thrown away) and `model.scale`. `params.out_scale` is how much the result is enlarged, and has to divide `scale`. Transparency does not go through the model.
 
@@ -103,6 +104,8 @@ my-plugin/
 **model_pack** carries `models.json` with a .glb and a .png per figure, `hair.json` with a .bin, a .jpg and a .png per hairstyle, or `props.json` with `props.bin` and `props_thumbs.bin`.
 
 **brush_pack** carries `brushes.json`, `{"group": "Nature", "brushes": [...]}`, and the tips as PNGs: white with alpha, square, 256 pixels at most. Each brush has a `title`, a `width`, a `tip_png` and any other brush setting. The group is the tab's name, 12 characters at most.
+
+**line_art** needs `model.file` (ONNX, input 1x3xHxW floats from 0 to 1, output 1x1xHxW, dark lines on white) and `model.side`, the longest side the picture is shrunk to before it goes in (256 to 4096). The model sees the whole picture at once, so it can normalise over all of it. While it is on, Extract line art shows a switch to use it or not, and its sliders work on what it read.
 
 **local_ai** actions take `"input": "selection"` and `"kind": "redraw"`, and may suggest `params.prompt`. The server's address is the user's to set, never the plugin's.
 

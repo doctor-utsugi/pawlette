@@ -243,6 +243,24 @@ impl Upscale {
         })
     }
 
+    /// The `line_art` engine over an RGBA image on paper, run once no longer than `side`; a job
+    /// as `start`'s, giving grey lines on white at the image's size.
+    #[func]
+    fn start_lineart(model: PackedByteArray, rgba: PackedByteArray, width: i32, height: i32, side: i32) -> i64 {
+        let (w, h, px) = (width.max(0) as usize, height.max(0) as usize, rgba.to_vec());
+        if w == 0 || h == 0 || side < 64 || px.len() != w * h * 4 {
+            return 0;
+        }
+        let model = model.to_vec();
+        spawn(move |seen| {
+            crate::lineart::run(&model, &px, w, h, side as usize).unwrap_or_else(|e| {
+                eprintln!("PENPLUGIN line_art failed: {e}");
+                seen.failed.store(true, Ordering::Relaxed);
+                Vec::new()
+            })
+        })
+    }
+
     /// The `local_ai` eraser over a 512 px square: `mask` marks what to fill, a job as `start`'s.
     #[func]
     fn start_inpaint(model: PackedByteArray, rgba: PackedByteArray, mask: PackedByteArray) -> i64 {

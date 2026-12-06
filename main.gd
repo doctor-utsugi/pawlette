@@ -338,7 +338,7 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"flip_canvas_v": "Flip the canvas vertically", "merge_visible_new": "Merge visible to a new layer",
 	"flatten": "Flatten image", "brush_tool": "Brush (the Paint group)", "airbrush_tool": "Airbrush (the Airbrush group)", "toggle_panels": "Hide or show every panel", "toggle_tools": "Hide or show the tools side", "toggle_layers": "Hide or show the layers and colours", "add_frame": "New frame after this one", "duplicate_frame": "Duplicate this frame", "paper_color": "Paper colour: the main colour", "paper_toggle": "Paper on or off (off: transparent PNG)", "balloon_around_text": "Balloon round the text", "import_frames": "Import an image sequence as frames", "import_video": "Import a movie as frames, to rotoscope", "new_from_movie": "New drawing from a movie: its size, frames and sound", "eyedrop_source": "Eyedropper: from the canvas or the current layer", "eyedrop_area": "Eyedropper: one pixel or the mean of 3, 5 or 9 a side", "eyedrop_skip": "Eyedropper: leave out draft layers, text, the paper, locked layers", "unit": "Unit of length: px, mm, cm, inch, pt, Q", "smart_shape": "Smart Shape: a stroke held still at its end becomes a clean figure", "undo_steps": "Undo steps: how far back history goes", "show_paths": "Show vector paths", "camera_path": "Show the camera's path", "field_guides": "Show field guides in the camera frame", "webtoon_screen": "Webtoon: a phone screen's share of the strip, where the view is", "focus_target": "Focus on the picked lines, the selection or the layer", "draw_along_ruler": "Draw along the picked ruler in the pen", "snap_menu": "Snap: every snap on or off, and how near counts", "ruler_from_line": "Ruler from the picked line", "navigator_frame": "Navigator: the view's frame on or off", "show_tones": "Show tone area", "print_size": "Print size (the page as large as on paper)", "grid_divisions": "Grid: lines between the strong ones", "grid_offset": "Grid position: where its lines cross", "tone_offset": "Tone position: the screen moved under the layer", "export_colors": "Export the colour set showing (.gpl, .aco)", "grid_size": "Grid size", "snap_grid": "Snap to grid", "snap_objects": "Snap to objects: a moved selection lines up with the others, the page and the panels", "rasterize": "Rasterize the layer", "zoom_200": "Zoom 200%", "grid": "Grid",
 	"reference_image": "Reference image", "materials": "Materials", "material_save": "Keep as material", "material_import": "Add material from file", "import_abr": "Import brushes (Photoshop .abr, Krita .kpp/.bundle, GIMP .gbr, SAI .bmp)", "adjust_pressure": "Adjust pen pressure", "import_clip": "Open Clip Studio drawing (.clip)", "import_psd": "Open Photoshop file (.psd)", "rename_layer": "Rename layer", "duplicate_layer": "Duplicate layer", "merge_down": "Merge down", "clear_layer": "Clear layer", "lock_layer": "Lock layer", "clip_layer": "Clip to layer below", "tone_pattern": "Tone pattern", "tone_angle": "Tone angle", "tone_opacity": "Tone: the layer's opacity sets the dot size (CSP's reflect layer opacity)", "filter_layer": "Filter", "adjust_layer": "Adjustment settings", "add_mask": "Add layer mask", "edit_mask": "Edit mask / layer", "delete_mask": "Delete layer mask", "apply_mask": "Apply mask to layer", "apply_adjust": "Apply the adjustment to the layer below (or the picked layers)", "color_match": "Color match: the layer's colours moved towards a picture's", "show_mask": "Show mask area", "alpha_lock": "Lock transparency", "reference_layer": "Reference layer", "draft_layer": "Draft layer", "leave_folder": "Out of folder", "pose_view": "3D view", "pose_fingers": "3D: each finger bent by its own slider", "pose_swap_figure": "3D: pose the picked figure (it and the mannequin change places)", "pose_copy_figure": "3D: copy the mannequin as another figure", "pose_hands": "3D hands: relaxed, open, fist, pointing", "pose_lens": "3D lens: long to wide", "pose_camera": "3D camera: roll and lens...", "pose_ortho": "3D: parallel projection (no perspective)", "pose_manga": "3D: manga perspective (very wide and close)", "pose_keep_camera": "3D: keep this camera", "pose_next_camera": "3D: next kept camera", "pose_limits": "3D: joint limits", "pose_fog": "3D: fog", "pose_mode": "3D controls: the panel and bar of a 3D layer, shown or put away", "pose_paint": "3D: paint on objects with the pen (or pose again)", "pose_export_panorama": "3D: export as panorama image (360°)", "pose_refocus": "3D camera: look at the figure being posed", "pose_hide_picked": "3D: hide or show the picked object", "pose_objects": "3D: object list (pick, hide, delete)", "pose_shadows": "3D: shadows on/off", "pose_guides": "3D: guide lines on the figure, rings round the body and limbs", "pose_shift": "3D: lens shift...", "pose_panorama": "3D: panorama background (or none)", "pose_copies": "3D: equally spaced copies of the picked object", "pose_match_ruler": "3D camera from the perspective ruler", "pose_add_box": "3D: add a box", "pose_add_ball": "3D: add a ball", "pose_add_cylinder": "3D: add a cylinder", "pose_add_floor": "3D: add a floor", "pose_add_room": "3D: add a room", "pose_import_model": "3D: add a model (.glb, .vrm, .obj)...", "pose_prop_bigger": "3D: object bigger", "pose_prop_smaller": "3D: object smaller", "pose_prop_turn": "3D: turn object", "pose_prop_delete": "3D: delete object", "pose_figure": "3D: mannequin on/off", "pose_distance": "3D distance", "pose_reset": "3D reset", "add_raster_layer": "New raster layer", "add_fill_layer": "New fill layer", "image_layer": "Image layer: a picture kept as it is, to scale and turn freely", "import_images": "Batch import: several pictures, a layer each", "image_tile": "Image layer: tile the picture over the page", "add_gradient_layer": "New gradient layer", "delete_layer": "Delete layer", "layer_up": "Layer up", "layer_down": "Layer down",
-	"auto_record": "Record an auto action", "import_audio": "Sound for the animation (mp3, m4a, ogg, wav)", "remove_audio": "Take the animation's sound away", "camera_ease": "Camera glide from this key: smooth or even", "camera_key": "Camera: what the canvas shows, a key at this frame", "hold_cel": "Hold this layer's cel here (or give it its own)", "range_start": "Playback range: from this frame", "range_end": "Playback range: to this frame", "specify_cel": "Cels: show an earlier cel on this frame", "new_cel": "A new cel of its own for this frame", "replay_pen": "Replay recorded pen samples (testing)", "light_table": "Light table: this cel behind every frame", "perspective_grid": "Perspective grid", "onion_range": "Onion skin: off, 1, 2 or 3 frames", "frame_hold": "Hold this frame longer", "approx_axis": "Approximate colours: brightness or saturation", "command_bar_edit": "Edit the command bar", "page_rulers": "Rulers on the canvas edges (drag out guides)", "snap_guides": "Snap to guides", "clear_guides": "Clear the guides", "import_colors": "Import a colour set (.gpl, .aco, .cls)", "next_color_set": "Next colour set", "delete_color_set": "Delete the colour set showing", "extract_line": "Extract line (line and tone)", "balloon_ellipse": "Ellipse balloon", "balloon_rect": "Box balloon", "balloon_square": "Box balloon with square corners", "balloon_rough": "Rough rounded balloon", "balloon_flash": "Flash balloon", "balloon_urchin": "Sea urchin flash: many long thin spikes", "balloon_cloud": "Cloud balloon", "balloon_free": "Balloon pen: a balloon drawn by hand", "balloon_thought": "Thought balloon", "balloon_bend": "Balloon tail: straight or curved", "ruler_curve": "Curve ruler (again: one handle more)", "ruler_parallel": "Parallel line ruler",
+	"auto_record": "Record an auto action", "import_audio": "Sound for the animation (mp3, m4a, ogg, wav)", "remove_audio": "Take the animation's sound away", "camera_ease": "Camera glide from this key: smooth or even", "camera_key": "Camera: what the canvas shows, a key at this frame", "hold_cel": "Hold this layer's cel here (or give it its own)", "range_start": "Playback range: from this frame", "range_end": "Playback range: to this frame", "specify_cel": "Cels: show an earlier cel on this frame", "new_cel": "A new cel of its own for this frame", "replay_pen": "Replay recorded pen samples (testing)", "light_table": "Light table: this cel behind every frame", "perspective_grid": "Perspective grid", "onion_range": "Onion skin: off, 1, 2 or 3 frames", "frame_hold": "Hold this frame longer", "approx_axis": "Approximate colours: brightness or saturation", "command_bar_edit": "Edit the command bar", "page_rulers": "Rulers on the canvas edges (drag out guides)", "snap_guides": "Snap to guides", "clear_guides": "Clear the guides", "import_colors": "Import a colour set (.gpl, .aco, .cls)", "next_color_set": "Next colour set", "delete_color_set": "Delete the colour set showing", "extract_line": "Extract line art: a drawing's or a photo's lines as a layer, previewed as you set it", "balloon_ellipse": "Ellipse balloon", "balloon_rect": "Box balloon", "balloon_square": "Box balloon with square corners", "balloon_rough": "Rough rounded balloon", "balloon_flash": "Flash balloon", "balloon_urchin": "Sea urchin flash: many long thin spikes", "balloon_cloud": "Cloud balloon", "balloon_free": "Balloon pen: a balloon drawn by hand", "balloon_thought": "Thought balloon", "balloon_bend": "Balloon tail: straight or curved", "ruler_curve": "Curve ruler (again: one handle more)", "ruler_parallel": "Parallel line ruler",
 	"ruler_concentric": "Concentric circle ruler", "ruler_symmetry": "Symmetry ruler", "ruler_perspective": "Perspective ruler (2 points)", "ruler_remove": "Remove the ruler", "quick_access_edit": "Edit the quick access buttons", "pigment_mix": "Mix colours as paint (pigment)",
 	"symmetry_lines": "Symmetry ruler: more lines", "navigator": "Navigator", "vector_magnet": "Snap to vector lines", "layer_color": "Layer colour", "expression_color": "Expression colour", "clip_to_panel": "Clip folder to a panel", "border_effect": "Border effect", "watercolor_edge": "Watercolour edge: darker towards the paint's edges", "watercolor_settings": "Watercolour edge settings: width, opacity, darkness, blur", "tones_to_grey": "Tones to grey: every layer's screentone off, shown as grey", "delete_empty_layers": "Delete empty layers", "delete_hidden_layers": "Delete hidden layers", "hide_drafts": "Hide all visible draft layers", "recolor_layer": "Change to drawing colour", "import_sut": "Import Clip Studio brushes (.sut)", "mixer": "Colour mixing brush", "liquify": "Liquify",
 	"quick_mask": "Quick mask", "rotate_left": "Turn the view left",
@@ -3984,7 +3984,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	# The wheel, a touchpad's gestures and a right click are the page's only
 	# over the page: over a dock they belong to it (a list it did not scroll
 	# must not zoom the page instead).
-	if ((e is InputEventMouseButton and e.pressed) or e is InputEventGesture) and _over_ui(e.position):  # a release still ends a pan
+	var zooming: bool = e is InputEventGesture or (e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN])
+	var previewing: bool = (modal is ExtractPanel or modal is FilterPanel) and not modal.covers(e.position)  # the page beside it still zooms
+	if ((e is InputEventMouseButton and e.pressed) or e is InputEventGesture) and not (zooming and previewing) and _over_ui(e.position):  # a release still ends a pan
 		return
 	if e is InputEventPanGesture:  # a laptop's touchpad: two fingers pan
 		view.pan(-e.delta * 16.0)
@@ -4019,8 +4021,24 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		view.zoom_at(e.position, 1.15 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15)
 		return
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and current and current.kind == "pose" and current.pose() != null:
+		# On a 3D layer the right button carries the figure about.
+		if e.pressed:
+			_right_moving = true
+			_checkpoint()
+			pose_grab = "hips"
+			pose_last = view.to_page(e.position)
+			pose_start = pose_last
+		elif _right_moving:
+			_right_moving = false
+			_pose_up()
+		return
+	if e is InputEventMouseMotion and _right_moving:
+		_pose_move(view.to_page(e.position))
+		return
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
-		_open_palette(e.position)  # as the pen's side button does
+		if tool in [Tool.PEN, Tool.ERASER, Tool.BLUR, Tool.SMUDGE, Tool.MIXER, Tool.CLONE]:
+			_open_palette(e.position)  # as the pen's side button does: the brushes, for the tools that use them
 		return
 	if e is InputEventMouseButton and (e.button_index == MOUSE_BUTTON_MIDDLE or (e.button_index == MOUSE_BUTTON_LEFT and space_held)):
 		panning_with_mouse = e.pressed
@@ -7700,6 +7718,7 @@ func _process(delta: float) -> void:
 	pose_handles.visible = pose_shown
 	if pose_shown:
 		pose_handles.view = current.pose_view
+		current.pose_view.light_tool = pose_tool == "light"
 		pose_handles.held = pose_grab
 		pose_handles.ui_scale = ui_scale / view.zoom
 		pose_handles.queue_redraw()
@@ -8713,7 +8732,7 @@ const LAYER_MENU := [
 	[],
 	["New folder", "new_folder", "New_folder"], ["Out of folder", "leave_folder", "Leave_folder"], ["Clip to panel", "clip_to_panel", "Folder_panel"],
 	[],
-	["Filter...", "filter_layer", "Filter_layer"], ["Color match...", "color_match", "Color_match"], ["Vectorize", "vectorize", "Vectorize"], ["Adjust...", "adjust_layer", "Adjust_layer"], ["Apply adjustment down", "apply_adjust", "Apply_adjust"], ["Extract line...", "extract_line", "Extract_line"],
+	["Filter...", "filter_layer", "Filter_layer"], ["Color match...", "color_match", "Color_match"], ["Vectorize", "vectorize", "Vectorize"], ["Adjust...", "adjust_layer", "Adjust_layer"], ["Apply adjustment down", "apply_adjust", "Apply_adjust"], ["Extract line art...", "extract_line", "Extract_line"],
 	[],
 	["Layer colour", "layer_color", "Layer_color"], ["Expression colour", "expression_color", "Expression_color"], ["To drawing colour", "recolor_layer", "Recolor_layer"],
 	["Border effect", "border_effect", "Border_effect"], ["Watercolour edge", "watercolor_edge", "Watercolor_edge"], ["Watercolour settings...", "watercolor_settings", "Watercolor_settings"],
@@ -10756,7 +10775,9 @@ func _run_action(action: String) -> void:
 		"new_from_clipboard": _new_from_clipboard()
 		"add_layer": _add_layer()
 		"delete":
-			if current.kind == "raster" and selection.has():
+			if current.kind == "pose":
+				_pose_delete_picked()
+			elif current.kind == "raster" and selection.has():
 				_clear_pixels()
 			else:
 				_delete_selected()
@@ -10815,7 +10836,11 @@ func _run_action(action: String) -> void:
 		"polygon_sides": _pick_polygon_sides()
 		"tone_from_selection": _tone_from_selection()
 		"tone_density": _pick_tone_density()
-		"clear_pixels": _clear_pixels()
+		"clear_pixels":
+			if current.kind == "pose":
+				_pose_delete_picked()
+			else:
+				_clear_pixels()
 		"transform_pixels": _begin_pixel_xform()
 		"mesh_transform": _begin_pixel_xform(true)
 		"puppet_warp": _begin_pixel_xform(true, true)
@@ -10886,6 +10911,8 @@ func _run_action(action: String) -> void:
 		"pose_library": _open_pose_library(get_global_mouse_position())
 		"pose_models": _open_pose_browser("models")
 		"pose_hair": _open_pose_browser("hair")
+		"pose_ears": _open_pose_browser("ears")
+		"pose_tail": _open_pose_browser("tail")
 		"pose_hand_library": _open_pose_browser("hand")
 		"pose_mirror": _mirror_pose()
 		"pose_shader": _pick_pose_shader()
@@ -12876,7 +12903,8 @@ func _sliders(title: String, rows: Array, undo: Callable, after := Callable()) -
 		_on_modal_closed()
 		if after.is_valid():
 			after.call())
-	panel.open(ui_scale, title, rows, undo)
+	var host: AuxPanel = pose_shell.aux if pose_shell and pose_shell.aux and pose_shell.aux.is_visible_in_tree() else null
+	panel.open(ui_scale, title, rows, undo, host)
 	_report_buttons.call_deferred()
 
 
@@ -13732,7 +13760,7 @@ func _paste_image() -> void:
 	var screen := canvas_rect if canvas_rect.size.x > 0.0 else get_viewport_rect()
 	var centre := view.to_page(screen.get_center()).clamp(Vector2.ZERO, page)
 	_float_pixels(img, Rect2((centre - size * 0.5).round(), size.round()))
-	_toast("Place it, size it, then Apply", "clipboard-paste")
+	_apply_pixel_xform()  # set on its layer at once: moved or sized later like any pixels
 	print("PENPASTE image=%dx%d" % [img.get_width(), img.get_height()])
 	_log_op("paste")
 
@@ -14999,8 +15027,11 @@ func _open_pose_browser(start: String) -> void:
 	panel.prop_chosen.connect(_pose_add_prop)
 	panel.model_chosen.connect(_set_pose_model)
 	panel.hair_chosen.connect(_set_pose_hair)
+	panel.part_chosen.connect(_set_pose_part)
 	if current.pose().has("model"):
 		panel.hair = current.pose().get("hair", "")
+		panel.parts = {"ears": str(current.pose().get("ears", "")), "tail": str(current.pose().get("tail", ""))}
+		panel.look_pose = current.pose()
 	panel.can_add = current.pose().has("model")
 	panel.model_added.connect(_pose_add_figure)
 	panel.anim_frame.connect(_apply_anim_frame)
@@ -15125,6 +15156,16 @@ func _model_parts(id: String) -> Dictionary:
 	return {"ears": "", "tail": ""}
 
 
+## Ears or a tail ("" for none) on the posed figure; a new one starts unfitted.
+func _set_pose_part(kind: String, id: String) -> void:
+	_pose_edit(func(p: Dictionary) -> Dictionary:
+		var next := p.duplicate(true)
+		next[kind] = id
+		next[kind + "_fit"] = {}
+		return next, "pose_" + kind)
+	print("PENPOSELIB %s=%s" % [kind, id])
+
+
 func _set_pose_hair(id: String) -> void:
 	_pose_edit(func(p: Dictionary) -> Dictionary:
 		var next := p.duplicate(true)
@@ -15201,7 +15242,7 @@ func _enter_pose_mode() -> void:
 	pose_shell = PoseShell.new()
 	add_child(pose_shell)
 	var slots := pose_shell.build(self, ui_scale, (32.0 if desktop else 44.0) * ui_scale)
-	for lent: Array in [[bone_box, "bone"], [fingers_box, "fingers"], [body_box, "body"]]:
+	for lent: Array in [[bone_box, "bone"], [fingers_box, "fingers"], [light_box, "light"], [body_box, "body"]]:
 		var node: Control = lent[0]
 		_lent.append([node, node.get_parent(), node.get_index()])
 		node.get_parent().remove_child(node)
@@ -15230,6 +15271,7 @@ func _exit_pose_mode() -> void:
 	pose_shell.queue_free()
 	pose_shell = null
 	paint_3d = false
+	pose_tool = "pose"
 	_layout()
 	_refresh_layers()
 	_report_buttons.call_deferred()
@@ -16051,31 +16093,40 @@ func _open_extract() -> void:
 	panel.closed.connect(_on_modal_closed)
 	panel.chosen.connect(_extract_line)
 	panel.settings = settings
-	panel.open(ui_scale)
+	panel.open(ui_scale, current, _on_paper(_layer_image(current)))
 	await get_tree().process_frame  # the panel sizes and places itself a frame late
 	await get_tree().process_frame
 	_report_buttons()
 
 
+## `img` over white paper, as it shows on the page.
+func _on_paper(img: Image) -> Image:
+	var paper := Image.create(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+	paper.fill(Color.WHITE)
+	paper.blend_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i.ZERO)
+	return paper
+
+
 ## CSP's extract line: the current layer's lines as a new raster layer
 ## above it (the layer itself kept, hidden), and with `tone` its mid
 ## greys as a second one with screentone on.
-func _extract_line(thickness: float, detail: float, black: float, tone: bool) -> void:
+## `read`: the page's lines as a line_art plugin read them, worked on in the picture's place.
+func _extract_line(thickness: float, detail: float, black: float, tone: bool, flatten := 0.0, specks := 0.0, dark := 0.0, bright := 0.0, vector := false, read: Image = null) -> void:
 	var t0 := Time.get_ticks_msec()
 	var source := current
 	var img := _layer_image(source)
 	var w := img.get_width()
 	var h := img.get_height()
 	if source.kind in ["pose", "image"]:
-		# CSP's LT conversion: a 3D scene or a photo read as it shows, on white paper.
-		var paper := Image.create(w, h, false, Image.FORMAT_RGBA8)
-		paper.fill(Color.WHITE)
-		paper.blend_rect(img, Rect2i(0, 0, w, h), Vector2i.ZERO)
-		img = paper
-	var ids := [Jobs.start("lines", img.get_data(), w, h, PackedFloat32Array([thickness, detail, black]))]
+		img = _on_paper(img)  # CSP's LT conversion: a 3D scene or a photo read as it shows
+	var ids := [Jobs.start("lines_read", read.get_data(), w, h, PackedFloat32Array([detail, black, specks, dark, bright]))] \
+			if read != null and read.get_size() == Vector2i(w, h) \
+			else [Jobs.start("lines", img.get_data(), w, h, PackedFloat32Array([thickness, detail, black, flatten, specks, dark, bright]))]
 	if tone:
 		ids.append(Jobs.start("tone", img.get_data(), w, h, PackedFloat32Array([black, 0.85])))
-	_in_background("Extracting lines", ids, func(got: Array) -> void:
+	var started := _in_background("Extracting lines", ids, func(got: Array) -> void:
+		if modal is ExtractPanel:
+			modal.close()  # it said "Extracting" until now
 		if not layers.has(source) or got[0].size() != w * h * 4:
 			return  # deleted while it was worked on
 		var at := layers.find(source) + 1
@@ -16093,7 +16144,12 @@ func _extract_line(thickness: float, detail: float, black: float, tone: bool) ->
 		source.visible = false  # kept, hidden: the extracted lines are what to look at now
 		_refresh_layers()
 		print("PENEXTRACT layers=%d ms=%d" % [made + 1, Time.get_ticks_msec() - t0])
-		_log_op("extract_line"))
+		_log_op("extract_line")
+		if vector:  # traced into vector lines, the raster ones hidden under them
+			_pick_layer(lines)
+			_vectorize_layer(true))
+	if not started and modal is ExtractPanel:
+		modal.close()
 
 
 ## A layer's content set to one page-sized image (black ink stays the
@@ -18495,7 +18551,7 @@ func _scene_items(p: Dictionary) -> Array:
 	var items: Array = p.get("props", []).duplicate(true)
 	if p.get("figure", true) and p.has("model"):
 		items.append({"kind": "pfigure", "model": p["model"], "bones": p.get("bones", {}).duplicate(), "at": Vector3(p.get("offset", Vector3.ZERO)), "size": 1.0, "yaw": 0.0,
-				"hair": p.get("hair", ""), "hair_fit": p.get("hair_fit", {}).duplicate(), "ears": p.get("ears", ""), "tail": p.get("tail", "")})
+				"hair": p.get("hair", ""), "hair_fit": p.get("hair_fit", {}).duplicate(), "ears": p.get("ears", ""), "tail": p.get("tail", ""), "ears_fit": p.get("ears_fit", {}).duplicate(), "tail_fit": p.get("tail_fit", {}).duplicate()})
 	elif p.get("figure", true):
 		items.append({"kind": "figure", "joints": current.pose_view.figure_joints(), "at": Vector3(p.get("offset", Vector3.ZERO)), "size": 1.0, "yaw": 0.0})
 	return items
@@ -21666,8 +21722,20 @@ func _keep_3d_paint() -> void:
 	_log_op("paint_3d")
 
 
+var _right_moving := false  # the right button down on a 3D layer: the figure follows it
+var pose_tool := "pose"  # the 3D bar's mode: "pose", "light" (the sun shows), "paint" or "camera" (drags only orbit)
+
+
+func _set_pose_tool(t: String) -> void:
+	pose_tool = t
+	paint_3d = t == "paint"
+	if pose_shell:
+		pose_shell.refresh()
+	pose_handles.queue_redraw()
+
+
 func _toggle_paint_3d() -> void:
-	paint_3d = not paint_3d
+	_set_pose_tool("pose" if paint_3d else "paint")
 	_hint("Paint on 3D: the pen paints on objects (colour and size as the pen's)" if paint_3d else "Paint on 3D off: the pen poses")
 
 
@@ -21702,7 +21770,7 @@ func _pose_down(at: Vector2) -> void:
 		pose_grab = "paint"
 		_paint_3d_at(at)
 		return
-	var grab := current.pose_view.handle_at(at, 28.0 * ui_scale / view.zoom)
+	var grab := "" if pose_tool == "camera" else current.pose_view.handle_at(at, 28.0 * ui_scale / view.zoom)
 	pose_grab = grab if grab != "" else "orbit"
 	pose_last = at
 	pose_start = at
@@ -21719,6 +21787,8 @@ func _pose_move(at: Vector2) -> void:
 
 func _pose_up() -> void:
 	print("PENPOSE grab=%s" % pose_grab)
+	if pose_grab == "sun":
+		_show_body()  # the pad shows where the sun went
 	if pose_grab == "paint":
 		pose_grab = ""
 		var touched: int = _paint_last.get("prop", -1)
@@ -21952,6 +22022,8 @@ const BODY_SLIDERS := [["light", "around", "Light around", -180.0, 180.0, "°", 
 		["shape", "legs", "Leg length", 60.0, 160.0, "%", 100.0]]
 var body_box: VBoxContainer
 var body_sliders: Array[ValueSlider] = []
+var light_pad: LightPad
+var light_box: VBoxContainer  # the light's part of body_box, lent to the 3D panel's light block
 var _body_drag := false
 
 
@@ -21962,6 +22034,20 @@ func _build_body_box(dock: VBoxContainer) -> void:
 	title.text = "LIGHT AND BODY"
 	title.theme_type_variation = "Caption"
 	body_box.add_child(title)
+	light_pad = LightPad.new()
+	light_pad.ui_scale = ui_scale
+	light_pad.custom_minimum_size = Vector2(0, 170) * ui_scale
+	light_pad.set_meta("ui_name", "Body_light_pad")
+	light_pad.moved.connect(func(around: float, height: float) -> void:
+		body_sliders[0].set_value_quietly(around)
+		body_sliders[1].set_value_quietly(height)
+		_on_body_slid(0.0))
+	light_pad.released.connect(func() -> void:
+		_body_drag = false
+		_log_op("pose"))
+	light_box = VBoxContainer.new()
+	body_box.add_child(light_box)
+	light_box.add_child(light_pad)
 	for spec in BODY_SLIDERS:
 		var sl := ValueSlider.new()
 		sl.label = spec[2]
@@ -21978,8 +22064,9 @@ func _build_body_box(dock: VBoxContainer) -> void:
 		sl.released.connect(func(_v: float) -> void:
 			_body_drag = false
 			_log_op("pose"))
-		body_box.add_child(sl)
+		(light_box if spec[0] == "light" else body_box).add_child(sl)
 		body_sliders.append(sl)
+		sl.visible = spec[0] != "light" or spec[1] == "strength"  # direction: the pad above
 	dock.add_child(body_box)
 	dock.move_child(body_box, keys_box.get_index() + 1)
 
@@ -22010,6 +22097,7 @@ func _show_body() -> void:
 		var spec: Array = BODY_SLIDERS[k]
 		var v: float = current.pose().get(spec[0], {}).get(spec[1], spec[6] / 100.0 if spec[5] == "%" else spec[6])
 		body_sliders[k].set_value_quietly(v * 100.0 if spec[5] == "%" else v)
+	light_pad.set_light(body_sliders[0].value, body_sliders[1].value)
 
 
 func _toggle_body_box() -> void:
@@ -22671,7 +22759,7 @@ func _copy_pose_figure() -> void:
 			var next := p.duplicate(true)
 			var props: Array = next.get("props", []).duplicate()
 			props.append({"kind": "pfigure", "model": p["model"], "bones": p.get("bones", {}).duplicate(), "at": Vector3(p["offset"]) + Vector3(1.2, 0, 0),
-					"hair": p.get("hair", ""), "hair_fit": p.get("hair_fit", {}).duplicate(), "ears": p.get("ears", ""), "tail": p.get("tail", ""),
+					"hair": p.get("hair", ""), "hair_fit": p.get("hair_fit", {}).duplicate(), "ears": p.get("ears", ""), "tail": p.get("tail", ""), "ears_fit": p.get("ears_fit", {}).duplicate(), "tail_fit": p.get("tail_fit", {}).duplicate(),
 					"size": 1.0, "yaw": float(p.get("turn", 0.0))})
 			next["props"] = props
 			next["picked"] = props.size() - 1
@@ -22692,6 +22780,38 @@ func _copy_pose_figure() -> void:
 ## The picked copied figure and the mannequin change places: the copy
 ## becomes the mannequin, to be posed again (fingers as they were), and the
 ## mannequin stays as a copy where it stood.
+## Delete on a 3D layer: the picked object or copied figure goes. The posed figure goes only
+## while a copied figure is there to take its place.
+func _pose_delete_picked() -> void:
+	var p: Variant = current.pose()
+	if p == null:
+		return
+	var props: Array = p.get("props", [])
+	var i := int(p.get("picked", -1))
+	if i >= 0 and i < props.size():
+		_pose_prop("delete")
+		return
+	var spare := -1
+	for k in props.size():
+		if props[k]["kind"] == "pfigure":
+			spare = k
+			break
+	if spare < 0 or not p.has("model"):
+		_hint("The last figure stays: hide it with 3D: mannequin on/off")
+		return
+	_pose_edit(func(q: Dictionary) -> Dictionary:
+		var next := q.duplicate(true)
+		var copy: Dictionary = next["props"][spare]
+		for key: String in ["model", "bones", "pose_id", "hair", "hair_fit", "ears", "tail", "ears_fit", "tail_fit"]:
+			next[key] = copy.get(key, {} if key in ["bones", "hair_fit", "ears_fit", "tail_fit"] else "")
+		next["offset"] = copy["at"]
+		next["turn"] = float(copy.get("yaw", 0.0))
+		next["props"].remove_at(spare)
+		next["picked"] = -1
+		print("PENPOSE figure_deleted took=%d" % spare)
+		return next, "pose_prop")
+
+
 func _swap_pose_figure() -> void:
 	if current.kind != "pose" or current.pose() == null:
 		return
@@ -22703,9 +22823,10 @@ func _swap_pose_figure() -> void:
 			var next := q.duplicate(true)
 			var copy: Dictionary = next["props"][i]
 			var was := {"model": q["model"], "bones": q.get("bones", {}), "at": Vector3(q["offset"]), "turn": float(q.get("turn", 0.0)), "pose_id": q.get("pose_id", ""),
-					"hair": q.get("hair", ""), "hair_fit": q.get("hair_fit", {}), "ears": q.get("ears", ""), "tail": q.get("tail", "")}
-			for key: String in ["hair", "hair_fit", "ears", "tail"]:
-				next[key] = copy.get(key, {} if key == "hair_fit" else "")
+					"hair": q.get("hair", ""), "hair_fit": q.get("hair_fit", {}), "ears": q.get("ears", ""), "tail": q.get("tail", ""),
+					"ears_fit": q.get("ears_fit", {}), "tail_fit": q.get("tail_fit", {})}
+			for key: String in ["hair", "hair_fit", "ears", "tail", "ears_fit", "tail_fit"]:
+				next[key] = copy.get(key, {} if key.ends_with("_fit") else "")
 				copy[key] = was[key]
 			next["model"] = copy["model"]
 			next["bones"] = copy.get("bones", {})
@@ -22819,7 +22940,7 @@ const MENUS := [
 	["Image", [["Canvas size...", "canvas_size"], ["Crop to selection", "crop_to_selection"], ["Put in or take out a band...", "canvas_band"], [],
 			["Rotate canvas right", "rotate_canvas_cw"], ["Rotate canvas left", "rotate_canvas_ccw"],
 			["Flip canvas horizontally", "flip_canvas_h"], ["Flip canvas vertically", "flip_canvas_v"], [],
-			["Brightness to opacity", "brightness_to_opacity"], ["Change to drawing colour", "recolor_layer"], ["Filter...", "@filter"], [],
+			["Extract line art...", "extract_line"], ["Brightness to opacity", "brightness_to_opacity"], ["Change to drawing colour", "recolor_layer"], ["Filter...", "@filter"], [],
 			["Merge visible to new layer", "merge_visible_new"], ["Flatten image", "flatten"], ["Rasterize layer", "rasterize"], ["Vectorize layer", "vectorize"]]],
 	["Pages", [["Pages...", "pages"], ["Page numbers...", "folio"], ["Story editor...", "story"], ["Story information...", "story_info"], ["Inner border...", "inner_border"], ["Go to page...", "goto_page"], ["Check before printing...", "preflight"], ["Book preview", "book_preview"], ["Next page", "next_page"], ["Previous page", "prev_page"]]],
 	["Animation", [["Timeline", "@timeline"], ["Timesheet", "timesheet"], ["Cels at regular intervals", "cels_interval"], ["Split clip at this frame", "split_clip"], ["Animate layer", "@animate"], [], ["Add frame", "@add_frame"],
@@ -25322,7 +25443,10 @@ func _recolor_layer() -> void:
 		current.repaint()
 		_log_op("recolor")
 		return
+	if current.kind == "image":
+		_rasterize()
 	if current.kind != "raster":
+		_hint("Change to drawing colour works on raster, vector and image layers")
 		return
 	var img := _layer_image(current)
 	var data := img.get_data()
@@ -26674,7 +26798,8 @@ func _selection_from_layer(mode := "new") -> void:
 ## CSP's vectorize: a raster layer's lines traced into a new vector layer
 ## above it (centre lines, each point as wide as the ink was there), on a
 ## worker: a whole page takes a few seconds.
-func _vectorize_layer() -> void:
+## `hide_source`: the raster layer hidden once traced (extract line art's vector lines).
+func _vectorize_layer(hide_source := false) -> void:
 	if current.kind != "raster":
 		_hint("Vectorize works on a raster layer")
 		return
@@ -26719,6 +26844,8 @@ func _vectorize_layer() -> void:
 					layer.index.add(st)
 				_insert_layer(layer, layers.find(source) + 1)
 				layer.repaint()
+				if hide_source:
+					source.visible = false
 				_refresh_layers()
 				_log_op("vectorize")
 				_toast("%d lines traced onto a vector layer" % lines.size(), "spline")
@@ -26758,7 +26885,10 @@ func _selection_to_layer() -> void:
 ## Scanned line art onto a clear layer: dark becomes ink of the colour in
 ## use, white becomes transparent.
 func _brightness_to_opacity() -> void:
+	if current.kind == "image":
+		_rasterize()  # a kept picture is turned into pixels first
 	if current.kind != "raster":
+		_hint("Brightness to opacity works on raster and image layers")
 		return
 	var img := _layer_image(current)
 	var r := img.get_used_rect()
@@ -26834,7 +26964,7 @@ func _flatten() -> void:
 
 ## A vector layer turned into pixels, in its place.
 func _rasterize() -> void:
-	if current.kind != "vector":
+	if not current.kind in ["vector", "image"]:
 		return
 	var img := _layer_image(current)
 	_checkpoint()

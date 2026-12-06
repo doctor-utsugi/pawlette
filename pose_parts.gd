@@ -22,6 +22,26 @@ static func list(kind: String) -> Array:
 	return _list.filter(func(part: Dictionary) -> bool: return part.get("kind") == kind)
 
 
+## The part alone as a plain mesh, for its picture in the library; null if unreadable.
+static func mesh_of(id: String) -> ArrayMesh:
+	if not _read(id):
+		return null
+	var raw: Array = _raw[id]
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(raw[0])
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array(raw[1])
+	arrays[Mesh.ARRAY_INDEX] = raw[2]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.78, 0.62, 0.5)
+	m.roughness = 0.8
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(0, m)
+	return mesh
+
+
 static func name_of(id: String) -> String:
 	for part: Dictionary in list("ears") + list("tail"):
 		if part["id"] == id:
@@ -29,9 +49,10 @@ static func name_of(id: String) -> String:
 	return "None"
 
 
-## `model` wearing `ears` and `tail` ("" for none); true if anything changed.
-static func dress(model: Node3D, sk: Skeleton3D, bones: Dictionary, ears: String, tail: String) -> bool:
-	var want := "%s|%s|%s" % [ears, tail, model.get_meta("hair", "")]  # ears stand on the hair worn
+## `model` wearing `ears` and `tail` ("" for none), nudged as `ears_fit` and `tail_fit` say
+## (size, spread, up, forward, tilt; size, up, lift, swing); true if anything changed.
+static func dress(model: Node3D, sk: Skeleton3D, bones: Dictionary, ears: String, tail: String, ears_fit := {}, tail_fit := {}) -> bool:
+	var want := "%s|%s|%s|%s|%s" % [ears, tail, model.get_meta("hair", ""), ears_fit, tail_fit]  # ears stand on the hair worn
 	if String(model.get_meta("parts", "|")) == want:
 		return false
 	model.set_meta("parts", want)
@@ -52,7 +73,10 @@ static func dress(model: Node3D, sk: Skeleton3D, bones: Dictionary, ears: String
 		if hair != null:  # out of the hair, as wide apart as it is
 			centre.y += maxf(hair.end.y - box.end.y, 0.0) * 0.8
 			size.x *= clampf(hair.size.x / box.size.x, 1.0, 1.3)
-		_wear(model, sk, NODES["ears"], ears, head, centre, size)
+		centre += Vector3(0, float(ears_fit.get("up", 0.0)) * box.size.y, float(ears_fit.get("forward", 0.0)) * box.size.z)
+		var lean := Basis.from_euler(Vector3(deg_to_rad(-float(ears_fit.get("tilt", 0.0))), 0, 0))
+		_wear(model, sk, NODES["ears"], ears, head, centre, size * float(ears_fit.get("size", 1.0)), lean,
+				float(ears_fit.get("spread", 0.0)) * box.size.x * 0.5)
 	var hips: int = bones.get("mixamorigHips", -1)
 	if tail != "" and hips >= 0 and _read(tail):
 		if not model.has_meta("hips_box"):
@@ -60,21 +84,25 @@ static func dress(model: Node3D, sk: Skeleton3D, bones: Dictionary, ears: String
 			var at := sk.get_bone_global_rest(hips).origin
 			model.set_meta("hips_box", got if got != null else AABB(at - Vector3(0.17, 0.12, 0.12), Vector3(0.34, 0.24, 0.24)))
 		var hb: AABB = model.get_meta("hips_box")
-		var root := Vector3(hb.get_center().x, hb.position.y + hb.size.y * ROOT, hb.position.z)
-		_wear(model, sk, NODES["tail"], tail, hips, root, Vector3.ONE * hb.size.x)
+		var root := Vector3(hb.get_center().x, hb.position.y + hb.size.y * (ROOT + float(tail_fit.get("up", 0.0))), hb.position.z)
+		var swing := Basis.from_euler(Vector3(deg_to_rad(-float(tail_fit.get("lift", 0.0))), deg_to_rad(float(tail_fit.get("swing", 0.0))), 0))
+		_wear(model, sk, NODES["tail"], tail, hips, root, Vector3.ONE * hb.size.x * float(tail_fit.get("size", 1.0)), swing)
 	return true
 
 
-## The part's mesh, placed at `centre` and scaled by `size`, all of it following `bone`.
-static func _wear(model: Node3D, sk: Skeleton3D, node: String, id: String, bone: int, centre: Vector3, size: Vector3) -> void:
+## The part's mesh, placed at `centre`, scaled by `size` and turned by `turn` there, each side
+## `spread` further out (ears), all of it following `bone`.
+static func _wear(model: Node3D, sk: Skeleton3D, node: String, id: String, bone: int, centre: Vector3, size: Vector3, turn := Basis.IDENTITY, spread := 0.0) -> void:
 	var raw: Array = _raw[id]
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var weights := PackedFloat32Array()
 	var skinned := PackedInt32Array()
 	for i in raw[0].size():
-		points.append(centre + raw[0][i] * size)
-		normals.append((raw[1][i] / size).normalized())
+		var at: Vector3 = raw[0][i] * size
+		at.x += signf(at.x) * spread
+		points.append(centre + turn * at)
+		normals.append(turn * (raw[1][i] / size).normalized())
 		skinned.append_array([bone, 0, 0, 0])
 		weights.append_array([1.0, 0.0, 0.0, 0.0])
 	var arrays := []

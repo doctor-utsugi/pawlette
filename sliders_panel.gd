@@ -8,24 +8,31 @@ extends Control
 signal closed
 
 var _undo: Callable
+var _host: AuxPanel
 
 
 ## `rows`: [label, ui name, least, most, now, suffix, set(value)]; `undo` restores the opening values.
-func open(scale: float, title: String, rows: Array, undo: Callable) -> void:
+## With `host`, the sliders open as a page of that tool column instead of a sheet.
+func open(scale: float, title: String, rows: Array, undo: Callable, host: AuxPanel = null) -> void:
 	_undo = undo
+	_host = host
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
 	mouse_filter = Control.MOUSE_FILTER_IGNORE  # the page beside it stays in view
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(panel)
 	var box := VBoxContainer.new()
-	box.custom_minimum_size.x = 360 * scale
-	panel.add_child(box)
-	var head := Label.new()
-	head.text = title
-	head.theme_type_variation = "Heading"
-	box.add_child(head)
+	if host:
+		panel.free()
+		host.open_page(title, box, close)
+	else:
+		add_child(panel)
+		box.custom_minimum_size.x = 360 * scale
+		panel.add_child(box)
+		var head := Label.new()
+		head.text = title
+		head.theme_type_variation = "Heading"
+		box.add_child(head)
 	for r: Array in rows:
 		var s := ValueSlider.new()
 		s.label = r[0]
@@ -51,10 +58,14 @@ func open(scale: float, title: String, rows: Array, undo: Callable) -> void:
 		btn.set_meta("ui_name", b[2])
 		btn.pressed.connect(b[3])
 		row.add_child(btn)
+	if host:
+		return
 	await get_tree().process_frame
 	UiTheme.place(self, panel)
 
 
 func close() -> void:
+	if is_instance_valid(_host):
+		_host.close_page()
 	closed.emit()
 	queue_free()

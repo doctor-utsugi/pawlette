@@ -21,6 +21,7 @@ mod upscale;
 mod flats;
 mod inpaint;
 mod matte;
+mod lineart;
 
 use godot::prelude::*;
 
@@ -1286,7 +1287,7 @@ impl Jobs {
         let op = op.to_string();
         if !["lines", "tone", "blur", "sharpen", "noise", "mosaic", "posterize", "motion_blur", "zoom_blur", "spin_blur",
             "chromatic", "fisheye", "wave", "glow", "shade", "vectorize", "polar", "ripple", "whirl", "median", "dust", "perlin", "line_width",
-            "lens_blur", "artistic", "pencil", "retro_film", "crystallize", "normal_map", "zigzag", "curved", "geometric", "jpeg_noise", "quick", "drop_shadow", "inflate", "descreen"].contains(&op.as_str()) {
+            "lens_blur", "artistic", "pencil", "retro_film", "crystallize", "normal_map", "zigzag", "curved", "geometric", "jpeg_noise", "quick", "drop_shadow", "inflate", "descreen", "lines_guess", "lines_read"].contains(&op.as_str()) {
             return 0;
         }
         let px = rgba.to_vec();
@@ -1296,7 +1297,9 @@ impl Jobs {
         let arg = move |i: usize| a.get(i).copied().unwrap_or(0.0);
         let (w, h) = (width, height);
         let handle = std::thread::spawn(move || match op.as_str() {
-            "lines" => lines_of(&px, w as usize, h as usize, arg(0), arg(1), arg(2)),
+            "lines_guess" => lines_guess(&px, w as usize, h as usize).iter().flat_map(|v| v.to_le_bytes()).collect(),
+            "lines_read" => lines_read(&px, w as usize, h as usize, arg(0), arg(1), arg(2), arg(3), arg(4)),
+            "lines" => lines_of(&px, w as usize, h as usize, arg(0), arg(1), arg(2), arg(3), arg(4), arg(5), arg(6)),
             "tone" => extract_tone_px(&px, w, h, arg(0), arg(1)),
             "blur" => blur_px(&px, w, h, arg(0)),
             "sharpen" => sharpen_px(&px, w, h, arg(0), arg(1)),
@@ -1415,7 +1418,7 @@ impl Filters {
     /// filled blacks are not left hollow.
     #[func]
     fn extract_lines(rgba: PackedByteArray, width: i32, height: i32, thickness: f32, detail: f32, black: f32) -> PackedByteArray {
-        PackedByteArray::from(lines_of(rgba.as_slice(), width as usize, height as usize, thickness, detail, black).as_slice())
+        PackedByteArray::from(lines_of(rgba.as_slice(), width as usize, height as usize, thickness, detail, black, 0.0, 0.0, 0.0, 0.0).as_slice())
     }
 
     /// The other half of CSP's line and tone conversion: the picture's mid
@@ -2072,9 +2075,43 @@ fn glow_px(rgba: &[u8], width: i32, height: i32, radius: f32, amount: f32) -> Ve
     unpremultiply(&out)
 }
 
-/// Filters::extract_lines on plain bytes.
-fn lines_of(px: &[u8], w: usize, h: usize, thickness: f32, detail: f32, black: f32) -> Vec<u8> {
-    let light = lightness_on_paper(px);
+/// Filters::extract_lines on plain bytes. `flatten` (px, 0 off) evens out uneven light first, as a
+/// photographed page has: each pixel against the paper's brightness around it. `specks` (px of
+/// area, 0 off) drops the bits of line smaller than that. `dark` and `bright` (lightness 0..1;
+/// bright 0 off) are levels set after: dark and below go black, bright and above white.
+fn lines_of(px: &[u8], w: usize, h: usize, thickness: f32, detail: f32, black: f32, flatten: f32, specks: f32, dark: f32, bright: f32) -> Vec<u8> {
+    let mut light = lightness_on_paper(px);
+    if flatten > 0.5 {
+        // The paper alone: the lines closed over by the brightest pixel near, then blurred wide.
+        let reach = (thickness * 1.5).clamp(2.0, 8.0) as usize;
+        let paper = gaussian(&brightest_near(&light, w, h, reach), w, h, flatten);
+        for i in 0..w * h {
+            light[i] = (light[i] / paper[i].max(0.05)).min(1.0);
+        }
+    }
+    if bright > dark + 0.01 {
+        for l in light.iter_mut() {
+            *l = ((*l - dark) / (bright - dark)).clamp(0.0, 1.0);
+        }
+    }
+    if bright > dark + 0.01 {
+        let soft = gaussian(&light, w, h, (thickness * 0.3).max(0.6));
+        let around = gaussian(&light, w, h, (thickness * 5.0).max(8.0));
+        // Sauvola's threshold: ink is a share darker than the paper around it, so the same pencil
+        // reads alike in a bright corner and a shaded one, and broad shadows stay paper.
+        let k = 0.3 - 0.25 * detail.clamp(0.0, 1.0);
+        let mut out = vec![0u8; w * h * 4];
+        for i in 0..w * h {
+            let need = around[i] * (1.0 - k);
+            let ink = ((need - soft[i]) / (around[i] * k * 0.7).max(0.01)).clamp(0.0, 1.0);
+            let solid = if light[i] < black { 1.0 } else { 0.0 };
+            out[i * 4 + 3] = (ink.max(solid) * 255.0) as u8;
+        }
+        if specks >= 1.0 {
+            drop_specks(&mut out, w, h, specks as usize);
+        }
+        return out;
+    }
     let sigma = (thickness * 0.5).max(0.6);
     let fine = gaussian(&light, w, h, sigma);
     let wide = gaussian(&light, w, h, sigma * 1.6);
@@ -2086,7 +2123,141 @@ fn lines_of(px: &[u8], w: usize, h: usize, thickness: f32, detail: f32, black: f
         let solid = if light[i] < black { 1.0 } else { 0.0 };
         out[i * 4 + 3] = (edge.max(solid) * 255.0) as u8;
     }
+    if specks >= 1.0 {
+        drop_specks(&mut out, w, h, specks as usize);
+    }
     out
+}
+
+
+/// Lines a line_art model already read (dark on white): their greys kept as the ink's alpha,
+/// so pencil stays pencil. Levels set what counts as paper and as full ink; `detail` above
+/// one half brings out the fainter greys, below it lets them go.
+fn lines_read(px: &[u8], w: usize, h: usize, detail: f32, black: f32, specks: f32, dark: f32, bright: f32) -> Vec<u8> {
+    let light = lightness_on_paper(px);
+    let span = (bright - dark).max(0.01);
+    let gamma = 2f32.powf(1.0 - 2.0 * detail.clamp(0.0, 1.0));
+    let mut out = vec![0u8; w * h * 4];
+    for i in 0..w * h {
+        let ink = (1.0 - ((light[i] - dark) / span).clamp(0.0, 1.0)).powf(gamma);
+        let solid = if light[i] < black { 1.0 } else { 0.0 };
+        out[i * 4 + 3] = (ink.max(solid) * 255.0).round() as u8;
+    }
+    if specks >= 1.0 {
+        drop_specks(&mut out, w, h, specks as usize);
+    }
+    out
+}
+
+/// lines_of's settings for a drawing or a photo of one, read off it: [flatten px, dark, bright,
+/// line width px, detail, specks px], in its own pixels.
+fn lines_guess(px: &[u8], w: usize, h: usize) -> [f32; 6] {
+    let n_px = w * h;
+    let light = lightness_on_paper(px);
+    let reach = (w.min(h) as f32 * 0.06).max(4.0);
+    let paper = gaussian(&brightest_near(&light, w, h, 4), w, h, reach);
+    let mut sorted = paper.clone();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let uneven = sorted[n_px * 98 / 100] - sorted[n_px * 2 / 100] > 0.08;
+    let flatten = if uneven { reach } else { 0.0 };
+    let seen: Vec<f32> = (0..n_px).map(|i| if uneven { (light[i] / paper[i].max(0.05)).min(1.0) } else { light[i] }).collect();
+    let mut order = seen.clone();
+    order.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let dark = order[n_px / 200].clamp(0.0, 0.6);
+    let bright = (order[n_px / 2] - 0.06).clamp(dark + 0.1, 1.0);
+    let level = |i: usize| ((seen[i] - dark) / (bright - dark)).clamp(0.0, 1.0);
+    let (mut area, mut rim, mut depth) = (0usize, 0usize, 0f32);
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            let m = level(i);
+            if m >= 0.7 || m < 0.15 {
+                continue;  // paper, or a black mass (a margin, the binding): neither tells the lines' width
+            }
+            area += 1;
+            depth += 1.0 - m;
+            let edge = x == 0 || y == 0 || x + 1 == w || y + 1 == h
+                || level(i - 1) >= 0.7 || level(i + 1) >= 0.7 || level(i - w) >= 0.7 || level(i + w) >= 0.7;
+            if edge {
+                rim += 1;
+            }
+        }
+    }
+    let width = (2.0 * area as f32 / rim.max(1) as f32).clamp(1.0, 8.0);
+    let _ = depth;
+    // How much darker the lines are than the paper around them (as lines_of will see it): the
+    // threshold set at half of what the clearer lines show, so the faint ones come out too.
+    let leveled: Vec<f32> = (0..n_px).map(level).collect();
+    let soft = gaussian(&leveled, w, h, (width * 0.3).max(0.6));
+    let around = gaussian(&leveled, w, h, (width * 5.0).max(8.0));
+    let mut ratio: Vec<f32> = (0..n_px).filter(|i| around[*i] > 0.6).map(|i| 1.0 - soft[i] / around[i]).collect();
+    let k = if ratio.len() > 100 {
+        let at = ratio.len() * 98 / 100;
+        ratio.select_nth_unstable_by(at, |a, b| a.partial_cmp(b).unwrap());
+        (ratio[at] * 0.4).clamp(0.03, 0.3)
+    } else {
+        0.15
+    };
+    let detail = ((0.3 - k) / 0.25).clamp(0.0, 1.0);
+    let specks = (n_px as f32 * 0.00002).max(4.0);
+    [flatten, dark, bright, width, detail, specks]
+}
+
+
+/// Each pixel as the brightest within `r` of it (a square), rows then columns.
+fn brightest_near(px: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
+    let mut rows = vec![0f32; px.len()];
+    for y in 0..h {
+        for x in 0..w {
+            let (a, b) = (x.saturating_sub(r), (x + r).min(w - 1));
+            rows[y * w + x] = px[y * w + a..=y * w + b].iter().cloned().fold(0.0, f32::max);
+        }
+    }
+    let mut out = vec![0f32; px.len()];
+    for x in 0..w {
+        for y in 0..h {
+            let (a, b) = (y.saturating_sub(r), (y + r).min(h - 1));
+            out[y * w + x] = (a..=b).map(|k| rows[k * w + x]).fold(0.0, f32::max);
+        }
+    }
+    out
+}
+
+
+/// Clears every patch of ink (alpha over a quarter, joined side to side) smaller than `least` pixels.
+fn drop_specks(rgba: &mut [u8], w: usize, h: usize, least: usize) {
+    let ink = |rgba: &[u8], i: usize| rgba[i * 4 + 3] > 64;
+    let mut seen = vec![false; w * h];
+    let mut patch = Vec::new();
+    let mut todo = Vec::new();
+    for start in 0..w * h {
+        if seen[start] || !ink(rgba, start) {
+            continue;
+        }
+        patch.clear();
+        todo.push(start);
+        seen[start] = true;
+        while let Some(i) = todo.pop() {
+            patch.push(i);
+            let (x, y) = (i % w, i / w);
+            let mut near = [usize::MAX; 4];
+            if x > 0 { near[0] = i - 1; }
+            if x + 1 < w { near[1] = i + 1; }
+            if y > 0 { near[2] = i - w; }
+            if y + 1 < h { near[3] = i + w; }
+            for n in near {
+                if n != usize::MAX && !seen[n] && ink(rgba, n) {
+                    seen[n] = true;
+                    todo.push(n);
+                }
+            }
+        }
+        if patch.len() < least {
+            for &i in &patch {
+                rgba[i * 4 + 3] = 0;
+            }
+        }
+    }
 }
 
 /// Each pixel's lightness (0 black .. 1 white) as seen on white paper.
@@ -4855,7 +5026,7 @@ mod tests {
                 px[o..o + 3].copy_from_slice(&[110, 110, 110]);
             }
         }
-        let out = lines_of(&px, w, h, 3.0, 0.5, 0.2);
+        let out = lines_of(&px, w, h, 3.0, 0.5, 0.2, 0.0, 0.0, 0.0, 0.0);
         let a = |x: usize, y: usize| out[(y * w + x) * 4 + 3];
         assert!(a(21, 40) > 128, "edge {}", a(21, 40));
         assert_eq!(a(40, 40), 0, "flat inside");
@@ -4866,7 +5037,7 @@ mod tests {
                 px[o..o + 3].copy_from_slice(&[10, 10, 10]);
             }
         }
-        let out = lines_of(&px, w, h, 3.0, 0.5, 0.2);
+        let out = lines_of(&px, w, h, 3.0, 0.5, 0.2, 0.0, 0.0, 0.0, 0.0);
         assert_eq!(out[(40 * w + 40) * 4 + 3], 255, "solid black kept");
     }
 }

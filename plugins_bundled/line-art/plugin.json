@@ -1,0 +1,12 @@
+{
+  "id": "line-art",
+  "version": 1,
+  "name": "Line art reader",
+  "summary": "Extract line art reads the lines with a drawing model: cleaner on pencil, shading and photos",
+  "licence": "MIT",
+  "icon": "icon.png",
+  "engine": "line_art",
+  "model": {"file": "model.onnx", "side": 1024},
+  "files": ["plugin.json", "model.onnx", "LICENSE", "icon.png"],
+  "actions": []
+}
