@@ -10,7 +10,8 @@ const NAMES := {"doctor-utsugi": "Doctor Utsugi"}  # logins shown by another nam
 
 
 static func known() -> PackedStringArray:
-	var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(CACHE)) if FileAccess.file_exists(CACHE) else null
+	var text := FileAccess.get_file_as_string(CACHE) if FileAccess.file_exists(CACHE) else ""
+	var read: Variant = JSON.parse_string(text) if text.strip_edges() != "" else null
 	var who := PackedStringArray()
 	for login: Variant in (read if read is Array else []):
 		who.append(NAMES.get(str(login), str(login)))

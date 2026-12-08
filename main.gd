@@ -784,6 +784,10 @@ func _ready() -> void:
 	started_ms = Time.get_ticks_msec()
 	get_tree().node_added.connect(_guard_new_button)  # every button in a scrolling list, from the start
 	print("PENSTART ready_at_ms=%d" % started_ms)  # the engine's start and the scripts' compiling, before _ready
+	if OS.is_debug_build():  # the QA runner's way in; never in a release build
+		var qa := QaHook.new()
+		qa.main = self
+		add_child(qa)
 	_ready_mark("")
 	x11_driver = DisplayServer.get_name() == "X11"
 	if _keeps_session():
@@ -10940,7 +10944,11 @@ func _run_action(action: String) -> void:
 		"flip_canvas_v": _flip_canvas(false)
 		"merge_visible_new": _merge_visible_new()
 		"flatten": _flatten()
-		"rasterize": _rasterize()
+		"rasterize":
+			if current.kind in ["vector", "image"]:
+				_rasterize()
+			else:
+				_warn("Rasterize works on vector and image layers", "A %s layer is already pixels, or can't be turned into them." % current.kind)
 		"zoom_200": view.zoom_at(canvas_rect.get_center(), 2.0 / view.zoom)
 		"grid": _toggle_grid()
 		"reference_image": _open_reference()
@@ -11031,6 +11039,9 @@ func _run_action(action: String) -> void:
 			if _save_file():
 				_toast("Saved", "check")
 		"sync":
+			if OS.has_feature("play") or not settings.get_value("files", "sync"):
+				_warn("Sync is off", "Turn it on in Settings, under Files." if not OS.has_feature("play") else "This version keeps drawings on the device only.")
+				return
 			if save_in >= 0.0:
 				_autosave()
 			_sync_now()
@@ -11324,7 +11335,7 @@ func _start_engine(plugin: Dictionary, action: Dictionary, input: Image, out: in
 	var w := input.get_width()
 	var h := input.get_height()
 	if plugin["engine"] == "flats":
-		return Upscale.start_flats(input.get_data(), w, h, int(action.get("params", {}).get("gap", 3)))
+		return Upscale.start_flats(input.get_data(), w, h, int(action.get("params", {}).get("gap", 6)))
 	var model: Dictionary = action.get("model", plugin["model"])
 	var weights := FileAccess.get_file_as_bytes(str(plugin["dir"]).path_join(model["file"]))
 	if plugin["engine"] == "matte":
@@ -12684,8 +12695,9 @@ func _pick_symmetry_lines() -> void:
 
 func _set_symmetry_lines(count: int) -> void:
 	if not ruler or ruler.kind != "symmetry":
-		_make_ruler("symmetry", 0)
-	_checkpoint()
+		_make_ruler("symmetry", 0)  # its own undo step
+	else:
+		_checkpoint()
 	ruler.lines = count
 	sym_lines_button.text = "%d line%s" % [ruler.lines, "" if ruler.lines == 1 else "s"]
 	ruler_overlay.queue_redraw()
@@ -14141,6 +14153,11 @@ func _duplicate_layer() -> void:
 	copy.tone_offset = current.tone_offset
 	copy.tone_by_opacity = current.tone_by_opacity
 	copy.clipped = current.clipped
+	copy.alpha_lock = current.alpha_lock
+	copy.reference = current.reference
+	copy.draft = current.draft
+	copy.tint = current.tint
+	copy.folder = current.folder
 	_insert_layer(copy, layers.find(current) + 1)
 	_refresh_layers()
 	_log_op("duplicate_layer")
@@ -14205,12 +14222,15 @@ func _merge_down() -> void:
 	var below := layers[k - 1]
 	if current.kind in ["pose", "folder"] or below.kind in ["pose", "folder"]:
 		print("PENMERGE refused: pose")
+		_warn("3D layers and folders cannot be merged", "Rasterize or extract the lines first, or merge the layers inside the folder.")
 		return
 	if not below.cels.is_empty() or not current.cels.is_empty():
 		print("PENMERGE refused: animated")
+		_warn("Animated layers cannot be merged")
 		return
 	if below.kind != current.kind and below.kind != "raster":
 		print("PENMERGE refused: %s into %s" % [current.kind, below.kind])
+		_warn("A %s layer cannot merge into a %s layer" % [current.kind, below.kind], "Rasterize the layer below first.")
 		return
 	_checkpoint()
 	var merged: Array[Stroke] = below.strokes.duplicate()
@@ -14659,6 +14679,7 @@ func _asks_before_leaving(then: Callable) -> bool:
 ## its tab, and a tab made for the newcomer after it. With every tab taken,
 ## the newcomer takes the shown one's place, as opening did before tabs.
 func _leave_for_new_tab() -> void:
+	_cancel_pixel_xform()  # a transform left open would float over the next drawing
 	if no_drawing:  # nothing to keep: the newcomer gets the first tab
 		no_drawing = false
 		no_drawing_view.visible = false
@@ -14682,6 +14703,7 @@ func _leave_for_new_tab() -> void:
 func _switch_tab(k: int) -> void:
 	if k == tab_index or k < 0 or k >= tab_docs.size():
 		return
+	_cancel_pixel_xform()
 	_finish_inline_text()
 	if save_in >= 0.0:
 		_autosave()  # Android may kill the app with a tab in the back: it is on disk
@@ -14743,6 +14765,8 @@ func _drop_tab(k: int, keep_thumbnail := true) -> void:
 		_refresh_tabs()
 		_layout()
 		return
+	if not pixel_xform.is_empty():
+		_end_pixel_xform()
 	_finish_inline_text()
 	save_in = -1.0  # what was not saved goes with it
 	unsaved = false
@@ -16254,7 +16278,7 @@ func _delete_color_set() -> void:
 func _open_filters() -> void:
 	if current.kind != "raster":
 		print("PENFILTER refused: filters work on raster layers")
-		_hint("Filters work on raster layers: add one with the raster button in the layer panel")
+		_warn("Filters work on raster layers", "Pick a raster layer, or add one with the raster button in the layer panel.")
 		return
 	if modal:
 		modal.close()
@@ -17199,7 +17223,7 @@ func _export_as(format: String, opts := {}) -> void:
 			data = await _frames_zip(stem, {"frames": "png", "frames_jpg": "jpg", "frames_webp": "webp"}[format])
 		"wav":
 			if audio_pcm.is_empty():
-				_hint("No sound to export")
+				_warn("No sound to export", "Add a sound to the animation first (Animation timeline, the sound row).")
 				return
 			data = _wav_bytes(audio_pcm, audio_rate, audio_channels)
 		"csv":
@@ -17265,7 +17289,10 @@ func _export_as(format: String, opts := {}) -> void:
 	format = {"png_mono": "png", "panorama": "png", "jpg_cmyk": "jpg", "booklet": "pdf", "psd_cmyk": "psd", "timelapse_mp4": "mp4", "anim": "avi", "frames": "zip", "frames_jpg": "zip", "frames_webp": "zip", "gif_clear": "gif", "sheet": "zip", "layers": "zip", "xdts": "zip", "apng": "png", "webp_anim": "webp", "comps": "zip", "pages_png": "zip", "pages_jpg": "zip", "slices": "zip"}.get(format, format)  # mp4 is mp4
 	var name := stem + suffix + "." + format
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
-		_write_file(DRAWINGS + "/" + name, data, format)
+		if _write_file(DRAWINGS + "/" + name, data, format):
+			_hint("Exported as %s, in Pawlette's drawings folder" % name)
+		else:
+			_warn("The export could not be saved")
 		return
 	DisplayServer.file_dialog_show("Export " + format.to_upper(), "", name, false, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE,
 			PackedStringArray(["*." + format]), func(ok: bool, paths: PackedStringArray, _filter: int) -> void:
@@ -19233,7 +19260,9 @@ func _preflight() -> void:
 		modal = null
 		if answer.begins_with("page:") and int(answer.trim_prefix("page:")) >= 0:
 			_goto_page(int(answer.trim_prefix("page:"))))
-	var head := "Nothing to fix: ready for print" if found.is_empty() else "%d things to look at%s" % [found.size(), " (the first 12)" if found.size() > 12 else ""]
+	var head := "Nothing to fix: ready for print"
+	if not found.is_empty():
+		head = ("1 thing to look at" if found.size() == 1 else "%d things to look at" % found.size()) + (" (the first 12)" if found.size() > 12 else "")
 	ask.open("Check before printing", head, answers, ui_scale, "cancel")
 	_report_buttons.call_deferred()
 
@@ -22290,6 +22319,8 @@ func _apply_layer_comp(name: String) -> void:
 func _toggle_keys_box() -> void:
 	keys_box.visible = not keys_box.visible
 	_show_keys()
+	if keys_box.visible:
+		_show_in_dock(keys_box)  # it opens under the layer list, out of sight on a tablet
 	_layout.call_deferred()
 	_report_buttons.call_deferred()
 
@@ -22690,6 +22721,9 @@ func _colorize_from_hints() -> void:
 	if hints.get_used_rect().size == Vector2i.ZERO:
 		_hint("Paint a dab of colour in each area first (white for the background), then use this")
 		return
+	if not layers.any(func(l): return l != current and l.visible and not l.strokes.is_empty()):
+		_warn("The dabs go on their own layer, over the line art. Add a new layer, dab colours on it and try again.")
+		return
 	var t0 := Time.get_ticks_msec()
 	var shown := current.visible
 	current.visible = false
@@ -22977,7 +23011,7 @@ func _match_pose_camera() -> void:
 			r = each
 			break
 	if current.kind != "pose" or r == null:
-		_toast("A two or three point perspective ruler first, on a 3D layer", "ruler")
+		_warn("Match to the ruler needs a perspective ruler", "Put a two or three point perspective ruler on the page, select the 3D layer, then try again.")
 		return
 	var c := view.page_size * 0.5
 	var a := r.points[0] - c
@@ -24869,9 +24903,8 @@ func _fill_selection() -> void:
 ## gradient drawn on it after makes a gradient tone.
 func _tone_from_selection() -> void:
 	if not selection.has():
-		_hint("Select the area to tone first")
 		print("PENTONE refused: no selection")
-		_hint("Select an area first")
+		_warn("Select the area to tone first")
 		return
 	var density: float = settings.get_value("canvas", "tone_density")
 	var r := selection.rect
@@ -24913,7 +24946,6 @@ func _set_tone_density(next: float) -> void:
 ## of the selection, as wide as the brush, on a raster layer as one step.
 func _stroke_selection() -> void:
 	if current.kind != "raster" or not selection.has():
-		_warn("Stroking needs a selection and a raster layer")
 		print("PENSELECTION refused: stroke needs a raster layer and a selection")
 		_warn("Stroke selection needs a selection on a raster layer")
 		return
@@ -25065,6 +25097,9 @@ func _pick_colour_lines(from: Control = null) -> void:
 
 func _refresh_colour_lines_button() -> void:
 	if colour_lines_button:
+		var home: Control = fill_box if tool == Tool.FILL and fill_box else taper_box  # the Pen's box is hidden for Fill
+		if colour_lines_button.get_parent() != home:
+			colour_lines_button.reparent(home, false)
 		colour_lines_button.visible = (tool == Tool.PEN and pen_paint.inside_lines) or tool == Tool.FILL
 		colour_lines_button.text = "Lines: " + colour_lines_name()
 	if compact:
@@ -27083,6 +27118,7 @@ func _gamut_at(p: Vector2) -> void:
 
 func _delete_outside() -> void:
 	if current.kind != "raster" or not selection.has():
+		_warn("Delete outside needs a selection on a raster layer")
 		return
 	var img := _layer_image(current)
 	var r := Rect2i(Vector2i.ZERO, img.get_size())
@@ -27093,6 +27129,7 @@ func _delete_outside() -> void:
 ## A layer mask that hides what lies outside the selection.
 func _mask_from_selection(inside := false) -> void:
 	if not selection.has() or current.kind in ["adjust", "frames", "folder"]:
+		_warn("A mask from the selection needs a selection and a layer with a picture" if not selection.has() else "This kind of layer cannot take a mask")
 		return
 	if current.mask == null:
 		_add_mask()
@@ -27224,6 +27261,7 @@ func _brightness_to_opacity() -> void:
 	var img := _layer_image(current)
 	var r := img.get_used_rect()
 	if r.size.x <= 0:
+		_warn("The layer is empty", "Select the layer with the scan or drawing, then try again.")
 		return
 	var region := img.get_region(r)
 	_add_patch(Image.create_from_data(r.size.x, r.size.y, false, Image.FORMAT_RGBA8,
@@ -27232,6 +27270,7 @@ func _brightness_to_opacity() -> void:
 
 func _crop_to_selection() -> void:
 	if not selection.has():
+		_warn("Select the area to keep first", "Crop to selection keeps what the selection covers.")
 		return
 	var r := selection.rect
 	_transform_canvas(Transform2D(0.0, -Vector2(r.position)), Vector2(r.size))

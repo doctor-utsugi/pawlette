@@ -165,7 +165,7 @@ func refresh() -> void:
 	_record.focus_mode = Control.FOCUS_NONE
 	_record.set_meta("ui_name", "Auto_record")
 	_record.icon = UiTheme.icon("square" if main.recording_auto else "circle-dot")
-	_record.text = "Stop (%d steps)" % main.auto_steps.size() if main.recording_auto else "Record"
+	_record.text = ("Stop (1 step)" if main.auto_steps.size() == 1 else "Stop (%d steps)" % main.auto_steps.size()) if main.recording_auto else "Record"
 	_record.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_record.pressed.connect(main._run_action.bind("auto_record"))
 	row.add_child(_record)

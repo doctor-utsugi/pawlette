@@ -79,7 +79,7 @@ func open(s: Settings, scale: float, desktop := false) -> void:
 	_view_cards()
 
 	box = _card("Canvas", "Page")
-	_choice(box, "New page size", "canvas", "page_width", [2480, 2894, 2079, 3000],
+	_choice(box, "New page size", "canvas", "page_width", [2480, 2953, 2150, 3000],
 			["A4", "B4 manga", "B5", "Square"])
 	_choice(box, "Onion skin colours", "canvas", "onion_colors", ["red_blue", "green_purple", "orange_teal", "grey"],
 			["Red / blue", "Green / purple", "Orange / teal", "Grey"], "Before / after")
@@ -470,7 +470,7 @@ func _choice(box: VBoxContainer, text: String, section: String, key: String, val
 	var picked := func(v: Variant) -> void:
 		settings.set_value(section, key, v)
 		if section == "canvas" and key == "page_width":  # sizes come in pairs
-			settings.set_value("canvas", "page_height", [3508, 4096, 2953, 3000][values.find(v)])
+			settings.set_value("canvas", "page_height", [3508, 4169, 3035, 3000][values.find(v)])
 	if values.size() <= SEGMENTS and "".join(PackedStringArray(names)).length() <= SEGMENT_CHARS:
 		_segments(box, text, hint, key, values, names, settings.get_value(section, key), picked)
 		return
