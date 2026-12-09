@@ -51,6 +51,7 @@ var _from_y := 0.0
 var _moved := false
 var _mouse := Vector2.ZERO
 var _mark: Control  # the landing line and the carried bar, drawn over everything
+var external_grip := Callable()  # while sections live in panel frames, their grips move the frames instead
 
 
 func setup(scale: float, bar_height: float) -> void:
@@ -159,6 +160,9 @@ func apply_order(wanted: Array) -> void:
 
 
 func _on_grip_input(e: InputEvent, key: String, grip: Control) -> void:
+	if external_grip.is_valid() and not _sections[key].get_parent() == self:
+		external_grip.call(e, grip, key)
+		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		grip.accept_event()
 		if e.pressed:

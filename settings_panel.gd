@@ -5,13 +5,12 @@ extends Control
 ## A window over a dimmed screen on a desktop; the whole screen in two columns on a tablet.
 
 signal closed
-signal toolbar_requested
-signal shortcuts_requested
-signal pressure_requested
-signal theme_requested
-signal compact_buttons_requested
-signal remote_requested
 signal scale_changed  # a new interface scale picked: it takes a restart
+signal theme_chosen(name: String)
+signal workspace_chosen(name: String)
+signal workspace_saved(name: String)
+signal workspace_export(with_keys: bool)
+signal workspace_import
 
 var settings: Settings
 var ui_scale := 1.0
@@ -21,7 +20,22 @@ const COLUMNS_FROM := 780.0  # dp of room for a second column
 const SEGMENTS := 5  # more values than this, or longer names than SEGMENT_CHARS, open a list
 const SEGMENT_CHARS := 30
 var option_sections: Array = []  # every tool option section there is, as "Tool/Section"
-const SECTION_ICONS := {"View": "eye", "Pen": "pen-tool", "Interface": "layout-dashboard", "Canvas": "file-plus", "Files": "save", "Keys and toolbar": "keyboard"}
+const SECTION_ICONS := {"View": "eye", "Pen": "pen-tool", "Interface": "layout-dashboard", "Canvas": "file-plus", "Files": "save", "Keys": "keyboard", "Toolbars": "layout-grid"}
+## The bars that hold buttons the user picks: [setting, title, what it is]. Each is edited on a page of its own.
+const BARS := [["compact_tools", "Compact toolbar", "What the pill on the left of the compact interface holds, top to bottom."],
+		["compact_buttons", "Compact top buttons", "The round buttons at the top left of the compact interface."],
+		["command_bar", "Command bar", "The buttons in the top bar after the pen's own; those it has no room for are left out from the end."],
+		["quick_access", "Quick access", "The buttons under QUICK ACCESS in the layer dock."],
+		["menu_quick", "Menu quick buttons", "The buttons at the top of the menu, above its sections. Six at most.", 6],
+		["remote_buttons", "Phone buttons", "The buttons the phone remote shows, in this order."]]
+var actions: Dictionary  # action -> name, from main.gd
+var toolbar_items: Array  # [action, icon], from main.gd
+var workspaces_builtin: Array = []
+var workspace_notes: Dictionary = {}  # built-in preset -> what it is for
+var panels: Panels  # where each panel is, for the Panels card
+var remote_urls: Callable  # -> PackedStringArray, while the remote runs
+var pressure: PressurePanel  # the pad on the Pen page, which the pen reaches through main.gd
+var keys: KeysPage
 var _desktop := false
 var _columns := 1
 var _sections: VBoxContainer
@@ -33,7 +47,10 @@ var _weights: Array[int] = []  # rows in each, so the next card goes to the shor
 var _group := ButtonGroup.new()
 var _scroll: ScrollContainer
 var _page_title: Label
-static var _shown := "Pen"  # the section picked last time, opened again
+var _back: Button  # on a page reached from a section, back to it
+var _parent := {}  # page -> the section it was opened from
+var _makers := {}  # page -> [its section, what fills it]
+static var _shown := "Pen"  # the section or page picked last time, opened again
 
 
 func open(s: Settings, scale: float, desktop := false) -> void:
@@ -46,15 +63,21 @@ func open(s: Settings, scale: float, desktop := false) -> void:
 	var room := _frame(view)
 	_columns = 2 if not desktop and room >= COLUMNS_FROM * ui_scale else 1
 
+	_build()
+
+
+## Every section and page, filled from the settings as they are now.
+func _build() -> void:
 	_card("Pen", "Pressure")
 	var box := _last
-	_action(box, "Adjust pen pressure", func() -> void: pressure_requested.emit(), "Open_pressure")
+	pressure = PressurePanel.new()
+	pressure.build(box, settings, ui_scale, self)
 	_choice(box, "Least pressure that inks", "pen", "pressure_floor", [0.0, 0.03, 0.06, 0.1, 0.15], ["Off", "3%", "6%", "10%", "15%"])
 	_choice(box, "Pressure smoothing", "pen", "pressure_smooth", [0.0, 0.3, 0.6, 0.85], ["Off", "Light", "Medium", "Strong"])
 	box = _card("Pen", "Lines")
 	_toggle(box, "Prediction", "pen", "prediction")
 	if OS.get_name() == "Android":
-		_toggle(box, "Front-buffer ink (test)", "pen", "front_ink")
+		_toggle(box, "Instant stroke preview", "pen", "front_ink", "Android draws the line under the pen before Pawlette does: less lag, but it is not the brush, and it changes when the pen lifts")
 	_toggle(box, "Steady fast lines less", "pen", "speed_stab")
 	_choice(box, "Smart smoothing", "pen", "smart_smoothing", [0, 1, 2, 3], ["Off", "Light", "Medium", "Strong"], "After the line, corners kept")
 	_toggle(box, "Vector eraser goes past line ends", "pen", "eraser_pass_t", "Erasing up to a crossing, lines that only end on it don't stop it")
@@ -66,7 +89,6 @@ func open(s: Settings, scale: float, desktop := false) -> void:
 	_toggle(box, "Its brush and size", "pen", "layer_brush")
 
 	box = _card("Interface", "Appearance")
-	_action(box, "Theme", func() -> void: theme_requested.emit(), "Open_themes", str(settings.get_value("interface", "theme")))
 	_scale_row(box)
 	_scale_row(box, "Text size", "text_scale", "Set_text_scale")
 	_choice(box, "Size of buttons and rows", "interface", "control_size", ["compact", "standard", "large"],
@@ -76,6 +98,11 @@ func open(s: Settings, scale: float, desktop := false) -> void:
 	_toggle(box, "Left-handed layout", "interface", "left_handed")
 	_toggle(box, "Side panels slide in and out", "interface", "animations")
 	_toggle(box, "Status line", "interface", "show_hud")
+	_toggle(box, "Show the cycle of a shared key", "interface", "cycle_widget", "A key with several functions shows them, the one it ran marked")
+	_theme_card(_card("Interface", "Theme"))
+	_panels_card(_card("Interface", "Panels"))
+	_page_action(_card("Interface", "Presets"), "Interface presets", "Interface presets", _presets_page,
+			"Back to the defaults, ready-made layouts, yours saved and loaded")
 	_view_cards()
 
 	box = _card("Canvas", "Page")
@@ -110,14 +137,14 @@ func open(s: Settings, scale: float, desktop := false) -> void:
 	if not OS.has_feature("play"):  # the Google Play build cannot ask for the shared storage the sync walks
 		_sync_rows(_card("Files", "Sync"))
 
-	box = _card("Keys and toolbar", "Shortcuts")
-	_preset_picker(box)
-	_action(box, "Keys, pen button and finger taps", func() -> void: shortcuts_requested.emit(), "Open_shortcuts")
-	_action(box, "Phone as remote", func() -> void: remote_requested.emit(), "Open_remote", "", "Shortcut buttons on a phone")
-	box = _card("Keys and toolbar", "Compact interface")
-	_action(box, "Toolbar", func() -> void: toolbar_requested.emit(), "Open_toolbar", "", "Which tools, in what order")
-	_action(box, "Top buttons", func() -> void: compact_buttons_requested.emit(), "Open_compact_buttons", "", "Which commands, in what order")
-	_show(_shown if _pages.has(_shown) else "Pen")
+	keys = KeysPage.new()
+	add_child(keys)
+	keys.build(self)
+	box = _card("Toolbars", "Bars")
+	for bar: Array in BARS.slice(0, 5):
+		_bar_page(box, bar)
+	_remote_card(_card("Toolbars", "Phone as remote"))
+	_open_page(_shown)
 
 
 func _preset_picker(box: VBoxContainer) -> void:
@@ -252,6 +279,16 @@ func _frame(view: Vector2) -> float:
 	var header := HBoxContainer.new()
 	header.custom_minimum_size.y = 44 * ui_scale
 	column.add_child(header)
+	_back = Button.new()
+	_back.icon = UiTheme.icon("chevron-left")
+	_back.focus_mode = Control.FOCUS_NONE
+	_back.custom_minimum_size = Vector2.ONE * (36.0 if _desktop else 46.0) * ui_scale
+	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_back.tooltip_text = "Back"
+	_back.set_meta("ui_name", "Settings_back")
+	_back.visible = false
+	_back.pressed.connect(func() -> void: _show(_parent.get(_shown, "Pen")))
+	header.add_child(_back)
 	_page_title = Label.new()
 	_page_title.theme_type_variation = "Heading"
 	_page_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -310,24 +347,28 @@ func _flat(color: Color, radius: float, pad: float) -> StyleBoxFlat:
 
 
 ## A section: its button down the left and its page, whose cards share the columns.
-func _section(text: String) -> void:
-	var b := Button.new()
-	b.text = text
-	b.icon = UiTheme.icon(SECTION_ICONS.get(text, "settings"))
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.toggle_mode = true
-	b.button_group = _group
-	b.focus_mode = Control.FOCUS_NONE
-	b.clip_text = true
-	b.custom_minimum_size.y = (40.0 if _desktop else 52.0) * ui_scale
-	b.add_theme_stylebox_override("normal", _flat(Color(0, 0, 0, 0), 9, 10))
-	b.add_theme_stylebox_override("hover", _flat(UiTheme.HOVER, 9, 10))
-	b.add_theme_stylebox_override("pressed", _flat(UiTheme.ACCENT, 9, 10))
-	b.add_theme_stylebox_override("hover_pressed", _flat(UiTheme.ACCENT, 9, 10))
-	b.set_meta("ui_name", "Settings_section_" + text.replace(" ", "_"))
-	b.pressed.connect(_show.bind(text))
-	_sections.add_child(b)
-	_buttons[text] = b
+## A page opened from a section (`from`) has no button: a back arrow leads to it.
+func _section(text: String, from := "") -> void:
+	if from == "":
+		var b := Button.new()
+		b.text = text
+		b.icon = UiTheme.icon(SECTION_ICONS.get(text, "settings"))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.toggle_mode = true
+		b.button_group = _group
+		b.focus_mode = Control.FOCUS_NONE
+		b.clip_text = true
+		b.custom_minimum_size.y = (40.0 if _desktop else 52.0) * ui_scale
+		b.add_theme_stylebox_override("normal", _flat(Color(0, 0, 0, 0), 9, 10))
+		b.add_theme_stylebox_override("hover", _flat(UiTheme.HOVER, 9, 10))
+		b.add_theme_stylebox_override("pressed", _flat(UiTheme.ACCENT, 9, 10))
+		b.add_theme_stylebox_override("hover_pressed", _flat(UiTheme.ACCENT, 9, 10))
+		b.set_meta("ui_name", "Settings_section_" + text.replace(" ", "_"))
+		b.pressed.connect(_show.bind(text))
+		_sections.add_child(b)
+		_buttons[text] = b
+	else:
+		_parent[text] = from
 	var page := HBoxContainer.new()
 	page.add_theme_constant_override("separation", roundi(20 * ui_scale))
 	_pages_box.add_child(page)
@@ -341,6 +382,53 @@ func _section(text: String) -> void:
 		page.add_child(stack)
 		_stacks.append(stack)
 		_weights.append(0)
+
+
+## A row that opens a page of its own, made the first time it shows by `fill` (given the page's name).
+func _page_action(box: VBoxContainer, text: String, page: String, fill: Callable, hint := "") -> void:
+	_makers[page] = [_shown_section_of(box), fill]
+	_action(box, text, _open_page.bind(page), "Open_" + page.replace(" ", "_"), "", hint)
+
+
+func _open_page(page: String) -> void:
+	if not _pages.has(page) and _makers.has(page):
+		var stacks := _stacks
+		var weights := _weights
+		_section(page, _makers[page][0])
+		_makers[page][1].call(page)
+		_stacks = stacks
+		_weights = weights
+	_show(page if _pages.has(page) else "Pen")
+
+
+## The section whose page holds this card's rows.
+func _shown_section_of(box: Control) -> String:
+	for k: String in _pages:
+		if _pages[k].is_ancestor_of(box):
+			return k
+	return _shown
+
+
+## Everything made again from the settings (a key set or workspace kept, the remote switched).
+func rebuild() -> void:
+	var at := _scroll.scroll_vertical
+	var shown := _shown
+	for k: String in _pages:
+		_pages[k].queue_free()
+	for b: Button in _buttons.values():
+		b.queue_free()
+	for c in get_children():
+		if c is KeysPage or c is BarPage:
+			c.queue_free()
+	_pages = {}
+	_buttons = {}
+	_parent = {}
+	_makers = {}
+	_group = ButtonGroup.new()
+	_shown = shown
+	_build()
+	await get_tree().process_frame
+	_scroll.scroll_vertical = at
 
 
 ## A titled card in `section`, returned for its rows to go in.
@@ -375,9 +463,12 @@ func _card(section: String, title: String) -> VBoxContainer:
 func _show(section: String) -> void:
 	_shown = section
 	_page_title.text = section
+	var lit: String = _parent.get(section, section)
 	for k: String in _pages:
 		_pages[k].visible = k == section
-		_buttons[k].set_pressed_no_signal(k == section)
+	for k: String in _buttons:
+		_buttons[k].set_pressed_no_signal(k == lit)
+	_back.visible = _parent.has(section)
 	_scroll.scroll_vertical = 0
 
 
@@ -562,3 +653,214 @@ func _action(box: VBoxContainer, text: String, cb: Callable, ui_name: String, va
 			down[0] = e.global_position
 		elif down[0].distance_to(e.global_position) < 8.0 * ui_scale:
 			cb.call())
+
+
+## The app's colours, each theme shown by its own surfaces and accent; a tap
+## builds the interface again in it, and the settings open again after.
+func _theme_card(box: VBoxContainer) -> void:
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", roundi(8 * ui_scale))
+	grid.add_theme_constant_override("v_separation", roundi(8 * ui_scale))
+	var now: String = settings.get_value("interface", "theme")
+	for t: Array in UiTheme.THEMES:
+		var c := UiTheme.theme_colors(t[0])
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_pressed = t[0] == now
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 72) * ui_scale
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = t[0] + (" (dark)" if c["dark"] else "")
+		b.set_meta("ui_name", "Theme_" + t[0])
+		b.pressed.connect(func() -> void:
+			if t[0] != now:
+				theme_chosen.emit(t[0]))
+		var swatch := _Swatch.new()
+		swatch.colors = c
+		swatch.label = t[0]
+		swatch.ui_scale = ui_scale
+		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		swatch.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(5 * ui_scale))
+		b.add_child(swatch)
+		grid.add_child(b)
+	var holder := HBoxContainer.new()
+	holder.add_child(grid)
+	_line(box, holder)
+
+
+## The panels as they are, kept by name and brought back in one tap; the user's own can go.
+## The whole interface kept by name (panels, bars, buttons): back to the defaults, the built-in ones,
+## the user's own saved, and files to take them to another device.
+func _presets_page(page: String) -> void:
+	var own: Array = (settings.get_value("interface", "workspaces") as Dictionary).keys()
+	own.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
+	var now: String = settings.get_value("interface", "workspace")
+	var built := _card(page, "Ready-made")
+	var yours := _card(page, "Yours")
+	if own.is_empty():
+		_line(yours, _words("None saved yet: name the interface as it is now and save it.", ""))
+	var box: VBoxContainer
+	for name: String in workspaces_builtin + own:
+		var mine := name in own and not name in workspaces_builtin
+		box = yours if mine else built
+		var row := _row(box, "Back to the defaults" if name == "Default" else name, "" if mine else workspace_notes.get(name, ""))
+		var use := _value_button("In use" if name == now else ("Reset" if name == "Default" else "Use"), "Workspace_" + name.replace(" ", "_"))
+		use.icon = UiTheme.icon("check" if name == now else "layout-dashboard")
+		use.pressed.connect(func() -> void:
+			workspace_chosen.emit(name)
+			rebuild.call_deferred())
+		row.add_child(use)
+		if mine:
+			var del := _value_button("", "Workspace_delete_" + name.replace(" ", "_"))
+			del.icon = UiTheme.icon("trash-2")
+			del.tooltip_text = "Delete this workspace"
+			del.custom_minimum_size.x = del.custom_minimum_size.y
+			del.pressed.connect(func() -> void:
+				var all: Dictionary = settings.get_value("interface", "workspaces").duplicate(true)
+				all.erase(name)
+				settings.set_value("interface", "workspaces", all)
+				rebuild.call_deferred())
+			row.add_child(del)
+	box = yours
+	var field := LineEdit.new()
+	field.placeholder_text = "Name for the interface as it is now"
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.custom_minimum_size.y = (32.0 if _desktop else 44.0) * ui_scale
+	field.set_meta("ui_name", "Workspace_name")
+	var keep := _value_button("Save", "Workspace_save")
+	keep.icon = UiTheme.icon("save")
+	var save := func() -> void:
+		var name := field.text.strip_edges()
+		if name == "":
+			field.placeholder_text = "Give it a name first"
+			return
+		workspace_saved.emit(name)
+		rebuild.call_deferred()
+	keep.pressed.connect(save)
+	field.text_submitted.connect(func(_t: String) -> void: save.call())
+	var holder := HBoxContainer.new()
+	holder.add_theme_constant_override("separation", roundi(8 * ui_scale))
+	holder.add_child(field)
+	holder.add_child(keep)
+	_line(box, holder)
+	box = _card(page, "Files")
+	var files := HBoxContainer.new()
+	files.add_theme_constant_override("separation", roundi(8 * ui_scale))
+	var with_keys := CheckBox.new()
+	with_keys.text = "Include keys and shortcuts"
+	with_keys.focus_mode = Control.FOCUS_NONE
+	with_keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	with_keys.set_meta("ui_name", "Workspace_with_keys")
+	files.add_child(with_keys)
+	var out := _value_button("Save to file...", "Workspace_export")
+	out.icon = UiTheme.icon("share")
+	out.pressed.connect(func() -> void: workspace_export.emit(with_keys.button_pressed))
+	files.add_child(out)
+	var into := _value_button("Load...", "Workspace_import")
+	into.icon = UiTheme.icon("import")
+	into.pressed.connect(func() -> void: workspace_import.emit())
+	files.add_child(into)
+	_line(box, files)
+
+
+## Every panel and where it is: beside the tools, on the other side, floating over the canvas, or hidden.
+func _panels_card(box: VBoxContainer) -> void:
+	if panels == null:
+		return
+	var ids := ["beside", "other", "floating", "hidden"]
+	var names := ["Beside the tools", "Other side", "Floating", "Hidden"]
+	for id: String in panels.all_ids():
+		if not panels.frames.has(id):
+			continue
+		var now: String = "hidden" if panels.hidden(id) else {"strip": "beside", "other": "other", "floating": "floating"}.get(panels.where(id), "hidden")
+		var row := _row(box, panels.title_of(id))
+		var pick := OptionButton.new()
+		pick.focus_mode = Control.FOCUS_NONE
+		pick.set_meta("ui_name", "Panel_place_" + id.replace("/", "_"))
+		for k in names.size():
+			pick.add_item(names[k], k)
+		pick.select(ids.find(now))
+		pick.item_selected.connect(func(k: int) -> void:
+			var to: String = ids[k]
+			if to == "hidden":
+				panels.hide_module(id)
+			else:
+				panels.move(id, {"beside": "strip", "other": "other"}.get(to, "floating"), -1, Vector2(120, 120) * ui_scale))
+		row.add_child(pick)
+	var reset := _value_button("Put every panel back", "Panels_reset")
+	reset.icon = UiTheme.icon("rotate-ccw")
+	reset.pressed.connect(func() -> void:
+		panels.reset()
+		rebuild.call_deferred())
+	_row(box, "Drag a panel by its grip to move it", "Drop it on a side to dock it there, or on the canvas to float it").add_child(reset)
+
+
+## The phone remote: on or off, where the phone opens it, and its buttons.
+func _remote_card(box: VBoxContainer) -> void:
+	var on: bool = settings.get_value("interface", "remote")
+	var b := SwitchButton.of(on, (Vector2(42, 24) if _desktop else Vector2(54, 32)) * ui_scale)
+	b.set_meta("ui_name", "Remote_power")
+	b.toggled.connect(func(v: bool) -> void:
+		settings.set_value("interface", "remote", v)
+		rebuild.call_deferred())  # again, now with the address
+	_row(box, "Phone as remote", "A phone on the same Wi-Fi opens a page of shortcut buttons; each tap acts here. Nothing leaves your network.").add_child(b)
+	if on:
+		var urls: PackedStringArray = remote_urls.call() if remote_urls.is_valid() else PackedStringArray()
+		if urls.is_empty():
+			_row(box, "No local network found", "Join a Wi-Fi network first")
+		else:
+			var row := _row(box, "On the phone, open", "\n".join(urls))
+			var qr := TextureRect.new()
+			qr.texture = _qr(urls[0])
+			qr.custom_minimum_size = Vector2(120, 120) * ui_scale
+			qr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			qr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			qr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			qr.set_meta("ui_name", "Remote_url")
+			row.add_child(qr)
+	_bar_page(box, BARS[5])
+
+
+## A row opening the page where one bar's buttons are picked and put in order.
+func _bar_page(box: VBoxContainer, bar: Array) -> void:
+	_page_action(box, bar[1], bar[1], func(page: String) -> void:
+		var editor := BarPage.new()
+		editor.most = bar[3] if bar.size() > 3 else 0
+		add_child(editor)
+		editor.build(self, page, bar[0], bar[2]))
+
+
+## The address as a QR code, a white margin round it so phones read it.
+static func _qr(text: String) -> Texture2D:
+	var code: Dictionary = Formats.qr(text)
+	if code.is_empty():
+		return null
+	var n: int = code["size"]
+	var dark: PackedByteArray = code["dark"]
+	var img := Image.create(n + 8, n + 8, false, Image.FORMAT_L8)
+	img.fill(Color.WHITE)
+	for y in n:
+		for x in n:
+			if dark[y * n + x]:
+				img.set_pixel(x + 4, y + 4, Color.BLACK)
+	return ImageTexture.create_from_image(img)
+
+
+class _Swatch:
+	extends Control
+
+	var colors := {}
+	var label := ""
+	var ui_scale := 1.0
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, colors["dock"])
+		draw_rect(r, colors["edge"], false, 1.0)
+		var s := ui_scale
+		draw_rect(Rect2(Vector2(6, 6) * s, Vector2(size.x - 12 * s, 14 * s)), colors["button"])
+		draw_rect(Rect2(Vector2(6, 6) * s, Vector2(size.x * 0.45, 14 * s)), colors["accent"])
+		draw_rect(Rect2(Vector2(6 * s, 24 * s), Vector2(size.x - 12 * s, 8 * s)), colors["inset"])
+		draw_string(get_theme_default_font(), Vector2(6 * s, size.y - 8 * s), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - 12 * s, roundi(13 * s), colors["text"])

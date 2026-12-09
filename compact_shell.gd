@@ -248,7 +248,7 @@ func refresh_tools() -> void:
 			_name_under(b, sub.title)
 		elif icons.has(action):
 			b = _flat(main.ACTIONS.get(action, action.capitalize()), icons[action], "C_" + action, _on_tool.bind(action))
-			b.toggle_mode = main.TOOL_ACTIONS.has(action) or action == "eyedropper"
+			b.toggle_mode = main.TOOL_ACTIONS.has(action) or main.PEN_KINDS.has(action) or action == "eyedropper"
 		else:
 			continue
 		tool_box.add_child(b)
@@ -299,7 +299,7 @@ func _lit_entry() -> String:
 	if sub and _tool_buttons.has("sub:" + sub.title):
 		return "sub:" + sub.title
 	for action: String in _tool_buttons:
-		if main.TOOL_ACTIONS.get(action, -1) == t:
+		if main.action_lit(action):
 			return action
 	return ""
 
@@ -805,15 +805,14 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 			b.set_meta("tint", box)
 	else:
 		row.add_theme_constant_override("separation", 0)
-	var holder := Control.new()  # square for every document; the page's shape sits in its middle
+	var holder := Control.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.custom_minimum_size = Vector2(side, side)
 	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(holder)
-	var frame := Panel.new()
+	var frame := Panel.new()  # square whatever the page's shape: the thumbnail fits the page inside it
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.size = LayerThumb.fit(main.view.page_size, Vector2(side, side))
-	frame.position = ((Vector2(side, side) - frame.size) * 0.5).round()
+	frame.size = Vector2(side, side)
 	var fbox := StyleBoxFlat.new()
 	fbox.bg_color = main.view.paper
 	fbox.border_color = UiTheme.ACCENT if on else UiTheme.EDGE
@@ -987,7 +986,7 @@ func _on_tool(action: String) -> void:
 		refresh_state()
 		return
 	main._hint(main.ACTIONS.get(action, action))
-	if main.TOOL_ACTIONS.has(action) and main.TOOL_ACTIONS[action] == main.tool:
+	if main.action_lit(action):
 		main._toggle_tool_drawer()  # the tool in use again: its brushes and options
 		return
 	# From the bar the next touch on the page picks (there is no hover under a finger on the bar).
@@ -1096,7 +1095,8 @@ func _flat(tip: String, icon_name: String, ui_name: String, cb: Callable) -> But
 	b.set_meta("ui_name", ui_name)
 	if cb.is_valid():
 		b.pressed.connect(cb)
-	b.mouse_entered.connect(func() -> void: main._hint_name(tip))
+	if not ui_name in main.QUIET_TAPS:
+		b.mouse_entered.connect(func() -> void: main._hint_name(tip))
 	return b
 
 

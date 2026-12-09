@@ -797,6 +797,8 @@ func _ensure_bake(s: Stroke) -> void:
 	var area := s.bounds.grow(s.ink_margin() + 4.0).intersection(Rect2(Vector2.ZERO, Vector2(_page)).grow(4.0))  # what is off the page is never shown
 	if area.size == Vector2.ZERO:
 		area = Rect2(s.bounds.position, Vector2.ONE)
+	# On whole pixels: a bake laid at a fraction of one is resampled, its edge blurred against the wet stroke's.
+	area = Rect2(area.position.floor(), area.end.ceil() - area.position.floor())
 	var vp := _new_bake(area, 1.0)
 	_bakes_held.append([weakref(s), weakref(self), vp.size.x * vp.size.y])
 	_bake_px += vp.size.x * vp.size.y

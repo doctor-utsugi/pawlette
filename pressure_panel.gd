@@ -1,17 +1,11 @@
 class_name PressurePanel
-extends Control
+extends RefCounted
 
-## CSP's "Adjust pen pressure detection level": the user draws a few lines in
-## a pad with their usual strength, and the pen's pressure curve is fitted so
-## that their usual firm press gives the full width. Every pen differs (the XP-Pen tops out near 0.4 at an
-## ordinary press), and a hand that never reaches full width draws lines that
-## never swell. The curve then applies to every brush, before the brush's own,
-## and can be shaped by hand in the editor under the pad.
+## CSP's "Adjust pen pressure detection level": lines drawn in a pad fit the pen's pressure curve
+## so the user's usual firm press gives full width (pens differ; the XP-Pen tops out near 0.4).
 ##
 ## The pen reaches the pad through main.gd (pen_down/move/up below): the pen
 ## channel feeds the page, not the GUI.
-
-signal closed
 
 var settings: Settings
 var ui_scale := 1.0
@@ -21,102 +15,56 @@ var _lines: Array = []  # of [PackedVector2Array, PackedFloat32Array (raw pressu
 var _drawing := false
 
 
-func open(s: Settings, scale: float) -> void:
+func build(box: VBoxContainer, s: Settings, scale: float, host: SettingsPanel) -> void:
 	settings = s
 	ui_scale = scale
-	position = Vector2.ZERO
-	size = get_viewport_rect().size
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.45)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dim)
-	var panel := PanelContainer.new()
-	add_child(panel)
-	var box := VBoxContainer.new()
-	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER  # a column in the middle, as the settings
-	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	panel.add_child(box)
-	var title := Label.new()
-	title.text = "Adjust pen pressure"
-	title.theme_type_variation = "Heading"
-	box.add_child(title)
-	var how := Label.new()
-	how.text = "Draw a few lines here with your usual strength: some light, some firm.\nThe curve below follows; shape it by hand if you like."
-	how.add_theme_color_override("font_color", UiTheme.DIM)
-	box.add_child(how)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", roundi(8 * ui_scale))
+	stack.add_child(host._words("Adjust pen pressure", "Draw a few lines in the pad with your usual strength, some light, some firm: the curve follows. Across: how hard the pen presses; up: how much of the brush that gives."))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(10 * ui_scale))
+	stack.add_child(row)
 	pad = Control.new()
-	pad.custom_minimum_size = Vector2(520, 220) * ui_scale
+	pad.custom_minimum_size = Vector2(160, 160) * ui_scale
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pad.set_meta("ui_name", "Pressure_pad")
 	pad.draw.connect(_draw_pad)
 	pad.clip_contents = true
-	box.add_child(pad)
-	var row := HBoxContainer.new()
-	box.add_child(row)
+	row.add_child(pad)
 	editor = CurveEditor.new()
-	editor.custom_minimum_size = Vector2(200, 200) * ui_scale
+	editor.custom_minimum_size = Vector2(160, 160) * ui_scale
 	editor.handle = 12.0 * ui_scale
 	editor.curve = CubicCurve.from_string(settings.get_value("pen", "pressure_curve"))
 	editor.set_meta("ui_name", "Pressure_curve")
-	editor.changed.connect(func(_c: CubicCurve) -> void: pad.queue_redraw())
+	editor.changed.connect(func(_c: CubicCurve) -> void: _keep())
 	row.add_child(editor)
-	var side := VBoxContainer.new()
-	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(side)
-	var note := Label.new()
-	note.text = "Across: how hard the pen presses.\nUp: how much of the brush that gives."
-	note.add_theme_color_override("font_color", UiTheme.DIM)
-	side.add_child(note)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", roundi(8 * ui_scale))
+	stack.add_child(buttons)
 	for b in [["Clear the pad", "eraser", func() -> void:
 				_lines.clear()
 				pad.queue_redraw(), "Pressure_clear"],
 			["Straight (as the pen reports)", "slash", func() -> void:
 				editor.curve = CubicCurve.from_string("0,0;1,1;")
 				editor.queue_redraw()
-				pad.queue_redraw(), "Pressure_reset"]]:
-		var btn := Button.new()
-		btn.text = b[0]
+				_keep(), "Pressure_reset"]]:
+		var btn := host._value_button(b[0], b[3])
 		btn.icon = UiTheme.icon(b[1])
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.set_meta("ui_name", b[3])
-		btn.pressed.connect(b[2])
-		side.add_child(btn)
-	var bottom := HBoxContainer.new()
-	box.add_child(bottom)
-	for b in [["Cancel", "x", close, "Pressure_cancel"], ["Use this curve", "check", _save, "Pressure_done"]]:
-		var btn := Button.new()
-		btn.text = b[0]
-		btn.icon = UiTheme.icon(b[1])
-		btn.focus_mode = Control.FOCUS_NONE
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.set_meta("ui_name", b[3])
 		btn.pressed.connect(b[2])
-		bottom.add_child(btn)
-	await get_tree().process_frame
-	panel.reset_size()
-	UiTheme.place(self, panel, "page")
+		buttons.add_child(btn)
+	host._line(box, stack)
 
 
-func close() -> void:
-	closed.emit()
-	queue_free()
-
-
-func _save() -> void:
+func _keep() -> void:
 	settings.set_value("pen", "pressure_curve", editor.curve.to_string_krita())
 	print("PENPRESSURE curve=%s" % editor.curve.to_string_krita())
-	close()
-
-
-func _gui_input(_e: InputEvent) -> void:
-	accept_event()  # modal: nothing reaches the page while it is open
+	pad.queue_redraw()
 
 
 ## Whether a pen at this screen point is for the pad.
 func takes(p: Vector2) -> bool:
-	return pad != null and pad.get_global_rect().has_point(p)
+	return is_instance_valid(pad) and pad.is_visible_in_tree() and pad.get_global_rect().has_point(p)
 
 
 func pen_down(p: Vector2, pressure: float) -> void:
@@ -161,12 +109,12 @@ func _fit() -> void:
 	var firm := clampf(peaks[peaks.size() / 2], 0.1, 0.97)
 	editor.curve = CubicCurve.from_string("0,0;%.3f,0.5;%.3f,0.95;1,1;" % [firm * 0.5, firm])
 	editor.queue_redraw()
-	pad.queue_redraw()
+	_keep()
 
 
 func _draw_pad() -> void:
 	pad.draw_rect(Rect2(Vector2.ZERO, pad.size), Color(1, 1, 1))
-	pad.draw_rect(Rect2(Vector2.ZERO, pad.size), UiTheme.DIM, false, 1.0)
+	pad.draw_rect(Rect2(Vector2.ZERO, pad.size), UiTheme.EDGE, false, 1.0)
 	var widest := 18.0 * ui_scale
 	for line in _lines:
 		var pts: PackedVector2Array = line[0]

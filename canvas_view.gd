@@ -30,6 +30,12 @@ var paper_shown := true:
 		if _checker:
 			_checker.visible = not v
 		queue_redraw()
+## The paper is in the picture of the layers under the current one (main's stack cache): not drawn twice.
+var paper_cached := false:
+	set(v):
+		if v != paper_cached:
+			paper_cached = v
+			queue_redraw()
 var _checker: Node2D
 var zoom := 1.0
 var angle := 0.0
@@ -183,7 +189,7 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var page := Rect2(Vector2.ZERO, page_size)
-	if paper_shown:
+	if paper_shown and not paper_cached:
 		draw_rect(page, paper)  # under every layer, which are all transparent
 	if facing:
 		var other := Rect2(Vector2(page_size.x * facing_side, 0.0), page_size)

@@ -96,6 +96,44 @@ zeroed where unknown) and returning `1x3x512x512` in -1..1.
 (`user://ai_image.cfg`), never from the manifest. `local_ai.gd` builds an inpaint graph of
 stock nodes and takes the result from the server's temp folder.
 
+## The palette engine
+
+`palette` works out colours on the device from the colour in use, with no model and no files.
+Its actions take no `input` (or `"input": "none"`) and these `params`, all optional: `count`
+(2-16, 5), `harmony` (`analogous`, `complementary`, `triad`, `split` or `random`, the default),
+`spread` in degrees (0-180, 30), `keep_base` (true: the first colour is the one in use) and
+`seed` (the same seed gives the same colours; without one each run differs).
+`Plugins.run_palette(params, base)` returns the colours.
+
+## Panels
+
+A manifest may add `panels`, at most 8, each `{"id", "title", "icon"?, "items"}` with 1-32
+items:
+
+| Kind | Fields |
+|---|---|
+| `action` | `action` (one of the plugin's own action ids), `label`? |
+| `slider` | `key`, `label`, `min`, `max`, `step`, `default` |
+| `toggle` | `key`, `label`, `default` (bool) |
+| `choice` | `key`, `label`, `options` (strings), `default` (one of them) |
+| `colors` | `from` (one of the plugin's own actions), `label`?; `palette` plugins only |
+
+```json
+"panels": [{"id": "random", "title": "Palette", "icon": "palette", "items": [
+  {"kind": "slider", "key": "count", "label": "Colours", "min": 2, "max": 16, "step": 1, "default": 5},
+  {"kind": "choice", "key": "harmony", "label": "Harmony", "options": ["analogous", "triad", "random"], "default": "random"},
+  {"kind": "action", "action": "shuffle"},
+  {"kind": "colors", "from": "shuffle"}]}]
+```
+
+- A widget's `key` is `[a-z_][a-z0-9_]*`, used by one widget only, and never `out_scale`, `model`
+  or `prompt`.
+- Values are kept in `settings.cfg`, section `plugin_settings`, key the plugin id
+  (`Plugins.widget_values`).
+- Before a run, `Plugins.merged_params` lays only the declared keys over the action's `params`,
+  clamped to the widget's range and step again.
+- `plugin_panel.gd` builds a panel's body. No plugin code runs in it.
+
 ## Switching off
 
 A plugin switched off stays on disk but adds nothing: only `Plugins.enabled()` is hooked into

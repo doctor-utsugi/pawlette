@@ -249,7 +249,7 @@ static func _preset_list() -> Array[Brush]:
 		# Their width along pressure is CSP's own, measured on the tablet by
 		# playing the same strokes into both apps (tools/penreplay): the
 		# curves pass through the widths CSP gave at each pressure.
-		Brush.new("G-pen", 10.0, 0.0, "0,0;0.16,0.19;0.45,0.54;0.71,0.84;0.95,1;1,1;").steadied(4),  # thin to bold, full a little before full pressure
+		Brush.new("G-pen", 10.0, 0.0, "0,0;0.16,0.19;0.45,0.54;0.71,0.84;0.95,1;1,1;").steadied(1.5),  # thin to bold, full a little before full pressure; steadied as CSP's at 15
 		Brush.new("Real G-pen", 9.0, 0.0, "0,0;0.31,0.177;0.59,0.392;0.81,0.67;1,0.84;").steadied(0.5),  # thin under a light hand, swells late
 		Brush.new("Mapping pen", 3.5, 0.0, "0,0;0.31,0.24;0.59,0.48;0.81,0.76;0.95,0.97;1,1;").steadied(4),  # fine, nearly even along pressure
 		Brush.new("Fine", 4.0, 0.15, "0,0;0.6,0.35;1,1;").steadied(4),  # stays fine

@@ -10,19 +10,21 @@ const PATH := "user://settings.cfg"
 const DEFAULTS := {
 	"rate": {"day": "", "days": 0, "saves": 0, "asks": 0, "after": 0},  # see rate_prompt.gd
 	"interface": {
+		"keys_asked": false,  # the first launch asked which app's keys to use (KeysWelcome)
 		"launches": 0,  # how many times the app has started: the desktop asks for support every SUPPORT_EVERY
 		"support_never": false,  # "Don't show this again" on that ask
 		"recent_materials": [],  # [name, path, category] of the materials last used, newest first
 		"theme": "Pearl",  # the app's colours: a name from UiTheme.THEMES
 		"left_handed": false,  # tools on the right, layers and colours on the left
 		"show_hud": false,
+		"cycle_widget": true,  # a key with several actions shows them as it goes through them
 		"ui_scale": 1.0,  # on top of the screen's density and UI_BASE_SCALE: 1 is the interface's normal size
 		"text_scale": 1.0,  # the letters alone; 1 is already larger on a desktop (UiTheme.DESKTOP_TEXT)
 		"ui_scale_rebased": false,  # ui_scale saved before UI_BASE_SCALE existed has been converted
 		"control_size": "standard",  # buttons and rows: "compact" (31 dp), "standard" (40) or "large" (48); applies on restart
 		"ui_mode": "studio",  # "compact" (CSP's simple mode) or "studio" (docked panels)
 		# CSP's simple mode, tool for tool, and the ruler.
-		"compact_tools": ["pen", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper", "mixer"],
+		"compact_tools": ["pen", "pencil_tool", "brush_tool", "eraser", "select", "marquee", "fill", "shape", "eyedropper"],
 		"compact_buttons": ["export", "tool_help", "fit", "flip_view"],  # the compact shell's round buttons at the top left
 		"radial_menu": ["undo", "redo", "pen", "eraser", "eyedropper", "fill", "flip_view", "fit"],  # clockwise from the top
 		"remote": false,  # the phone remote (remote_control.gd), off until turned on
@@ -31,6 +33,7 @@ const DEFAULTS := {
 		# CSP's command bar, in the studio top bar. Clear layer left it (10 Oct 2026): its eraser
 		# icon read as the eraser tool, and it wipes the layer.
 		"command_bar": ["save", "gallery", "export", "select_all", "deselect", "flip_view"],
+		"menu_quick": ["settings", "shortcuts", "save", "gallery", "export", "adjust_pressure"],  # the top of the menu, six at most
 		"quick_access": ["undo", "redo", "add_layer", "duplicate_layer", "merge_down", "clear_layer", "flip_view", "fill"],
 		"auto_actions": {},  # name: the action names it runs, in order (see QuickDock)
 		"animations": true,  # the side docks slide in and out
@@ -45,6 +48,7 @@ const DEFAULTS := {
 		"tools_width": 0.0,  # the tools side's width as dragged (0: as wide as it needs)
 		"layers_width": 0.0,  # the layer dock's, likewise  # the share of the tools side the colours take, as dragged (0: as the layout fits)
 		"layout": "auto",  # "tablet", "desktop" (menu bar, docked panels) or "auto": desktop off mobile
+		"panel_layout": {},  # where each panel module sits: the columns, floating, hidden (see panels.gd)
 		"workspaces": {},  # CSP's workspaces the user kept: name -> the interface keys and folded sections (see main.gd's WORKSPACE_KEYS)
 		"workspace": "",  # the one last brought back or saved, shown picked
 		"dock_order": [],  # the right dock's sections, by key, as the user arranged them
@@ -57,6 +61,8 @@ const DEFAULTS := {
 		"alt": "eyedropper",
 		"ctrl": "select",
 		"ctrl_shift": "pick_layer",
+		"ctrl_alt": "resize_brush",  # CSP's: a sideways drag sizes the brush
+		"alt_shift": "none",
 		"shift": "none",
 	},
 	"pen": {
@@ -64,10 +70,11 @@ const DEFAULTS := {
 		"layer_brush": true,  # and the brush and its size
 		"colouring_clip": false,  # the colouring brush trimmed at lines (its "Lines:" menu); off, it paints freely
 		"prediction": true,
+		"kind_brushes": {},  # the pen's tools (main.PEN_KINDS): the last brush each one used
 		"front_ink": false,  # experimental, Android: the wet stroke drawn in the front buffer
 		"palm_rejection": true,  # fingers leave the page alone while the pen draws
 		"stab_mode_smooth": false,  # the move from the old default ("average") to "smooth" done once
-		"stab_mode": "smooth",  # the stabilizer: "smooth" (follows the pen's speed), "average" or "string" (the ink pulled behind the pen)
+		"stab_mode": "follow",  # the stabilizer: "follow" (the line's end settles behind the pen), "smooth" (CSP's lag, measured), "average" or "string"
 		"finger_gestures": true,  # pan, pinch and turn with two fingers
 		"turn_lock": false,
 		"smart_shape": true,  # CSP 5.0's Smart Shape: a stroke held still at its end becomes a line, ellipse or polygon
@@ -202,8 +209,8 @@ const DEFAULTS := {
 		"Ctrl+Shift+D": "reselect",
 		"Ctrl+Shift+I": "invert_selection",
 		# Tools.
-		"P": "pen",
-		"B": "brush_tool",
+		"P": "pen,pencil_tool",  # CSP's: a press more goes to the next tool on the key
+		"B": "brush_tool,airbrush_tool,decoration_tool",
 		"J": "airbrush_tool",
 		"V": "select",
 		"O": "select",
@@ -307,7 +314,9 @@ func _migrate() -> void:
 		"compact_tools": [["pen", "eraser", "select", "fill", "shape", "ruler", "text", "eyedropper"],
 				["pen", "eraser", "select", "fill", "shape", "ruler", "eyedropper"],
 				["pen", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper", "mixer", "ruler"],
-				["pen", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper"]],  # the mixer back, 27 Nov
+				["pen", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper"],  # the mixer back, 27 Nov
+				["pen", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper", "mixer"],  # Pencil and Brush tools, 9 Dec
+				["pen", "pencil_tool", "brush_tool", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper", "mixer"]],  # no mixer or transform, 9 Dec
 		"compact_buttons": [["gallery", "export", "fit", "flip_view"]],  # the gallery moved to the top right, 10 Oct 2026
 		"command_bar": [["save", "gallery", "export", "select_all", "deselect", "clear_layer"]],
 	}
@@ -348,21 +357,26 @@ func key_bindings() -> Dictionary:
 
 
 ## Binds `chord` to `action`, dropping whatever chord the action had before.
-func bind_key(action: String, chord: String) -> void:
+## Shared, the chord keeps its actions too and each press runs the next.
+func bind_key(action: String, chord: String, shared := false) -> void:
 	var bound := key_bindings()
-	for old in bound:
-		if bound[old] == action:
-			_cfg.set_value("keys", old, "")
+	for old: String in bound:
+		var list := actions_for(old)
+		if action in list:
+			list.remove_at(list.find(action))
+			_cfg.set_value("keys", old, ",".join(list))
 	if chord != "":
-		_cfg.set_value("keys", chord, action)
+		var list := actions_for(chord) if shared else PackedStringArray()
+		list.append(action)
+		_cfg.set_value("keys", chord, ",".join(list))
 	_cfg.save(_path)
 	changed.emit("keys", chord)
 
 
 func chord_for(action: String) -> String:
 	var keys := key_bindings()
-	for chord in keys:
-		if keys[chord] == action:
+	for chord: String in keys:
+		if action in keys[chord].split(","):
 			return chord
 	return ""
 
@@ -387,11 +401,14 @@ func default_chord_for(action: String) -> String:
 	return ""
 
 
-## The action a chord runs now, or "".
-func action_for(chord: String) -> String:
-	return key_bindings().get(chord, "")
+## The actions a chord runs now, in the order its presses go through them.
+func actions_for(chord: String) -> PackedStringArray:
+	return String(key_bindings().get(chord, "")).split(",", false)
 
 
+const PAWLETTE_OWN_KEYS := ["Q", "Shift+Q", "Ctrl+Shift+S"]  # the default keys CSP has not: the palettes and sync
+## The modifier keys a key set changes from the defaults (Krita sizes the brush with Shift held).
+const PRESET_MODIFIERS := {"Krita": {"shift": "resize_brush"}}
 const DEFAULT_PRESET := "Default"  # DEFAULTS["keys"]: Clip Studio Paint's, with Pawlette's own
 const CUSTOM_PRESET := "Custom"  # keys that are no set's
 ## Other sets, by the app their keys come from, onto the actions Pawlette
@@ -440,7 +457,7 @@ const KEY_PRESETS := {
 		"Ctrl+Z": "undo", "Ctrl+Shift+Z": "redo", "Ctrl+C": "copy", "Ctrl+X": "cut", "Ctrl+V": "paste",
 		"Delete": "clear_pixels", "Shift+Backspace": "fill_selection", "Ctrl+T": "transform_pixels",
 		"Ctrl+A": "select_all", "Ctrl+Shift+A": "deselect", "Ctrl+Shift+D": "reselect", "Ctrl+Shift+I": "invert_selection",
-		"B": "brush_tool", "E": "eraser", "F": "fill", "Ctrl+R": "marquee", "T": "select", "P": "eyedropper",
+		"B": "brush_tool", "E": "transparent_color", "F": "fill", "Ctrl+R": "marquee", "T": "select", "P": "eyedropper",  # Krita has no eraser tool: E makes the brush erase
 		"X": "swap_colors", "BracketRight": "size_up", "BracketLeft": "size_down", "O": "opacity_up", "I": "opacity_down",
 		"F6": "brush_settings",
 		"Ctrl+Equal": "zoom_in", "Ctrl+Minus": "zoom_out", "Ctrl+0": "actual", "2": "fit", "M": "flip_view",
@@ -456,8 +473,17 @@ const KEY_PRESETS := {
 ## Every key set to pick from, name -> chord -> action: the default ({}), the other apps', the user's own.
 func all_key_presets() -> Dictionary:
 	var out := {DEFAULT_PRESET: {}}
+	out["Clip Studio Paint"] = csp_keys()
 	out.merge(KEY_PRESETS)
 	out.merge(get_value("interface", "key_presets"))
+	return out
+
+
+## Clip Studio Paint's own keys: the defaults without what Pawlette adds to them.
+static func csp_keys() -> Dictionary:
+	var out: Dictionary = DEFAULTS["keys"].duplicate()
+	for chord: String in PAWLETTE_OWN_KEYS:
+		out.erase(chord)
 	return out
 
 
@@ -485,6 +511,23 @@ func choose_key_preset(name: String) -> void:
 		own[kept] = key_bindings()
 		set_value("interface", "key_presets", own)
 	use_key_preset(sets[name])
+	_use_preset_modifiers(name)
+
+
+## A set's modifier keys, on the chords it names: only where the user has not set them their own way.
+func _use_preset_modifiers(name: String) -> void:
+	var chords := {}
+	for set_name: String in PRESET_MODIFIERS:
+		chords.merge(PRESET_MODIFIERS[set_name])
+	for chord: String in chords:
+		var now: String = get_value("modifiers", chord)
+		var stock := [DEFAULTS["modifiers"][chord]]
+		for set_name: String in PRESET_MODIFIERS:
+			stock.append(PRESET_MODIFIERS[set_name].get(chord, ""))
+		if now in stock:
+			_cfg.set_value("modifiers", chord, PRESET_MODIFIERS.get(name, {}).get(chord, DEFAULTS["modifiers"][chord]))
+	_cfg.save(_path)
+	changed.emit("modifiers", "")
 
 
 ## The bindings as `preset` has them, every other key left free; {} for the defaults.

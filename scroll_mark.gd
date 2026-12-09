@@ -21,7 +21,9 @@ func _process(_delta: float) -> void:
 	if target == null or not is_instance_valid(target):
 		queue_free()
 		return
-	visible = target.is_visible_in_tree()
+	var over: Variant = get_tree().current_scene.get("modal") if get_tree().current_scene else null
+	var covered: bool = is_instance_valid(over) and over is Control and not (over as Control).is_ancestor_of(target)
+	visible = target.is_visible_in_tree() and not covered  # drawn above everything, so not above a panel in front of its list
 	if not visible:
 		return
 	var bar := target.get_v_scroll_bar()

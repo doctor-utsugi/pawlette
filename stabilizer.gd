@@ -7,31 +7,31 @@ extends RefCounted
 ## on to where it lifted, so stabilizing never shortens a stroke.
 
 const WINDOW_PER_LEVEL := 4  # samples averaged per strength level, when the samples carry no time
-## How quickly the filter's speed estimate follows the pen, in Hz. The filter's authors use 1; at
-## that a stroke's first tenth of a second trailed half as far again as CSP's, the speed still
-## catching up with the hand.
-static var SPEED_CUTOFF := 4.0
 const MS_PER_LEVEL := 12.0  # the average's window per strength level, in time: the same at any sample rate
+## "smooth" is CSP's stabilization, measured on the tablet against CSP's G-pen at 5, 15 and 30 with
+## the same S and U strokes at three speeds: two low-pass stages in a row whose time constant grows
+## with the setting, and which take hold over the stroke's first stretch. A level here is CSP's 10.
+const TAU_BASE_MS := 4.0
+const TAU_PER_LEVEL_MS := 12.0
+const RAMP_PER_LEVEL_MS := 83.0
 
 var strength := 0.0  # 0 is off; whole steps from the button, tenths from its fine slider, up to 10
 ## "average": each point the mean of the last samples (the line lags and
 ## cuts corners as it grows); "string": the ink pulled behind the pen on a
-## string, moving only when the pen is further than the string's length
-## (Krita's and CSP's smooth stabilizing: clean lines that keep their shape);
-## "smooth": smoothing that follows the pen's speed (the One Euro filter),
-## strong while the pen goes slowly, where the hand's tremor shows, and
-## light when it goes fast, where lag is what shows. An average over a span
-## of time lags the same at every speed and, shorter than the tremor's own
-## period (a tenth of a second), leaves it in.
+## string, moving only when the pen is further than the string's length;
+## "smooth": CSP's own (see TAU_BASE_MS): the ink trails the pen by a time,
+## so a quick curve comes out rounder and tighter, as it does in CSP.
+## "follow": the ink reaches the pen at once and its last stretch settles behind it, each point the
+## mean of the samples around it in time (before and after), so it steadies without trailing.
 var mode := "smooth"
+const FOLLOW_MS_PER_LEVEL := 32.0  # "follow": the window's half width per level, in ms (16 left a 9 Hz tremor at 3)
+var _follow: Array = []  # "follow": [position, pressure, time] of the samples still needed
+var _follow_done := 0  # the first of them not yet put down for good
+var _follow_t0 := 0.0
 var _euro := Vector2.INF  # the smoothed position so far
-var _euro_1 := Vector2.ZERO  # its first stage (two in a row: the tremor falls with the square of its frequency)
-var _euro_d := Vector2.ZERO  # its smoothed velocity, screen px per second
+var _euro_1 := Vector2.ZERO  # its first stage
 var _euro_t := -1.0
-const STAGES_OPEN := 2.0
-var gamma := 0.000015  # opens it further with the square of the speed: hardly at all slowly, much in a fast stroke
-var beta := 0.008  # how quickly speed opens the smoothing up (per screen px/s)
-var _euro_raw := Vector2.ZERO  # the previous raw sample: the speed is the pen's, not the smoothed line's (that adds its lag)
+var _euro_t0 := 0.0  # when the stroke began
 var _euro_pressure := 1.0
 var _euro_pressure_1 := 1.0
 var unit := 1.0  # page px per screen px (1 / zoom): the string's length is on screen
@@ -49,8 +49,9 @@ var _recent: Array = []  # [position, pressure] of the last raw samples
 
 
 func reset() -> void:
+	_follow.clear()
+	_follow_done = 0
 	_euro = Vector2.INF
-	_euro_d = Vector2.ZERO
 	_euro_t = -1.0
 	_speed = 0.0
 	_last = []
@@ -87,13 +88,15 @@ func push(p: Vector2, pressure: float, t_ms := -1.0) -> Array:
 	if strength == 0:
 		return [[p, pressure]]
 	_track_speed(p, t_ms)
+	if mode == "follow":
+		return _follow_push(p, pressure, t_ms)
 	if mode == "smooth":
 		_raw_before = _raw
 		_raw = [p, pressure]
 		_history.append([p, pressure, t_ms])
 		if _history.size() > 24:
 			_history.pop_front()
-		return [_one_euro(p, pressure, t_ms)]
+		return [_steady(p, pressure, t_ms)]
 	if mode == "string":
 		_raw = [p, pressure]
 		if _anchor == Vector2.INF:
@@ -126,6 +129,8 @@ func push(p: Vector2, pressure: float, t_ms := -1.0) -> Array:
 ## by a time, measured from quick dashes: a sample for its pens, about 22 ms for its brush pen); 0, the
 ## sample before the last.
 func lift(lag_ms := 0.0) -> void:
+	if mode == "follow":
+		return  # the line ends where it was seen, at the pen
 	if lag_ms <= 0.0 or _history.size() < 2 or float(_history[-1][2]) < 0.0:  # (samples without times: a sample)
 		if not _raw_before.is_empty():
 			_raw = _raw_before
@@ -146,20 +151,29 @@ func lift(lag_ms := 0.0) -> void:
 func finish() -> Array:
 	if strength == 0:
 		return []
+	if mode == "follow":
+		var out := provisional()
+		_follow_done = _follow.size()
+		return out
 	if mode == "smooth":
-		# Brought on to where the pen last was, in a few short steps, as CSP
-		# does (measured on the tablet: a quick ring closes as near in both;
-		# left where the smoothing had got to, it ended 10 px short).
+		# Brought on to where the pen last was through the same filter, held there (CSP's ink curls
+		# in to the lift as it went; a straight run to it showed as a kink at a quick line's end).
 		if _raw.is_empty() or _euro == Vector2.INF:
 			return []
 		var to: Vector2 = _raw[0]
 		if _history.size() >= 2 and (to - _euro).dot(_history[-1][0] - _history[0][0]) < 0.0:
 			return []  # the ink is already past where it should end: it stays where it is
-		var steps := clampi(ceili(_euro.distance_to(to) / maxf(2.0 * unit, 0.5)), 1, 12)
 		var out := []
-		for k in range(1, steps + 1):
-			var t := float(k) / steps
-			out.append([_euro.lerp(to, t), lerpf(_euro_pressure, float(_raw[1]), t)])
+		var a := 0.25  # each step closes a quarter of what is left
+		for k in 24:
+			if _euro.distance_to(to) < 0.5 * unit:
+				break
+			_euro_1 = _euro_1.lerp(to, a)
+			_euro = _euro.lerp(_euro_1, a)
+			_euro_pressure_1 = lerpf(_euro_pressure_1, float(_raw[1]), a)
+			_euro_pressure = lerpf(_euro_pressure, _euro_pressure_1, a)
+			out.append([_euro, _euro_pressure])
+		out.append([to, float(_raw[1])])
 		return out
 	if mode == "string":
 		# Reeled in to where the pen lifted, in short steps.
@@ -184,50 +198,89 @@ func finish() -> Array:
 
 
 ## (PenOverlay.java repeats this filter for the front-buffer ink: change both.)
-## The One Euro filter (Casiez, Roussel and Vogel, 2012) on the position:
-## a low-pass whose cut-off rises with speed. Strength sets how low it
-## goes when the pen is still (5: about 1.1 Hz, below the tremor's 8 to 12)
-## and how far speed may open it up again; with speed_adjust, all the way.
-func _one_euro(p: Vector2, pressure: float, t_ms: float) -> Array:
+func tau_ms() -> float:
+	return TAU_BASE_MS + TAU_PER_LEVEL_MS * strength
+
+
+func _steady(p: Vector2, pressure: float, t_ms: float) -> Array:
 	var t := t_ms if t_ms >= 0.0 else (_euro_t + 8.0 if _euro_t >= 0.0 else 0.0)  # samples without times: a 120 Hz pen's
 	if _euro == Vector2.INF:
 		_euro = p
 		_euro_1 = p
-		_euro_raw = p
 		_euro_t = t
+		_euro_t0 = t
 		_euro_pressure = pressure
 		_euro_pressure_1 = pressure
 		return [p, pressure]  # the stroke starts exactly where the pen touched
-	var dt := maxf((t - _euro_t) / 1000.0, 0.001)
+	var dt := maxf(t - _euro_t, 0.5)
+	if _euro_t == _euro_t0 and dt > 100.0:
+		_euro_t0 = t  # a first sample stamped long before the rest (seen injected): the ramp starts with the line
 	_euro_t = maxf(_euro_t, t)  # a late sample stamped before the last (seen at strokes' ends) must not set the clock back
-	var v := (p - _euro_raw) / unit / dt  # screen px per second
-	_euro_raw = p
-	_euro_d = _euro_d.lerp(v, _alpha(SPEED_CUTOFF, dt))
-	# Two first-order stages in a row, each opened by STAGES_OPEN: against
-	# a 10 Hz tremor, at the same lag as one stage, they leave about a
-	# quarter less (simulated: 16% of it left, not 22%, at strength 4).
-	var speed := _euro_d.length()
-	var opening := beta * speed + gamma * speed * speed
-	if not speed_adjust:
-		# Speed opens it less the stronger it is set: opened fully at any strength, an ordinary
-		# stroke (500 px/s) got 23 Hz at 1 and still 17 Hz at 10, next to no steadying.
-		opening /= 1.0 + strength * strength
-	var cutoff := (8.0 / (1.0 + strength * 1.2) + opening) * STAGES_OPEN
-	var a := _alpha(cutoff, dt)
+	var tau := tau_ms() * clampf((t - _euro_t0) / (RAMP_PER_LEVEL_MS * strength), 0.0, 1.0) * _speed_factor()
+	var a := dt / (tau + dt)
 	_euro_1 = _euro_1.lerp(p, a)
 	_euro = _euro.lerp(_euro_1, a)
-	# The pressure through the very same stages: kept in step with the
-	# position, or each point is drawn with the pressure of a little further
-	# on (measured against CSP on a pressure ramp: the rising side came out
-	# twice as thick, the falling side thin).
+	# The pressure through the very same stages, in step with the position (ahead of it, the
+	# rising side of a stroke came out thick and the falling side thin).
 	_euro_pressure_1 = lerpf(_euro_pressure_1, pressure, a)
 	_euro_pressure = lerpf(_euro_pressure, _euro_pressure_1, a)
 	return [_euro, _euro_pressure]
 
 
-static func _alpha(cutoff: float, dt: float) -> float:
-	var tau := 1.0 / (TAU * cutoff)
-	return 1.0 / (1.0 + tau / dt)
+func _follow_push(p: Vector2, pressure: float, t_ms: float) -> Array:
+	var t := t_ms if t_ms >= 0.0 else (float(_follow[-1][2]) + 8.0 if not _follow.is_empty() else 0.0)  # untimed: a 120 Hz pen's
+	if _follow.is_empty():
+		_follow_t0 = t
+	elif t < float(_follow[-1][2]):
+		t = float(_follow[-1][2])  # a late sample stamped before the last must not set the clock back
+	_follow.append([p, pressure, t])
+	var reach := FOLLOW_MS_PER_LEVEL * strength
+	var out := []
+	while _follow_done < _follow.size():  # down for good once the samples after it fill its window
+		var r := minf(reach, float(_follow[_follow_done][2]) - _follow_t0)
+		if t - float(_follow[_follow_done][2]) < r:
+			break
+		out.append(_follow_mean(_follow_done, r))
+		_follow_done += 1
+	var keep_from := float(_follow[mini(_follow_done, _follow.size() - 1)][2]) - reach - 1.0
+	while _follow_done > 0 and float(_follow[0][2]) < keep_from:
+		_follow.pop_front()
+		_follow_done -= 1
+	return out
+
+
+## "follow": the stretch not put down yet, as it lies now: each point's window narrows towards the
+## pen, so the line ends exactly at it and bends as the samples after it come.
+func provisional() -> Array:
+	if mode != "follow" or strength == 0:
+		return []
+	var out := []
+	var reach := FOLLOW_MS_PER_LEVEL * strength
+	var last := float(_follow[-1][2]) if not _follow.is_empty() else 0.0
+	for i in range(_follow_done, _follow.size()):
+		var t := float(_follow[i][2])
+		out.append(_follow_mean(i, minf(reach, minf(t - _follow_t0, last - t))))
+	return out
+
+
+## The samples within `r` ms either side of sample i, weighted as a bell; at r 0, the sample itself.
+func _follow_mean(i: int, r: float) -> Array:
+	if r < 0.5:
+		return [_follow[i][0], _follow[i][1]]
+	var t := float(_follow[i][2])
+	var sigma := r * 0.5
+	var p := Vector2.ZERO
+	var pressure := 0.0
+	var total := 0.0
+	for j in _follow.size():
+		var d := float(_follow[j][2]) - t
+		if absf(d) > r:
+			continue
+		var w := exp(-0.5 * d * d / (sigma * sigma))
+		p += Vector2(_follow[j][0]) * w
+		pressure += float(_follow[j][1]) * w
+		total += w
+	return [p / total, pressure / total]
 
 
 func _average() -> Array:

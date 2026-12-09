@@ -10,12 +10,21 @@ func _ready() -> void:
 	_bring_old_data()  # before anything reads user://
 	var launcher: Launcher = null
 	var shown := 0
-	if not OS.has_feature("mobile") and DisplayServer.get_name() != "headless" \
+	if DisplayServer.get_name() != "headless" \
 			and not (FileAccess.file_exists("user://e2e") or OS.get_cmdline_user_args().has("--e2e")):
 		var over := CanvasLayer.new()
 		over.layer = 128  # the app builds itself underneath
 		add_child(over)
 		launcher = Launcher.new()
+		if OS.has_feature("mobile"):  # no launch window there: the card in the middle of the screen, the rest in its colour
+			var back := ColorRect.new()
+			back.color = Launcher.BACK
+			back.size = get_viewport().get_visible_rect().size
+			over.add_child(back)
+			var view := back.size
+			var zoom := clampf(minf(view.x / Launcher.SIZE.x, view.y / Launcher.SIZE.y) * 0.75, 1.0, 3.0)
+			launcher.scale = Vector2.ONE * zoom
+			launcher.position = ((view - Vector2(Launcher.SIZE) * zoom) * 0.5).floor()
 		over.add_child(launcher)
 		for i in 2:  # on screen before the app's long load starts
 			await RenderingServer.frame_post_draw
@@ -25,11 +34,11 @@ func _ready() -> void:
 		await RenderingServer.frame_post_draw
 	else:
 		await get_tree().process_frame  # the root takes no children while it is being set up
-	var main: Node = load("res://main.tscn").instantiate()
+	var main: Node = (await _load_main(launcher)).instantiate()
 	main.session.tracking = false  # the launch window is not the one to remember
 	get_tree().root.add_child(main)
 	if launcher:
-		var left := MIN_SHOWN_MS - (Time.get_ticks_msec() - shown)
+		var left := (MIN_SHOWN_MS if not OS.has_feature("mobile") else 0) - (Time.get_ticks_msec() - shown)
 		launcher.bar.value = 0.8
 		if left > 0:
 			create_tween().tween_property(launcher.bar, "value", 1.0, left / 1000.0)
@@ -40,6 +49,20 @@ func _ready() -> void:
 	_hand_over(main)
 	UpdateCheck.run(main)
 	queue_free()
+
+
+## The app's scene loaded on a thread while the launch card shows, its bar
+## following the load; where that cannot start, loaded at once.
+func _load_main(launcher: Launcher) -> PackedScene:
+	const PATH := "res://main.tscn"
+	if launcher == null or ResourceLoader.load_threaded_request(PATH) != OK:
+		return load(PATH)
+	var progress := []
+	while ResourceLoader.load_threaded_get_status(PATH, progress) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		launcher.bar.value = 0.35 + 0.45 * float(progress[0]) if not progress.is_empty() else 0.35
+		await get_tree().process_frame
+	var scene := ResourceLoader.load_threaded_get(PATH) as PackedScene
+	return scene if scene else load(PATH)
 
 
 ## A desktop's data from before the rename moves to the new folder, nothing overwritten.

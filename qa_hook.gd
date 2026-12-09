@@ -110,5 +110,72 @@ func _do(c: PackedStringArray) -> void:
 				if n.has_meta("ui_name") and str(n.get_meta("ui_name")) == c[2]:
 					found.append("%s vis=%s tog=%s on=%s" % [n.get_path(), n.is_visible_in_tree(), n.toggle_mode, n.button_pressed])
 			_say("who %s %s" % [id, " | ".join(found)])
+		"set":  # a value by its path from main ("stabilizer.strength"), written as str_to_var reads it
+			var at := _owner_of(c[2])
+			at[0].set(at[1], str_to_var(c[3]))
+			await _wait(10)
+			_say("set %s %s=%s" % [id, c[2], var_to_str(at[0].get(at[1]))])
+		"get":
+			var at := _owner_of(c[2])
+			_say("get %s %s=%s" % [id, c[2], var_to_str(at[0].get(at[1]))])
+		"callv":  # a method of main with arguments, a JSON array
+			var back: Variant = main.callv(c[2], JSON.parse_string(c[3]) if c.size() > 3 else [])
+			await _wait(45)
+			_say("called %s %s -> %s" % [id, c[2], var_to_str(back) if not back is Object else str(back)])
 		"has":  # is this button on screen now?
 			_say("has %s %s" % [id, _button(c[2]) != null])
+		"probe":  # frame cost of each part on screen: hide it a moment and time the frames
+			await _probe(c[2] if c.size() > 2 else "")
+
+
+## The object holding the last part of a dotted path from main, and that part's name.
+func _owner_of(path: String) -> Array:
+	var parts := path.split(".")
+	var obj: Object = main
+	for k in parts.size() - 1:
+		obj = obj.get(parts[k])
+	return [obj, parts[-1]]
+
+
+func _frame_ms(n := 40) -> float:
+	await _wait(8)
+	var t := Time.get_ticks_usec()
+	await _wait(n)
+	return (Time.get_ticks_usec() - t) / 1000.0 / n
+
+
+func _probe(under: String) -> void:
+	var vp := get_viewport()
+	print("PENPROBE hdr=%s msaa=%d aa=%d size=%s" % [vp.use_hdr_2d, vp.msaa_2d, vp.screen_space_aa, vp.get_visible_rect().size])
+	var host: Node = main.get_node_or_null(under) if under != "" else main
+	if host == null:
+		_say("probe none %s" % under)
+		return
+	var sync := DisplayServer.window_get_vsync_mode()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)  # the real cost, under 16.6 ms too
+	print("PENPROBE all %.1f" % await _frame_ms())
+	for n in host.get_children():
+		var shown := ""
+		if n is CanvasItem and n.visible:
+			shown = "visible"
+		elif n is CanvasLayer and n.visible:
+			shown = "visible"
+		elif n is SubViewport and n.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			shown = "render_target_update_mode"
+		if shown == "":
+			continue
+		var was = n.get(shown)
+		n.set(shown, false if shown == "visible" else SubViewport.UPDATE_DISABLED)
+		var ms := await _frame_ms()
+		n.set(shown, was)
+		var what := ""
+		if n is Sprite2D and n.texture:
+			what = " tex=%s mat=%s" % [n.texture.get_size(), n.material.shader.code.length() if n.material is ShaderMaterial else 0]
+		print("PENPROBE %.1f without %s (%s, %d below%s)" % [ms, n.get_path(), n.get_class(), n.get_child_count(), what])
+	DisplayServer.window_set_vsync_mode(sync)
+	_say("probed %s" % under)
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5):
+		print("PENPAD %s" % e.as_text())  # which pad presses reach the app at all

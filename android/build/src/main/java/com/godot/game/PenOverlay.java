@@ -28,6 +28,7 @@ public final class PenOverlay {
 	private static final int HEAD = 19;  // values in arm()'s data ahead of the radii
 	private static final float INSIDE = 0.85f;  // of Godot's width
 	private static final long LINGER_MS = 80;  // after the lift: Godot's last frames are on their way
+	private static final double TAIL_MS = 70;  // only the stretch Godot has not shown yet: its smoother curve is the rest
 
 	private static final Handler ui = new Handler(Looper.getMainLooper());
 	private static SurfaceView surface;
@@ -36,13 +37,14 @@ public final class PenOverlay {
 	// The stroke under the pen (UI thread only): x, y, raw pressure per sample.
 	private static float[] samples = new float[3 * 1024];
 	private static double[] times = new double[1024];  // ms
+	private static float[] steady = new float[3 * 1024];  // x, y, radius per sample, after the stabilizer
 	private static int count = 0;
 	private static int drawn = 0;
 	private static boolean down = false;
 	private static double[] style;
 	private static float eased = -1f;
 	private static double ex, ey, ex1, ey1, er, er1;  // position and radius, after two stages and after one
-	private static double rawX, rawY, velX, velY, euroTime;
+	private static double rawX, rawY, speed, euroTime, startTime;
 	private static float lastX, lastY, lastRadius;
 
 	private PenOverlay() {}
@@ -105,6 +107,7 @@ public final class PenOverlay {
 		if (count == times.length) {
 			samples = Arrays.copyOf(samples, samples.length * 2);
 			times = Arrays.copyOf(times, times.length * 2);
+			steady = Arrays.copyOf(steady, steady.length * 2);
 		}
 		times[count] = time;
 		samples[3 * count] = x;
@@ -130,36 +133,32 @@ public final class PenOverlay {
 		return (float) (style[HEAD + i] + (style[HEAD + i + 1] - style[HEAD + i]) * (at - i)) * INSIDE;
 	}
 
-	private static double alpha(double cutoff, double dt) {
-		return 1.0 / (1.0 + 1.0 / (2.0 * Math.PI * cutoff) / dt);
-	}
-
-	/** Sample k through the stabilizer (Stabilizer._one_euro, in screen px), into lastX, lastY, lastRadius. */
+	/** Sample k through the stabilizer (Stabilizer._steady, in screen px), into lastX, lastY, lastRadius.
+	 * style[STAB..]: strength, time constant (ms), ramp (ms), -, -, adjust by speed. */
 	private static void step(int k) {
 		float x = samples[3 * k];
 		float y = samples[3 * k + 1];
 		float r = radius(samples[3 * k + 2]);
-		double strength = style[STAB];
-		if (k == 0 || strength == 0) {
+		if (k == 0 || style[STAB] == 0) {
 			ex = ex1 = rawX = x;
 			ey = ey1 = rawY = y;
 			er = er1 = r;
-			velX = velY = 0;
-			euroTime = times[k];
+			speed = 0;
+			euroTime = startTime = times[k];
 		} else {
-			double dt = Math.max((times[k] - euroTime) / 1000.0, 0.001);
+			double dt = Math.max(times[k] - euroTime, 0.5);
+			if (k == 1 && dt > 100) {
+				startTime = times[k];
+			}
 			euroTime = Math.max(euroTime, times[k]);
-			double follow = alpha(style[STAB + 3], dt);
-			velX += ((x - rawX) / dt - velX) * follow;
-			velY += ((y - rawY) / dt - velY) * follow;
+			speed += (Math.hypot(x - rawX, y - rawY) / dt - speed) * 0.3;  // px a ms
 			rawX = x;
 			rawY = y;
-			double speed = Math.hypot(velX, velY);
-			double opening = style[STAB + 1] * speed + style[STAB + 2] * speed * speed;
-			if (style[STAB + 5] == 0) {
-				opening /= 1.0 + strength * strength;
+			double tau = style[STAB + 1] * Math.min(1.0, Math.max(0.0, (times[k] - startTime) / style[STAB + 2]));
+			if (style[STAB + 5] != 0) {
+				tau *= 1.0 - 0.75 * Math.min(speed / 3.0, 1.0);
 			}
-			double a = alpha((8.0 / (1.0 + strength * 1.2) + opening) * style[STAB + 4], dt);
+			double a = dt / (tau + dt);
 			ex1 += (x - ex1) * a;
 			ey1 += (y - ey1) * a;
 			ex += (ex1 - ex) * a;
@@ -182,22 +181,29 @@ public final class PenOverlay {
 		if (front == null || !front.isValid()) {
 			return;
 		}
+		for (int k = drawn; k < count; k++) {
+			step(k);
+			steady[3 * k] = lastX;
+			steady[3 * k + 1] = lastY;
+			steady[3 * k + 2] = lastRadius;
+		}
+		drawn = count;
+		int from = count - 1;
+		while (from > 0 && times[from - 1] >= times[count - 1] - TAIL_MS) {
+			from--;
+		}
+		from = Math.max(0, from - 1);
 		Batch batch = new Batch();
 		batch.color = Color.rgb((int) Math.round(style[0] * 255), (int) Math.round(style[1] * 255),
 				(int) Math.round(style[2] * 255));
-		batch.lines = new float[(count - drawn) * 5];
+		batch.lines = new float[Math.max(count - 1 - from, 0) * 5];
 		int n = 0;
-		for (int k = drawn; k < count; k++) {
-			float fromX = lastX;
-			float fromY = lastY;
-			step(k);
-			if (k > 0) {
-				batch.lines[n++] = fromX;
-				batch.lines[n++] = fromY;
-				batch.lines[n++] = lastX;
-				batch.lines[n++] = lastY;
-				batch.lines[n++] = 2f * lastRadius;
-			}
+		for (int k = from + 1; k < count; k++) {
+			batch.lines[n++] = steady[3 * (k - 1)];
+			batch.lines[n++] = steady[3 * (k - 1) + 1];
+			batch.lines[n++] = steady[3 * k];
+			batch.lines[n++] = steady[3 * k + 1];
+			batch.lines[n++] = 2f * steady[3 * k + 2];
 		}
 		batch.length = n;
 		batch.page = new Path();
@@ -206,7 +212,6 @@ public final class PenOverlay {
 			batch.page.lineTo((float) style[PAGE + 2 * c], (float) style[PAGE + 2 * c + 1]);
 		}
 		batch.page.close();
-		drawn = count;
 		if (n > 0) {
 			front.renderFrontBufferedLayer(batch);
 		}
@@ -266,6 +271,7 @@ public final class PenOverlay {
 
 		@Override
 		public void onDrawFrontBufferedLayer(@NonNull Canvas canvas, int width, int height, Batch batch) {
+			canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);  // the tail moved on: what it left, Godot shows
 			lay(canvas, batch);
 		}
 
