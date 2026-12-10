@@ -7,6 +7,7 @@ extends Control
 signal chosen(answer: String)
 
 var _taps := 0
+var tapped := Vector2(-1, -1)  # where the last tap on the version was, on screen
 
 const SKY := Vector2(360, 480)  # dp, the picture on the left
 const WORDS := 480.0  # dp, the column on the right
@@ -147,6 +148,7 @@ func open(version: String, art: String, ui_scale: float) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			told.accept_event()
 			_taps += 1
+			tapped = told.get_global_transform() * (e as InputEventMouseButton).position
 			if _taps >= 7:
 				_answer("tester"))
 	

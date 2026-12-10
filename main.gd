@@ -1122,7 +1122,7 @@ func _show_about() -> void:
 		elif answer == "licences":
 			_show_licences.call_deferred()
 		elif answer == "tester":
-			_ask_tester_code.call_deferred())
+			_ask_tester_code.call_deferred(ask.tapped))
 	var credit := ""
 	if String(art.get("url", "")).begins_with("https://") and not OS.has_feature("mobile"):
 		credit = Banners.credit(art)
@@ -12617,13 +12617,13 @@ const TESTER_URL := "https://pawlette.art/feedback/tester.php"
 var tester_button: Button
 
 
-## Testers alone see a feedback button on the canvas; a code from pawlette.art makes one (seven
-## taps on the version in About). Everyone keeps Help > Send feedback and F9.
+## Testers alone see a feedback button, floating over everything; a code from pawlette.art makes
+## one (seven taps on the version in About). Dragged, it stays where it is left.
 func _make_tester_button() -> void:
 	tester_button = Button.new()
 	tester_button.text = "Feedback"
 	tester_button.icon = UiTheme.icon("message-square")
-	tester_button.tooltip_text = "Send feedback (F9): what you did just before goes with it"
+	tester_button.tooltip_text = "Send feedback (F9): what you did just before goes with it. Drag it to move it."
 	tester_button.focus_mode = Control.FOCUS_NONE
 	tester_button.set_meta("ui_name", "Tester_feedback")
 	tester_button.add_theme_font_size_override("font_size", UiTheme.font_px(10, ui_scale))
@@ -12641,17 +12641,40 @@ func _make_tester_button() -> void:
 	for colour: String in ["font_color", "font_hover_color", "font_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
 		tester_button.add_theme_color_override(colour, Color.WHITE)
 	tester_button.add_theme_constant_override("icon_max_width", roundi(18 * ui_scale))
-	tester_button.pressed.connect(_run_action.bind("feedback"))
+	var moved := [0.0]  # how far this press has dragged: past a few px it is a move, not a tap
+	tester_button.gui_input.connect(func(e: InputEvent) -> void:
+		if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed:
+			moved[0] = 0.0
+		elif (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT) or e is InputEventScreenDrag:
+			moved[0] += e.relative.length()
+			if moved[0] > 8.0 * ui_scale:
+				tester_button.position = _tester_clamped(tester_button.position + e.relative)
+		elif (e is InputEventMouseButton or e is InputEventScreenTouch) and not e.pressed and moved[0] > 8.0 * ui_scale:
+			settings.set_value("interface", "tester_spot", tester_button.position / get_viewport_rect().size))
+	tester_button.pressed.connect(func() -> void:
+		if moved[0] <= 8.0 * ui_scale and not modal is FeedbackPanel:
+			_run_action("feedback"))
 	tester_button.visible = settings.get_value("interface", "tester_code") != ""
-	add_child(tester_button)
+	var top := CanvasLayer.new()
+	top.layer = 90  # over panels and dialogs too
+	add_child(top)
+	top.add_child(tester_button)
 
 
-## The canvas's lower left, over the status line.
+func _tester_clamped(at: Vector2) -> Vector2:
+	return at.clamp(Vector2.ZERO, (get_viewport_rect().size - tester_button.size).max(Vector2.ZERO))
+
+
+## Where it was dragged to, or the canvas's lower left, over the status line.
 func _place_tester_button() -> void:
 	if tester_button == null:
 		return
 	tester_button.reset_size()
-	tester_button.position = Vector2(canvas_rect.position.x + 10.0 * ui_scale, canvas_rect.end.y - tester_button.size.y - 40.0 * ui_scale)
+	var spot: Vector2 = settings.get_value("interface", "tester_spot")
+	if spot.x >= 0.0:
+		tester_button.position = _tester_clamped(spot * get_viewport_rect().size)
+	else:
+		tester_button.position = Vector2(canvas_rect.position.x + 10.0 * ui_scale, canvas_rect.end.y - tester_button.size.y - 40.0 * ui_scale)
 
 
 ## A code asked again at launch: one taken back on the server hides the button (offline, it stays).
@@ -12686,12 +12709,13 @@ func _check_tester(code := "", then := Callable()) -> void:
 
 
 ## From About: the code typed, or tester mode turned off.
-func _ask_tester_code() -> void:
+func _ask_tester_code(clear_of := Vector2(-1, -1)) -> void:
 	if modal:
 		modal.close()
 	var who: String = settings.get_value("interface", "tester_name")
 	if settings.get_value("interface", "tester_code") != "":
 		var ask := ChoicePanel.new()
+		ask.clear_of = clear_of
 		modal = ask
 		add_child(ask)
 		ask.chosen.connect(func(answer: String) -> void:
@@ -12701,21 +12725,25 @@ func _ask_tester_code() -> void:
 				settings.set_value("interface", "tester_name", "")
 				tester_button.visible = false)
 		ask.open("Tester mode is on", "Hi %s. The Feedback button stays on the canvas while this is on." % (who if who != "" else "there"),
-				[["Turn it off", "off", "Tester_off", "x"], ["Keep it", "keep", "Tester_keep", "check"]], ui_scale, "keep")
+				[["Turn it off", "off", "Tester_off", "x"], ["Keep it", "keep", "Tester_keep", "check"]], ui_scale)  # no tap outside: a tap too many on About would answer
 		return
 	var panel := RenamePanel.new()
+	panel.clear_of = clear_of
 	modal = panel
 	add_child(panel)
 	panel.closed.connect(_on_modal_closed)
-	panel.name_chosen.connect(func(code: String) -> void:
-		_check_tester(code.strip_edges(), func(answered: bool, ok: bool) -> void:
+	panel.check = func(code: String) -> void:
+		_check_tester(code, func(answered: bool, ok: bool) -> void:
+			if not is_instance_valid(panel):
+				return
 			if ok:
+				panel.close()
 				_toast("Tester mode on: the Feedback button is on the canvas", "message-square")
 			elif answered:
-				_warn("That tester code is not valid")
+				panel.refuse("That code is not valid. Check it and try again.")
 			else:
-				_warn("The code could not be checked: connect to the internet and try again")))
-	panel.open("", ui_scale, "Tester code", "XXXX-XXXX")
+				panel.refuse("The code could not be checked. Connect to the internet and try again."))
+	panel.open("", ui_scale, "Tester code", "XXXX-XXXX", "Type the code you were given to show the Feedback button on the canvas.")
 
 
 func _on_modal_closed() -> void:

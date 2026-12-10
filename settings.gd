@@ -10,9 +10,10 @@ const PATH := "user://settings.cfg"
 const DEFAULTS := {
 	"rate": {"day": "", "days": 0, "saves": 0, "asks": 0, "after": 0},  # see rate_prompt.gd
 	"interface": {
-		"keys_asked": false,
+		"keys_asked": false,  # the first launch asked which app's keys to use (KeysWelcome)
 		"tester_code": "",  # a tester's code (pawlette.art/feedback/tester.php): the feedback button shows
-		"tester_name": "",  # the first launch asked which app's keys to use (KeysWelcome)
+		"tester_name": "",
+		"tester_spot": Vector2(-1, -1),  # where the tester dragged the feedback button, as a share of the window
 		"launches": 0,  # how many times the app has started: the desktop asks for support every SUPPORT_EVERY
 		"support_never": false,  # "Don't show this again" on that ask
 		"recent_materials": [],  # [name, path, category] of the materials last used, newest first

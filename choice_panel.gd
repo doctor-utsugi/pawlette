@@ -8,6 +8,7 @@ extends Control
 signal chosen(answer: String)
 
 var cancel := ""
+var clear_of := Vector2(-1, -1)  # a point its buttons keep away from (UiTheme.keep_clear)
 var blurred := true  # false: what is behind is only dimmed, still readable
 
 
@@ -49,6 +50,7 @@ func open(heading: String, text: String, answers: Array, ui_scale: float, cancel
 	await get_tree().process_frame
 	panel.reset_size()
 	UiTheme.place(self, panel, "dialog" if blurred else "question")
+	UiTheme.keep_clear(panel, clear_of, 64 * ui_scale)
 
 
 ## Few and short answers share a row (the expected one last, a destructive one apart); more are listed.

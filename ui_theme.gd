@@ -473,6 +473,16 @@ static func dock_head(b: Button) -> void:
 		b.add_theme_color_override(state, TEXT)
 
 
+## Moves a placed panel up or down off `point` (where the user was just tapping), so a
+## tap too many does not land on one of its buttons. A negative point leaves it.
+static func keep_clear(panel: Control, point: Vector2, margin: float) -> void:
+	if point.x < 0.0 or not panel.get_rect().grow(margin).has_point(point):
+		return
+	var above := point.y - margin - panel.size.y
+	var view := panel.get_viewport_rect().size
+	panel.position.y = roundf(above if above >= 8.0 else minf(point.y + margin, view.y - panel.size.y))
+
+
 static func place(root: Control, panel: Control, how := "sheet") -> void:
 	if how in ["dialog", "question"]:
 		# A question to answer before going on: centred on the window at its
