@@ -77,6 +77,9 @@ var x11_driver := false  # the X11 display driver: its window size is checked ea
 var _desk_pen := Vector4(INF, -INF, 0.0, 0.0)  # this desktop stroke's pressure range, tilt and eraser (PENDESK)
 var _desk_down: PenSample  # a desktop press, held until its first move tells its pressure
 var _desk_last_pressure := 0.0  # the stroke's last pressure from the pen, 0 while none came (a mouse)
+var _desk_tablet := false  # a pen has sent real pressure or tilt since launch
+var _desk_last_tilt := Vector2.ZERO
+var _desk_held := 0  # full-pressure, no-tilt moves dropped while a press waits for the pen's first one
 var split_handle: Control  # between the tool panel and the colours: dragged to share the height
 var tools_edge: Control  # the tools side's inner edge, dragged to make it wider or narrower
 var layers_edge: Control  # the layer dock's inner edge, likewise
@@ -1135,9 +1138,14 @@ func _show_about() -> void:
 func _show_feedback() -> void:
 	if modal:
 		modal.close()
+	var floating := tester_button != null and tester_button.visible
+	if floating:
+		tester_button.visible = false  # not in the screenshot, over the drawing
 	await get_tree().process_frame  # the menu that asked is gone from the next frame drawn
 	await RenderingServer.frame_post_draw
 	var shot := get_viewport().get_texture().get_image()
+	if floating:
+		tester_button.visible = true
 	var drawing := PackedByteArray()
 	if not no_drawing:
 		_sync_page()
@@ -4296,6 +4304,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.pressed:
 			_desk_pen = Vector4(INF, -INF, 0.0, 0.0)  # pressure min, max, tilt seen, eraser seen
 			_desk_last_pressure = 0.0
+			_desk_held = 0
+			_desk_last_tilt = Vector2.ZERO
 			_desk_down = s  # a button event carries no pressure: a full one here left a blob on a pen's line
 			return
 		if _desk_down:  # a tap: no move came to tell the pressure
@@ -4312,13 +4322,23 @@ func _unhandled_input(e: InputEvent) -> void:
 				_offer_pressure_fit.call_deferred()
 	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		s.position = e.position
-		if e.pressure > 0.0:
-			_desk_last_pressure = e.pressure
+		var real: bool = e.tilt != Vector2.ZERO or (e.pressure > 0.0 and e.pressure < 1.0)
+		_desk_tablet = _desk_tablet or real
+		# X11 slips pointer moves without the tablet's axes between a pen's, read as full pressure: a blob.
+		var bare: bool = not real and e.pressure >= 1.0 and _desk_tablet
+		if bare and _desk_down and _desk_held < 3:
+			_desk_held += 1
+			return
+		var pressure: float = 0.0 if bare else e.pressure  # a bare move keeps the pen's last pressure and tilt
+		if pressure > 0.0:
+			_desk_last_pressure = pressure
+		if not bare:
+			_desk_last_tilt = e.tilt
 		# A pen's move at no pressure (some drivers send one as the tip lifts) keeps the last one.
 		s.pressure = _desk_last_pressure if _desk_last_pressure > 0.0 else 1.0
-		s.tilt = e.tilt
+		s.tilt = _desk_last_tilt
 		s.eraser = e.pen_inverted
-		_desk_pen = Vector4(minf(_desk_pen.x, e.pressure), maxf(_desk_pen.y, e.pressure), maxf(_desk_pen.z, e.tilt.length()), maxf(_desk_pen.w, 1.0 if e.pen_inverted else 0.0))
+		_desk_pen = Vector4(minf(_desk_pen.x, pressure), maxf(_desk_pen.y, pressure), maxf(_desk_pen.z, s.tilt.length()), maxf(_desk_pen.w, 1.0 if e.pen_inverted else 0.0))
 		if _desk_down:
 			_desk_down.pressure = s.pressure
 			_desk_down.tilt = s.tilt
@@ -12621,26 +12641,21 @@ var tester_button: Button
 ## one (seven taps on the version in About). Dragged, it stays where it is left.
 func _make_tester_button() -> void:
 	tester_button = Button.new()
-	tester_button.text = "Feedback"
 	tester_button.icon = UiTheme.icon("message-square")
 	tester_button.tooltip_text = "Send feedback (F9): what you did just before goes with it. Drag it to move it."
 	tester_button.focus_mode = Control.FOCUS_NONE
 	tester_button.set_meta("ui_name", "Tester_feedback")
-	tester_button.add_theme_font_size_override("font_size", UiTheme.font_px(10, ui_scale))
 	for state: String in ["normal", "hover", "pressed"]:
 		var skin := StyleBoxFlat.new()
 		skin.bg_color = UiTheme.ACCENT.darkened(0.12 if state != "normal" else 0.0)
-		skin.set_corner_radius_all(roundi(18 * ui_scale))
-		skin.content_margin_left = 12 * ui_scale
-		skin.content_margin_right = 14 * ui_scale
-		skin.content_margin_top = 6 * ui_scale
-		skin.content_margin_bottom = 6 * ui_scale
+		skin.set_corner_radius_all(roundi(40 * ui_scale))  # a round button: the icon alone
+		skin.set_content_margin_all(10 * ui_scale)
 		skin.shadow_color = Color(0, 0, 0, 0.18)
 		skin.shadow_size = roundi(4 * ui_scale)
 		tester_button.add_theme_stylebox_override(state, skin)
 	for colour: String in ["font_color", "font_hover_color", "font_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
 		tester_button.add_theme_color_override(colour, Color.WHITE)
-	tester_button.add_theme_constant_override("icon_max_width", roundi(18 * ui_scale))
+	tester_button.add_theme_constant_override("icon_max_width", roundi(26 * ui_scale))
 	var moved := [0.0]  # how far this press has dragged: past a few px it is a move, not a tap
 	tester_button.gui_input.connect(func(e: InputEvent) -> void:
 		if (e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed:

@@ -421,10 +421,14 @@ func _stop_voice() -> void:
 	var seconds := (Time.get_ticks_msec() - _record_began) / 1000.0
 	_record_began = 0
 	_voice = _mono_wav(_record.get_recording())
+	var noise := _is_noise(_voice)
+	if noise:
+		_voice = PackedByteArray()
 	_voice_button.text = "Record again"
 	_voice_button.icon = UiTheme.icon("mic")
 	_voice_clear.visible = not _voice.is_empty()
 	_voice_line.text = "Voice note, %d:%02d" % [int(seconds) / 60, int(seconds) % 60] if not _voice.is_empty() \
+			else "The microphone sent only noise: choose another input in the system's sound settings" if noise \
 			else "Nothing was heard: check the microphone"
 	_ready_to_send()
 
@@ -477,6 +481,18 @@ func _mono_wav(rec: AudioStreamWAV) -> PackedByteArray:
 	head.encode_u32(36, 0x61746164)  # "data"
 	head.encode_u32(40, pcm.size())
 	return head + pcm
+
+
+## A recording pinned to the loudest level most of the time: a microphone sending static, not a voice.
+func _is_noise(wav: PackedByteArray) -> bool:
+	var count := (wav.size() - 44) / 2
+	if count <= 0:
+		return false
+	var pinned := 0
+	for i in range(0, count, 4):
+		if absi(wav.decode_s16(44 + i * 2)) >= 32700:
+			pinned += 1
+	return pinned * 4 > count / 5
 
 
 func _say(words: String) -> void:
