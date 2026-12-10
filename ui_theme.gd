@@ -156,6 +156,15 @@ static func backdrop(root: Control) -> void:
 	root.move_child(copy, 0)
 	root.move_child(veil, 1)
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Follow the window when it changes size after opening (a maximised window settling).
+	if root.position == Vector2.ZERO and root.size == root.get_viewport_rect().size:
+		root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var was := [root.size]
+		root.resized.connect(func() -> void:
+			for c in root.get_children():
+				if c is Control and c.anchor_right == 0.0 and ((was[0] - c.size) * 0.5).round().distance_to(c.position) < 2.0:
+					c.position = ((root.size - c.size) * 0.5).max(Vector2.ZERO).round()  # it was centred: keep it so
+			was[0] = root.size)
 
 
 const DESKTOP_TEXT := 1.35  # a monitor is read from farther than a tablet

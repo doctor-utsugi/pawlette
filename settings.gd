@@ -10,7 +10,9 @@ const PATH := "user://settings.cfg"
 const DEFAULTS := {
 	"rate": {"day": "", "days": 0, "saves": 0, "asks": 0, "after": 0},  # see rate_prompt.gd
 	"interface": {
-		"keys_asked": false,  # the first launch asked which app's keys to use (KeysWelcome)
+		"keys_asked": false,
+		"tester_code": "",  # a tester's code (pawlette.art/feedback/tester.php): the feedback button shows
+		"tester_name": "",  # the first launch asked which app's keys to use (KeysWelcome)
 		"launches": 0,  # how many times the app has started: the desktop asks for support every SUPPORT_EVERY
 		"support_never": false,  # "Don't show this again" on that ask
 		"recent_materials": [],  # [name, path, category] of the materials last used, newest first
@@ -83,6 +85,8 @@ const DEFAULTS := {
 		"pressure_floor": 0.0,  # the least pressure that inks: below it the line is as thin as it goes
 		"pressure_smooth": 0.0,  # pressure eased from sample to sample, 0 (off) to 1
 		"speed_stab": false,
+		"tablet_driver": "",
+		"pressure_offered": false,  # the first desktop pen stroke offered the pressure adjustment  # the system's tablet API (Windows: "winink" or "wintab"); "" leaves Godot's
 		"mouse_taper": true,  # CSP 4.0: lines from a mouse or finger thin at their start and end
 		"smart_smoothing": 0,  # CSP's smart smoothing once the pen lifts: 0 off, 1 light, 2 medium, 3 strong (corners kept)  # CSP's stabilization adjusted by speed: fast lines steadied less
 		"vector_magnet": false,  # CSP's snap to vector: a line's ends join lines they end near
@@ -271,6 +275,7 @@ const DEFAULTS := {
 		"Ctrl+Comma": "settings",
 		"Ctrl+Q": "quit",
 		"F1": "manual",
+		"F9": "feedback",
 		# Clip Studio's second chords, on keys that were free.
 		"Ctrl+Shift+V": "paste_here",
 		"Ctrl+Shift+G": "ungroup_folder",

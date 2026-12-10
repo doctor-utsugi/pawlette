@@ -138,7 +138,18 @@ var button_picking := false
 var _button_held := false  # a pen button was down in the last sample that told
 
 
+const RECENT_MOST := 24000  # samples kept for a feedback report: a few minutes of drawing
+var recent := PackedStringArray()  # the latest samples, as replay() reads them
+
+
 func _emit(s: PenSample) -> void:
+	if s.kind in [PenSample.DOWN, PenSample.MOVE, PenSample.UP]:
+		if OS.is_debug_build() and _channel != null:  # Android's pen as its channel gave it (the desktop's: main's PENRAW)
+			print("PENRAW %s t=%.1f at=%.1f,%.1f p=%.4f tilt=%.2f,%.2f buttons=%d" % [["down", "move", "up"][s.kind], s.time_ms, s.position.x, s.position.y,
+					s.pressure, s.tilt.x, s.tilt.y, s.buttons])
+		recent.append("%d %d %.1f %.1f %.4f %.3f %.3f" % [s.kind, s.time_ms, s.position.x, s.position.y, s.pressure, s.tilt.x, s.tilt.y])
+		if recent.size() > RECENT_MOST + 2000:
+			recent = recent.slice(recent.size() - RECENT_MOST)
 	var held := s.buttons & PenSample.SIDE_BUTTONS != 0
 	if button_picking and s.kind in [PenSample.MOVE, PenSample.UP, PenSample.CANCEL]:
 		hover_buttons.emit(s.position, s.buttons)

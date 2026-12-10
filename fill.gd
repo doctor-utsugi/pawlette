@@ -113,6 +113,17 @@ func translated(by: Vector2) -> Stroke:
 func transformed(xform: Transform2D) -> Stroke:
 	if kept:
 		return _kept_copy(xform * place)
+	var flips := absf(xform.x.x) == 1.0 and absf(xform.y.y) == 1.0 and xform.x.y == 0.0 and xform.y.x == 0.0
+	if flips and Vector2(xform * origin).round() == xform * origin:  # a canvas flip: the pixels mirrored as they are, not resampled
+		var img := image.duplicate()
+		if xform.x.x < 0.0:
+			img.flip_x()
+		if xform.y.y < 0.0:
+			img.flip_y()
+		var f := Fill.new()
+		f.setup(img, Rect2(xform * origin, xform.basis_xform(Vector2(image.get_size()))).abs().position)
+		f.replace = replace
+		return f
 	var r := Rect2(origin, Vector2(image.get_size()))
 	var quad := PackedVector2Array([xform * r.position, xform * Vector2(r.end.x, r.position.y), xform * r.end,
 			xform * Vector2(r.position.x, r.end.y)])

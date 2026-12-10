@@ -9,7 +9,7 @@ signal closed
 var _field: LineEdit
 
 
-func open(title: String, ui_scale: float) -> void:
+func open(title: String, ui_scale: float, heading := "", placeholder := "") -> void:
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -22,8 +22,13 @@ func open(title: String, ui_scale: float) -> void:
 	add_child(panel)
 	var box := VBoxContainer.new()
 	panel.add_child(box)
+	if heading != "":
+		var words := Label.new()
+		words.text = heading
+		box.add_child(words)
 	_field = LineEdit.new()
 	_field.text = title
+	_field.placeholder_text = placeholder
 	_field.custom_minimum_size.x = 320 * ui_scale
 	_field.text_submitted.connect(func(_t: String) -> void: _ok())
 	box.add_child(_field)

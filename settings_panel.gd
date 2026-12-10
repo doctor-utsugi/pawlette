@@ -74,6 +74,13 @@ func _build() -> void:
 	pressure.build(box, settings, ui_scale, self)
 	_choice(box, "Least pressure that inks", "pen", "pressure_floor", [0.0, 0.03, 0.06, 0.1, 0.15], ["Off", "3%", "6%", "10%", "15%"])
 	_choice(box, "Pressure smoothing", "pen", "pressure_smooth", [0.0, 0.3, 0.6, 0.85], ["Off", "Light", "Medium", "Strong"])
+	var drivers := [""]
+	for i in DisplayServer.tablet_get_driver_count():
+		if DisplayServer.tablet_get_driver_name(i) in ["winink", "wintab"]:
+			drivers.append(DisplayServer.tablet_get_driver_name(i))
+	if drivers.size() > 2:
+		_choice(box, "Tablet driver", "pen", "tablet_driver", drivers, drivers.map(func(d: String) -> String: return {"": "Automatic", "winink": "Windows Ink", "wintab": "Wintab"}[d]),
+				"If the pen draws without pressure, try the other one")
 	box = _card("Pen", "Lines")
 	_toggle(box, "Prediction", "pen", "prediction")
 	if OS.get_name() == "Android":

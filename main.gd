@@ -75,6 +75,8 @@ var _x11_last_win := Vector2i.ZERO
 var _x11_still := 0
 var x11_driver := false  # the X11 display driver: its window size is checked each frame (see _process)
 var _desk_pen := Vector4(INF, -INF, 0.0, 0.0)  # this desktop stroke's pressure range, tilt and eraser (PENDESK)
+var _desk_down: PenSample  # a desktop press, held until its first move tells its pressure
+var _desk_last_pressure := 0.0  # the stroke's last pressure from the pen, 0 while none came (a mouse)
 var split_handle: Control  # between the tool panel and the colours: dragged to share the height
 var tools_edge: Control  # the tools side's inner edge, dragged to make it wider or narrower
 var layers_edge: Control  # the layer dock's inner edge, likewise
@@ -356,7 +358,7 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"rotate_canvas_ccw": "Rotate the canvas 90° left", "flip_canvas_h": "Flip the canvas horizontally",
 	"flip_canvas_v": "Flip the canvas vertically", "merge_visible_new": "Merge visible to a new layer",
 	"flatten": "Flatten image", "brush_tool": "Brush", "airbrush_tool": "Airbrush", "pencil_tool": "Pencil", "decoration_tool": "Decoration", "toggle_panels": "Hide or show every panel", "toggle_tools": "Hide or show the tools side", "toggle_layers": "Hide or show the layers and colours", "add_frame": "New frame after this one", "duplicate_frame": "Duplicate this frame", "paper_color": "Paper colour: the main colour", "paper_toggle": "Paper on or off (off: transparent PNG)", "balloon_around_text": "Balloon round the text", "import_frames": "Import an image sequence as frames", "import_video": "Import a movie as frames, to rotoscope", "new_from_movie": "New drawing from a movie: its size, frames and sound", "eyedrop_source": "Eyedropper: from the canvas or the current layer", "eyedrop_area": "Eyedropper: one pixel or the mean of 3, 5 or 9 a side", "eyedrop_skip": "Eyedropper: leave out draft layers, text, the paper, locked layers", "unit": "Unit of length: px, mm, cm, inch, pt, Q", "smart_shape": "Smart Shape: a stroke held still at its end becomes a clean figure", "undo_steps": "Undo steps: how far back history goes", "show_paths": "Show vector paths", "camera_path": "Show the camera's path", "field_guides": "Show field guides in the camera frame", "webtoon_screen": "Webtoon: a phone screen's share of the strip, where the view is", "focus_target": "Focus on the picked lines, the selection or the layer", "draw_along_ruler": "Draw along the picked ruler in the pen", "snap_menu": "Snap: every snap on or off, and how near counts", "ruler_from_line": "Ruler from the picked line", "navigator_frame": "Navigator: the view's frame on or off", "show_tones": "Show tone area", "print_size": "Print size (the page as large as on paper)", "grid_divisions": "Grid: lines between the strong ones", "grid_offset": "Grid position: where its lines cross", "tone_offset": "Tone position: the screen moved under the layer", "export_colors": "Export the colour set showing (.gpl, .aco)", "grid_size": "Grid size", "snap_grid": "Snap to grid", "snap_objects": "Snap to objects: a moved selection lines up with the others, the page and the panels", "rasterize": "Rasterize the layer", "zoom_200": "Zoom 200%", "grid": "Grid",
-	"reference_image": "Reference image", "materials": "Materials", "material_save": "Keep as material", "material_import": "Add material from file", "import_abr": "Import brushes (Photoshop .abr, Krita .kpp/.bundle, GIMP .gbr, SAI .bmp)", "adjust_pressure": "Adjust pen pressure", "import_clip": "Open Clip Studio drawing (.clip)", "import_psd": "Open Photoshop file (.psd)", "rename_layer": "Rename layer", "duplicate_layer": "Duplicate layer", "merge_down": "Merge down", "clear_layer": "Clear layer", "lock_layer": "Lock layer", "clip_layer": "Clip to layer below", "tone_pattern": "Tone pattern", "tone_angle": "Tone angle", "tone_opacity": "Tone: the layer's opacity sets the dot size (CSP's reflect layer opacity)", "filter_layer": "Filter", "adjust_layer": "Adjustment settings", "add_mask": "Add layer mask", "edit_mask": "Edit mask / layer", "delete_mask": "Delete layer mask", "apply_mask": "Apply mask to layer", "apply_adjust": "Apply the adjustment to the layer below (or the picked layers)", "color_match": "Color match: the layer's colours moved towards a picture's", "show_mask": "Show mask area", "alpha_lock": "Lock transparency", "reference_layer": "Reference layer", "draft_layer": "Draft layer", "leave_folder": "Out of folder", "pose_view": "3D view", "pose_fingers": "3D: each finger bent by its own slider", "pose_swap_figure": "3D: pose the picked figure (it and the mannequin change places)", "pose_copy_figure": "3D: copy the mannequin as another figure", "pose_hands": "3D hands: relaxed, open, fist, pointing", "pose_lens": "3D lens: long to wide", "pose_camera": "3D camera: roll and lens...", "pose_ortho": "3D: parallel projection (no perspective)", "pose_manga": "3D: manga perspective (very wide and close)", "pose_keep_camera": "3D: keep this camera", "pose_next_camera": "3D: next kept camera", "pose_limits": "3D: joint limits", "pose_fog": "3D: fog", "pose_mode": "3D controls: the panel and bar of a 3D layer, shown or put away", "pose_paint": "3D: paint on objects with the pen (or pose again)", "pose_export_panorama": "3D: export as panorama image (360°)", "pose_refocus": "3D camera: look at the figure being posed", "pose_hide_picked": "3D: hide or show the picked object", "pose_objects": "3D: object list (pick, hide, delete)", "pose_shadows": "3D: shadows on/off", "pose_guides": "3D: guide lines on the figure, rings round the body and limbs", "pose_shift": "3D: lens shift...", "pose_panorama": "3D: panorama background (or none)", "pose_copies": "3D: equally spaced copies of the picked object", "pose_match_ruler": "3D camera from the perspective ruler", "pose_add_box": "3D: add a box", "pose_add_ball": "3D: add a ball", "pose_add_cylinder": "3D: add a cylinder", "pose_add_floor": "3D: add a floor", "pose_add_room": "3D: add a room", "pose_import_model": "3D: add a model (.glb, .vrm, .obj)...", "pose_prop_bigger": "3D: object bigger", "pose_prop_smaller": "3D: object smaller", "pose_prop_turn": "3D: turn object", "pose_prop_delete": "3D: delete object", "pose_figure": "3D: mannequin on/off", "pose_distance": "3D distance", "pose_reset": "3D reset", "add_raster_layer": "New raster layer", "add_fill_layer": "New fill layer", "image_layer": "Image layer: a picture kept as it is, to scale and turn freely", "import_images": "Batch import: several pictures, a layer each", "image_tile": "Image layer: tile the picture over the page", "add_gradient_layer": "New gradient layer", "delete_layer": "Delete layer", "layer_up": "Layer up", "layer_down": "Layer down",
+	"reference_image": "Reference image", "materials": "Materials", "material_save": "Keep as material", "material_import": "Add material from file", "import_abr": "Import brushes (Photoshop .abr, Krita .kpp/.bundle, GIMP .gbr, SAI .bmp)", "adjust_pressure": "Adjust pen pressure", "import_clip": "Open Clip Studio drawing (.clip)", "import_psd": "Open Photoshop file (.psd)", "rename_layer": "Rename layer", "duplicate_layer": "Duplicate layer", "merge_down": "Merge down", "clear_layer": "Clear layer", "lock_layer": "Lock layer", "clip_layer": "Clip to layer below", "tone_pattern": "Tone pattern", "tone_angle": "Tone angle", "tone_opacity": "Tone: the layer's opacity sets the dot size (CSP's reflect layer opacity)", "filter_layer": "Filter", "adjust_layer": "Adjustment settings", "add_mask": "Add layer mask", "edit_mask": "Edit mask / layer", "delete_mask": "Delete layer mask", "apply_mask": "Apply mask to layer", "apply_adjust": "Apply the adjustment to the layer below (or the picked layers)", "color_match": "Color match: the layer's colours moved towards a picture's", "show_mask": "Show mask area", "alpha_lock": "Lock transparency", "reference_layer": "Reference layer", "draft_layer": "Draft layer", "leave_folder": "Out of folder", "pose_view": "3D view", "pose_fingers": "3D: each finger bent by its own slider", "pose_swap_figure": "3D: pose the picked figure (it and the mannequin change places)", "pose_copy_figure": "3D: copy the mannequin as another figure", "pose_hands": "3D hands: relaxed, open, fist, pointing", "pose_lens": "3D lens: long to wide", "pose_camera": "3D camera: roll and lens...", "pose_ortho": "3D: parallel projection (no perspective)", "pose_manga": "3D: manga perspective (very wide and close)", "pose_keep_camera": "3D: keep this camera", "pose_next_camera": "3D: next kept camera", "pose_limits": "3D: joint limits", "pose_fog": "3D: fog", "pose_mode": "3D controls: the panel and bar of a 3D layer, shown or put away", "pose_paint": "3D: paint on objects with the pen (or pose again)", "pose_export_panorama": "3D: export as panorama image (360°)", "pose_refocus": "3D camera: look at the figure being posed", "pose_hide_picked": "3D: hide or show the picked object", "pose_objects": "3D: object list (pick, hide, delete)", "pose_shadows": "3D: shadows on/off", "pose_guides": "3D: guide lines on the figure, rings round the body and limbs", "pose_shift": "3D: lens shift...", "pose_panorama": "3D: panorama background (or none)", "pose_copies": "3D: equally spaced copies of the picked object", "pose_match_ruler": "3D camera from the perspective ruler", "pose_add_box": "3D: add a box", "pose_add_ball": "3D: add a ball", "pose_add_cylinder": "3D: add a cylinder", "pose_add_floor": "3D: add a floor", "pose_add_room": "3D: add a room", "pose_import_model": "3D: add a model (.glb, .vrm, .obj, .stl)...", "pose_prop_bigger": "3D: object bigger", "pose_prop_smaller": "3D: object smaller", "pose_prop_turn": "3D: turn object", "pose_prop_delete": "3D: delete object", "pose_figure": "3D: mannequin on/off", "pose_distance": "3D distance", "pose_reset": "3D reset", "add_raster_layer": "New raster layer", "add_fill_layer": "New fill layer", "image_layer": "Image layer: a picture kept as it is, to scale and turn freely", "import_images": "Batch import: several pictures, a layer each", "image_tile": "Image layer: tile the picture over the page", "add_gradient_layer": "New gradient layer", "delete_layer": "Delete layer", "layer_up": "Layer up", "layer_down": "Layer down",
 	"auto_record": "Record an auto action", "import_audio": "Sound for the animation (mp3, m4a, ogg, wav)", "remove_audio": "Take the animation's sound away", "camera_ease": "Camera glide from this key: smooth or even", "camera_key": "Camera: what the canvas shows, a key at this frame", "hold_cel": "Hold this layer's cel here (or give it its own)", "range_start": "Playback range: from this frame", "range_end": "Playback range: to this frame", "specify_cel": "Cels: show an earlier cel on this frame", "new_cel": "A new cel of its own for this frame", "replay_pen": "Replay recorded pen samples (testing)", "light_table": "Light table: this cel behind every frame", "perspective_grid": "Perspective grid", "onion_range": "Onion skin: off, 1, 2 or 3 frames", "frame_hold": "Hold this frame longer", "approx_axis": "Approximate colours: brightness or saturation", "command_bar_edit": "Edit the command bar", "page_rulers": "Rulers on the canvas edges (drag out guides)", "snap_guides": "Snap to guides", "clear_guides": "Clear the guides", "import_colors": "Import a colour set (.gpl, .aco, .cls)", "next_color_set": "Next colour set", "delete_color_set": "Delete the colour set showing", "extract_line": "Extract line art: a drawing's or a photo's lines as a layer, previewed as you set it", "balloon_ellipse": "Ellipse balloon", "balloon_rect": "Box balloon", "balloon_square": "Box balloon with square corners", "balloon_rough": "Rough rounded balloon", "balloon_flash": "Flash balloon", "balloon_urchin": "Sea urchin flash: many long thin spikes", "balloon_cloud": "Cloud balloon", "balloon_free": "Balloon pen: a balloon drawn by hand", "balloon_thought": "Thought balloon", "balloon_bend": "Balloon tail: straight or curved", "ruler_curve": "Curve ruler (again: one handle more)", "ruler_parallel": "Parallel line ruler",
 	"ruler_concentric": "Concentric circle ruler", "ruler_symmetry": "Symmetry ruler", "ruler_perspective": "Perspective ruler (2 points)", "ruler_remove": "Remove the ruler", "quick_access_edit": "Edit the quick access buttons", "pigment_mix": "Mix colours as paint (pigment)",
 	"symmetry_lines": "Symmetry ruler: more lines", "navigator": "Navigator", "vector_magnet": "Snap to vector lines", "layer_color": "Layer colour", "expression_color": "Expression colour", "clip_to_panel": "Clip folder to a panel", "border_effect": "Border effect", "watercolor_edge": "Watercolour edge: darker towards the paint's edges", "watercolor_settings": "Watercolour edge settings: width, opacity, darkness, blur", "tones_to_grey": "Tones to grey: every layer's screentone off, shown as grey", "delete_empty_layers": "Delete empty layers", "delete_hidden_layers": "Delete hidden layers", "hide_drafts": "Hide all visible draft layers", "recolor_layer": "Change to drawing colour", "import_sut": "Import Clip Studio brushes (.sut)", "mixer": "Colour mixing brush", "liquify": "Liquify",
@@ -839,6 +841,7 @@ func _ready() -> void:
 	theme = UiTheme.build(ui_scale)
 	predict = settings.get_value("pen", "prediction")
 	_load_pressure_curve()
+	_apply_tablet_driver()
 	if not settings.get_value("pen", "stab_mode_smooth"):
 		# Once: "average" was the default, written to the settings with the
 		# rest; the speed-following smoothing replaces it. Picked afterwards, kept.
@@ -987,6 +990,8 @@ func _ready() -> void:
 	hud.add_theme_font_size_override("font_size", UiTheme.font_px(12, ui_scale))
 	hud.visible = false
 	add_child(hud)
+	_make_tester_button()
+	_check_tester.call_deferred()
 	var last: Brush = brushes[0]
 	for b: Brush in brushes:  # the one in use last time
 		if b.title == settings.get_value("interface", "brush"):
@@ -1115,7 +1120,9 @@ func _show_about() -> void:
 		elif answer == "donate":
 			OS.shell_open(SUPPORT_URL)
 		elif answer == "licences":
-			_show_licences.call_deferred())
+			_show_licences.call_deferred()
+		elif answer == "tester":
+			_ask_tester_code.call_deferred())
 	var credit := ""
 	if String(art.get("url", "")).begins_with("https://") and not OS.has_feature("mobile"):
 		credit = Banners.credit(art)
@@ -1144,10 +1151,16 @@ func _show_feedback() -> void:
 		if not short in names:
 			names.append(short)
 	var panel := FeedbackPanel.new()
+	panel.tester_code = settings.get_value("interface", "tester_code")
 	modal = panel
 	add_child(panel)
 	panel.closed.connect(_on_modal_closed)
-	panel.open(PackedStringArray(names), shot, doc_path.get_file().get_basename(), drawing, ui_scale)
+	var view_line := "# window %s  page %s  view %s  zoom %.3f  mirrored %s  stabilizer %s %.1f" % [get_viewport_rect().size, view.page_size,
+			view.get_global_transform_with_canvas(), view.zoom, view.mirrored, stabilizer.mode, stabilizer.strength]
+	var steps := "\n".join(PackedStringArray(["# seconds since launch, then what ran", view_line]) + _recent_steps)
+	var pen_rec := "" if pen.recent.is_empty() else "\n".join(PackedStringArray([view_line, "# kind ms x y pressure tilt_x tilt_y (PenInput.replay)"]) + pen.recent)
+	panel.open(PackedStringArray(names), shot, doc_path.get_file().get_basename(), drawing, ui_scale, steps, pen_rec,
+			func(then: Callable) -> void: _pick_file("File to attach", PackedStringArray(["*"]), then))
 	_report_buttons.call_deferred()
 	print("PENFEEDBACK open")
 
@@ -1949,6 +1962,8 @@ func _mark_unsaved() -> void:
 
 
 func _log_op(op: String) -> void:
+	_note_step("op %s tool=%s brush=%s layer=%s" % [op, Tool.keys()[tool] if tool < Tool.size() else str(tool),
+			current_brush.title if current_brush else "", current.title if current else ""])
 	if current == null or current.reference or current == colour_lines or op.contains("layer") or op in ["erase", "history"]:
 		_ref_lines = null  # a reference layer changed (strokes go on the current one), or the layers did
 		_line_map_changed(op != "history" or (current != null and (current.reference or current == colour_lines)) or (_line_map_key.size() > 0 and _line_map_key[0] is Layer))
@@ -4269,21 +4284,47 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	var s := PenSample.new()
 	s.time_ms = Time.get_ticks_usec() / 1000.0
+	if OS.is_debug_build() and ((e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT)):
+		# Debug builds: every pen event as the system gave it, before Pawlette reads it (a tablet's quirks show here).
+		var motion := e as InputEventMouseMotion
+		print("PENRAW %s t=%.1f at=%.1f,%.1f p=%s tilt=%s inverted=%s mask=%d tablet=%s" % ["move" if motion else ("press" if e.pressed else "release"),
+				s.time_ms, e.position.x, e.position.y, "%.4f" % motion.pressure if motion else "none", motion.tilt if motion else "-",
+				motion.pen_inverted if motion else "-", e.button_mask, DisplayServer.tablet_get_current_driver()])
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		s.kind = PenSample.DOWN if e.pressed else PenSample.UP
 		s.position = e.position
 		if e.pressed:
 			_desk_pen = Vector4(INF, -INF, 0.0, 0.0)  # pressure min, max, tilt seen, eraser seen
-		elif _desk_pen.x != INF:
+			_desk_last_pressure = 0.0
+			_desk_down = s  # a button event carries no pressure: a full one here left a blob on a pen's line
+			return
+		if _desk_down:  # a tap: no move came to tell the pressure
+			pen.feed(_desk_down)
+			_desk_down = null
+		if _desk_last_pressure > 0.0:
+			s.pressure = 0.0  # a pen lifting: the line's end thins out (_add_sample)
+		if _desk_pen.x != INF:
 			# What the desktop's pen sent (a tablet's pressure and tilt reach Godot
 			# differently under X11 and Wayland): one line per stroke, to check.
-			print("PENDESK pressure=%.2f..%.2f tilt=%.2f eraser=%s driver=%s" % [_desk_pen.x, _desk_pen.y, _desk_pen.z, _desk_pen.w > 0.0, DisplayServer.get_name()])
+			print("PENDESK pressure=%.2f..%.2f tilt=%.2f eraser=%s driver=%s tablet=%s" % [_desk_pen.x, _desk_pen.y, _desk_pen.z, _desk_pen.w > 0.0,
+					DisplayServer.get_name(), DisplayServer.tablet_get_current_driver()])
+			if _desk_pen.y > 0.0 and pressure_curve == null and not settings.get_value("pen", "pressure_offered"):
+				_offer_pressure_fit.call_deferred()
 	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		s.position = e.position
-		s.pressure = e.pressure if e.pressure > 0.0 else 1.0
+		if e.pressure > 0.0:
+			_desk_last_pressure = e.pressure
+		# A pen's move at no pressure (some drivers send one as the tip lifts) keeps the last one.
+		s.pressure = _desk_last_pressure if _desk_last_pressure > 0.0 else 1.0
 		s.tilt = e.tilt
 		s.eraser = e.pen_inverted
 		_desk_pen = Vector4(minf(_desk_pen.x, e.pressure), maxf(_desk_pen.y, e.pressure), maxf(_desk_pen.z, e.tilt.length()), maxf(_desk_pen.w, 1.0 if e.pen_inverted else 0.0))
+		if _desk_down:
+			_desk_down.pressure = s.pressure
+			_desk_down.tilt = s.tilt
+			_desk_down.eraser = s.eraser
+			pen.feed(_desk_down)
+			_desk_down = null
 	else:
 		return
 	pen.feed(s)
@@ -5626,6 +5667,16 @@ func _sensed_pressure(p: float) -> float:
 	return p
 
 
+## Windows Ink or Wintab, as CSP lets pick: some tablets' drivers give pressure through one only.
+func _apply_tablet_driver() -> void:
+	var want: String = settings.get_value("pen", "tablet_driver")
+	if want == "":
+		return
+	for i in DisplayServer.tablet_get_driver_count():
+		if DisplayServer.tablet_get_driver_name(i) == want:
+			DisplayServer.tablet_set_current_driver(want)
+
+
 func _load_pressure_curve() -> void:
 	var text: String = settings.get_value("pen", "pressure_curve")
 	pressure_curve = null if text in ["", "0,0;1,1;"] else CubicCurve.from_string(text)
@@ -6028,6 +6079,15 @@ func _straight_from_last(p: Vector2) -> void:
 
 func _finish_stroke() -> void:
 	_predictor_at_layer(false)
+	if OS.is_debug_build() and active and not active.pressures.is_empty():
+		var p := active.pressures
+		var lo := 1.0
+		var hi := 0.0
+		for v in p:
+			lo = minf(lo, v)
+			hi = maxf(hi, v)
+		print("PENSTROKE points=%d by_pen=%s brush=%s stabilizer=%s %.1f pressure first=%s min=%.3f max=%.3f last=%s" % [p.size(), stroke_by_pen,
+				current_brush.title if current_brush else "", stabilizer.mode, stabilizer.strength, str(p.slice(0, 4)), lo, hi, str(p.slice(maxi(0, p.size() - 4)))])
 	if active and active.points.size() > 0:
 		last_line_end = active.points[-1]
 		last_line_length = active._length_table()[-1]
@@ -12379,6 +12439,24 @@ func _apply_scale() -> void:
 	_ask_restart_for_scale()
 
 
+## A desktop pen's first line: every tablet presses differently (a Huion and an XP-Pen reach full
+## width at very different strengths), so the fitting is offered once.
+func _offer_pressure_fit() -> void:
+	if modal:
+		return
+	settings.set_value("pen", "pressure_offered", true)
+	var ask := ChoicePanel.new()
+	modal = ask
+	add_child(ask)
+	ask.chosen.connect(func(answer: String) -> void:
+		modal = null
+		if answer == "adjust":
+			_open_pressure())
+	ask.open("Fit the pressure to your pen?",
+			"Draw a few lines with your usual strength and Pawlette learns how hard you press, so light lines stay thin and firm ones reach full width. It takes a minute; you can do it later from the menu (Adjust pen pressure).",
+			[["Adjust now", "adjust", "Pressure_now", "pen-tool"], ["Later", "later", "Pressure_later", "x"]], ui_scale, "later")
+
+
 func _ask_restart_for_scale() -> void:
 	if modal:
 		modal.close()
@@ -12533,6 +12611,113 @@ func _pressure_pad() -> PressurePanel:
 	return null
 
 
+# --- Testers ---------------------------------------------------------------------------------
+
+const TESTER_URL := "https://pawlette.art/feedback/tester.php"
+var tester_button: Button
+
+
+## Testers alone see a feedback button on the canvas; a code from pawlette.art makes one (seven
+## taps on the version in About). Everyone keeps Help > Send feedback and F9.
+func _make_tester_button() -> void:
+	tester_button = Button.new()
+	tester_button.text = "Feedback"
+	tester_button.icon = UiTheme.icon("message-square")
+	tester_button.tooltip_text = "Send feedback (F9): what you did just before goes with it"
+	tester_button.focus_mode = Control.FOCUS_NONE
+	tester_button.set_meta("ui_name", "Tester_feedback")
+	tester_button.add_theme_font_size_override("font_size", UiTheme.font_px(10, ui_scale))
+	for state: String in ["normal", "hover", "pressed"]:
+		var skin := StyleBoxFlat.new()
+		skin.bg_color = UiTheme.ACCENT.darkened(0.12 if state != "normal" else 0.0)
+		skin.set_corner_radius_all(roundi(18 * ui_scale))
+		skin.content_margin_left = 12 * ui_scale
+		skin.content_margin_right = 14 * ui_scale
+		skin.content_margin_top = 6 * ui_scale
+		skin.content_margin_bottom = 6 * ui_scale
+		skin.shadow_color = Color(0, 0, 0, 0.18)
+		skin.shadow_size = roundi(4 * ui_scale)
+		tester_button.add_theme_stylebox_override(state, skin)
+	for colour: String in ["font_color", "font_hover_color", "font_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
+		tester_button.add_theme_color_override(colour, Color.WHITE)
+	tester_button.add_theme_constant_override("icon_max_width", roundi(18 * ui_scale))
+	tester_button.pressed.connect(_run_action.bind("feedback"))
+	tester_button.visible = settings.get_value("interface", "tester_code") != ""
+	add_child(tester_button)
+
+
+## The canvas's lower left, over the status line.
+func _place_tester_button() -> void:
+	if tester_button == null:
+		return
+	tester_button.reset_size()
+	tester_button.position = Vector2(canvas_rect.position.x + 10.0 * ui_scale, canvas_rect.end.y - tester_button.size.y - 40.0 * ui_scale)
+
+
+## A code asked again at launch: one taken back on the server hides the button (offline, it stays).
+func _check_tester(code := "", then := Callable()) -> void:
+	var asked := code != ""
+	code = code if asked else str(settings.get_value("interface", "tester_code"))
+	if code == "":
+		return
+	var http := HTTPRequest.new()
+	http.timeout = 15.0
+	add_child(http)
+	http.request_completed.connect(func(result: int, status: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+		http.queue_free()
+		var reply: Variant = JSON.parse_string(body.get_string_from_utf8())
+		var answered := result == HTTPRequest.RESULT_SUCCESS and status == 200 and reply is Dictionary
+		print("PENTESTER result=%d status=%d ok=%s" % [result, status, reply.get("ok") if reply is Dictionary else "-"])
+		if answered and reply.get("ok") == true:
+			settings.set_value("interface", "tester_code", code.to_upper())
+			settings.set_value("interface", "tester_name", str(reply.get("name", "")))
+		elif answered:
+			settings.set_value("interface", "tester_code", "")
+			settings.set_value("interface", "tester_name", "")
+		tester_button.visible = settings.get_value("interface", "tester_code") != ""
+		_place_tester_button()
+		if then.is_valid():
+			then.call(answered, answered and reply.get("ok") == true))
+	if http.request(TESTER_URL, PackedStringArray(["Content-Type: application/x-www-form-urlencoded"]), HTTPClient.METHOD_POST,
+			"code=" + code.uri_encode()) != OK:
+		http.queue_free()
+		if then.is_valid():
+			then.call(false, false)
+
+
+## From About: the code typed, or tester mode turned off.
+func _ask_tester_code() -> void:
+	if modal:
+		modal.close()
+	var who: String = settings.get_value("interface", "tester_name")
+	if settings.get_value("interface", "tester_code") != "":
+		var ask := ChoicePanel.new()
+		modal = ask
+		add_child(ask)
+		ask.chosen.connect(func(answer: String) -> void:
+			modal = null
+			if answer == "off":
+				settings.set_value("interface", "tester_code", "")
+				settings.set_value("interface", "tester_name", "")
+				tester_button.visible = false)
+		ask.open("Tester mode is on", "Hi %s. The Feedback button stays on the canvas while this is on." % (who if who != "" else "there"),
+				[["Turn it off", "off", "Tester_off", "x"], ["Keep it", "keep", "Tester_keep", "check"]], ui_scale, "keep")
+		return
+	var panel := RenamePanel.new()
+	modal = panel
+	add_child(panel)
+	panel.closed.connect(_on_modal_closed)
+	panel.name_chosen.connect(func(code: String) -> void:
+		_check_tester(code.strip_edges(), func(answered: bool, ok: bool) -> void:
+			if ok:
+				_toast("Tester mode on: the Feedback button is on the canvas", "message-square")
+			elif answered:
+				_warn("That tester code is not valid")
+			else:
+				_warn("The code could not be checked: connect to the internet and try again")))
+	panel.open("", ui_scale, "Tester code", "XXXX-XXXX")
+
+
 func _on_modal_closed() -> void:
 	modal = null
 	_report_buttons.call_deferred()
@@ -12551,6 +12736,8 @@ func _on_setting_changed(section: String, key: String) -> void:
 			_update_predict_button()
 		["pen", "pressure_curve"]:
 			_load_pressure_curve()
+		["pen", "tablet_driver"]:
+			_apply_tablet_driver()
 		["interface", "show_hud"]:
 			hud.visible = dev_panel.visible or settings.get_value("interface", "show_hud")
 		["canvas", "cursor"]:
@@ -23267,12 +23454,15 @@ func _pose_import_model() -> void:
 	if current.kind != "pose":
 		_hint("3D objects go on a 3D pose layer")
 		return
-	_pick_file("3D model", PackedStringArray(["*.glb, *.gltf, *.vrm, *.obj"]), func(path: String) -> void:
+	_pick_file("3D model", PackedStringArray(["*.glb, *.gltf, *.vrm, *.obj, *.stl"]), func(path: String) -> void:
 		var bytes := FileAccess.get_file_as_bytes(path)
-		if path.get_extension().to_lower() == "obj":
-			bytes = PoseView.obj_to_glb(bytes.get_string_from_utf8())  # kept as a .glb, as every model is
+		match path.get_extension().to_lower():  # kept as a .glb, as every model is
+			"obj":
+				bytes = PoseView.obj_to_glb(bytes.get_string_from_utf8())
+			"stl":
+				bytes = PoseView.stl_to_glb(bytes)
 		if PoseView.model_scene(bytes) == null:
-			_warn("That model could not be read: a .glb or .vrm, an .obj, or a .gltf with everything inside, under 40 MB")
+			_warn("That model could not be read: a .glb or .vrm, an .obj or .stl, or a .gltf with everything inside, under 40 MB")
 			print("PENPOSE model=failed bytes=%d" % bytes.size())
 			return
 		_pose_add("model", bytes))
@@ -24114,6 +24304,7 @@ func _layout_docked(size: Vector2) -> void:
 		print("PENCANVAS %d %d %d %d" % [canvas_rect.position.x, canvas_rect.position.y, canvas_rect.size.x, canvas_rect.size.y])
 	dev_panel.position = Vector2(hi - dev_panel.size.x, floor_y - dev_panel.size.y)
 	hud.position = Vector2(lo + 8.0 * ui_scale, floor_y - 30.0 * ui_scale)
+	_place_tester_button()
 	_place_layer_menu()
 
 
@@ -24399,6 +24590,7 @@ func _layout_docked_fixed(size: Vector2) -> void:
 		print("PENCANVAS %d %d %d %d" % [canvas_rect.position.x, canvas_rect.position.y, canvas_rect.size.x, canvas_rect.size.y])
 	dev_panel.position = Vector2(hi - dev_panel.size.x, floor_y - dev_panel.size.y)
 	hud.position = Vector2(lo + 8.0 * ui_scale, floor_y - 30.0 * ui_scale)
+	_place_tester_button()
 	_place_layer_menu()
 
 
@@ -25236,6 +25428,7 @@ func _layout_compact(size: Vector2) -> void:
 	timeline.size.x = work.size.x
 	dev_panel.position = Vector2(work.end.x - dev_panel.size.x, work.end.y - dev_panel.size.y)
 	hud.position = Vector2(work.position.x + 8.0 * ui_scale, work.end.y - 30.0 * ui_scale)
+	_place_tester_button()
 
 
 func _toggle_tool_drawer() -> void:
@@ -25283,7 +25476,18 @@ func _set_layers_drawer(open: bool) -> void:
 
 ## Auto actions: the steps go in as _run_action sees them, never the
 ## recording's own button nor the replays it starts.
+const RECENT_STEPS := 400
+var _recent_steps := PackedStringArray()  # commands and changes with their time, for a feedback report
+
+
+func _note_step(what: String) -> void:
+	_recent_steps.append("%.1f %s" % [Time.get_ticks_msec() / 1000.0, what])
+	if _recent_steps.size() > RECENT_STEPS + 50:
+		_recent_steps = _recent_steps.slice(_recent_steps.size() - RECENT_STEPS)
+
+
 func _record_step(action: String) -> void:
+	_note_step("action " + action)
 	if recording_auto and not _replaying and action not in ["auto_record", "quick_access_edit", "command_bar_edit"]:
 		auto_steps.append(action)
 		quick_dock.refresh()
@@ -26931,7 +27135,7 @@ func _canvas_band(y: float, h: float) -> void:
 
 ## Everything on page k (this one by default) through `xform`, onto a page of `new_size`.
 ## `below`: only what starts at or below that height moves (a band put in or taken out there).
-func _transform_canvas(xform: Transform2D, new_size: Vector2, k := -1, below := -INF) -> void:
+func _transform_canvas(xform: Transform2D, new_size: Vector2, k := -1, below := -INF, keep_view := false) -> void:
 	_sync_page()
 	k = page_index if k < 0 else k
 	var before := _page_copy() if k == page_index else {}
@@ -26981,7 +27185,8 @@ func _transform_canvas(xform: Transform2D, new_size: Vector2, k := -1, below := 
 	_set_selection(PackedByteArray())
 	var was_current := layers.find(current)
 	_show_page(page_index)
-	_fit()
+	if not keep_view:  # a flip keeps the page where it was, so the change shows in place
+		_fit()
 	if was_current >= 0 and was_current < layers.size():
 		current = layers[was_current]
 	_refresh_layers()
@@ -28076,7 +28281,11 @@ func _turn_canvas(dir: int) -> void:
 func _flip_canvas(horizontal: bool) -> void:
 	var s := view.page_size
 	var xform := Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(s.x, 0)) if horizontal else Transform2D(Vector2(1, 0), Vector2(0, -1), Vector2(0, s.y))
-	_transform_canvas(xform, s)
+	var shot := ImageTexture.create_from_image(get_viewport().get_texture().get_image())
+	var to_screen := view.get_global_transform_with_canvas()
+	_transform_canvas(xform, s, -1, -INF, true)
+	if is_instance_valid(_veil):
+		_veil.picture(shot, to_screen * xform * to_screen.affine_inverse())
 
 
 ## Every visible layer as one picture, transparent where nothing is.

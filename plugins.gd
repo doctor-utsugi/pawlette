@@ -392,6 +392,8 @@ static func size_of(m: Dictionary) -> int:
 
 
 static func readable_size(bytes: int) -> String:
+	if bytes < 1024:
+		return "%d bytes" % bytes
 	if bytes < 104858:  # under 0.1 MB
 		return "%d KB" % maxi(1, roundi(bytes / 1024.0))
 	return "%.1f MB" % (bytes / 1048576.0)

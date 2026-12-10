@@ -42,6 +42,26 @@ func open(ui_scale: float, desk: Color, where: Callable, done: Callable) -> void
 	_follow()
 
 
+var _shot: Texture2D
+var _shot_xform := Transform2D.IDENTITY
+
+
+## The canvas as it was, moved by `screen_xform` (a flip), shown instead of the paw while the
+## layers repaint: the change is seen at once.
+func picture(shot: Texture2D, screen_xform: Transform2D) -> void:
+	_shot = shot
+	_shot_xform = screen_xform
+	for child in get_children():
+		child.visible = false
+	queue_redraw()
+
+
+func _draw() -> void:
+	if _shot:
+		draw_set_transform_matrix(Transform2D(0.0, -position) * _shot_xform)
+		draw_texture(_shot, Vector2.ZERO)
+
+
 func _follow() -> void:
 	var r: Rect2 = area.call()
 	position = r.position

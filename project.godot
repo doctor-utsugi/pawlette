@@ -8,7 +8,7 @@ config/name="Pawlette"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="godot/app_userdata/Pawlette"
 run/main_scene="res://boot.tscn"
-config/version="0.4"
+config/version="0.4.1"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icons/icon.png"
 boot_splash/bg_color=Color(0.9529412, 0.94509804, 0.9254902, 1)
@@ -51,3 +51,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.96, 0.95, 0.92, 1)
 
 textures/vram_compression/import_etc2_astc=true
+
+[audio]
+
+driver/enable_input=true

@@ -6,6 +6,8 @@ extends Control
 
 signal chosen(answer: String)
 
+var _taps := 0
+
 const SKY := Vector2(360, 480)  # dp, the picture on the left
 const WORDS := 480.0  # dp, the column on the right
 const NIGHT := Color("#231a3d")
@@ -139,7 +141,14 @@ func open(version: String, art: String, ui_scale: float) -> void:
 	names.size = Vector2(SKY.x, 80) * _unit
 	sky.add_child(names)
 	_label("Pawlette", 30, Color.WHITE, names, "Heading")
-	_label("Version %s\nA drawing app for pen tablets" % version, 10, Color("#d9d2f2"), names)
+	var told := _label("Version %s\nA drawing app for pen tablets" % version, 10, Color("#d9d2f2"), names)
+	told.mouse_filter = Control.MOUSE_FILTER_STOP  # seven taps: the tester code (main's _ask_tester_code)
+	told.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			told.accept_event()
+			_taps += 1
+			if _taps >= 7:
+				_answer("tester"))
 	
 	var pad := MarginContainer.new()
 	for side: String in ["left", "right"]:

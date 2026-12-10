@@ -1,8 +1,8 @@
 class_name FeedbackPanel
 extends Control
 
-## Help > Send feedback: a report posted to pawlette.art (see docs/feedback-and-rating.md).
-## Only "What happened?" is required; both attachments are off until asked for.
+## Help > Send feedback (F9): a report posted to pawlette.art (see docs/feedback-and-rating.md), filed
+## in a private repository. Words or a voice note; the last minutes' steps go with it to be replayed.
 
 signal closed
 
@@ -12,6 +12,8 @@ const KINDS := [["bug", "Something is broken", "What happened?", "What you did, 
 		["question", "A question", "What do you want to know?", "What you are trying to do"]]
 const LIMIT := 10 * 1048576  # bytes an attached file may weigh
 const MOST_SHOWN := 5  # suggestions
+const VOICE_MOST_S := 180
+const VOICE_RATE := 16000  # mono, plenty for a voice: three minutes stay under LIMIT
 
 var _names: PackedStringArray
 var _shot: Image
@@ -30,11 +32,32 @@ var _send: Button
 var _notice: Label
 var _panel: PanelContainer
 var _http: HTTPRequest
+var tester_code := ""  # sent with the report: the server labels it with the tester's name
+var _steps := ""  # what was done in the last minutes (main's _recent_steps)
+var _pen_rec := ""  # the pen's samples over them, in PenInput.replay's format
+var _pick_file := Callable()  # main's file picker: _pick_file.call(callback(path))
+var _with_steps: CheckButton
+var _file_name := ""
+var _file := PackedByteArray()
+var _file_line: Label
+var _file_clear: Button
+var _voice: PackedByteArray  # a WAV, once recorded
+var _voice_button: Button
+var _voice_line: Label
+var _voice_clear: Button
+var _mic: AudioStreamPlayer
+var _record: AudioEffectRecord
+var _bus := -1
+var _record_began := 0
 
 
 ## `names`: tools and commands offered as "what is it about". `shot` and `drawing` are what
 ## the screen and the drawing held when the panel was asked for.
-func open(names: PackedStringArray, shot: Image, drawing_name: String, drawing: PackedByteArray, ui_scale: float) -> void:
+func open(names: PackedStringArray, shot: Image, drawing_name: String, drawing: PackedByteArray, ui_scale: float,
+		steps := "", pen_rec := "", pick_file := Callable()) -> void:
+	_steps = steps
+	_pen_rec = pen_rec
+	_pick_file = pick_file
 	_names = names
 	_shot = shot
 	_drawing_name = drawing_name
@@ -233,6 +256,39 @@ func _attachments(into: Control) -> void:
 		told += " (over %s, too large to attach)" % Plugins.readable_size(LIMIT)
 	var line := _label(drawing, told, "Caption")
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var voice := _card(into)
+	var voice_row := HBoxContainer.new()
+	voice.add_child(voice_row)
+	_voice_button = _button(voice_row, "Record a voice note", "Feedback_voice", _toggle_voice)
+	_voice_button.icon = UiTheme.icon("mic")
+	_voice_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_voice_clear = _button(voice_row, "", "Feedback_voice_clear", _clear_voice)
+	_voice_clear.icon = UiTheme.icon("trash-2")
+	_voice_clear.visible = false
+	_voice_line = _label(voice, "Say it instead of typing it, up to %d minutes" % (VOICE_MOST_S / 60), "Caption")
+	_voice_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var file := _card(into)
+	var file_row := HBoxContainer.new()
+	file.add_child(file_row)
+	var add := _button(file_row, "Add a file...", "Feedback_file", _add_file)
+	add.icon = UiTheme.icon("paperclip")
+	add.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add.disabled = not _pick_file.is_valid()
+	_file_clear = _button(file_row, "", "Feedback_file_clear", _clear_file)
+	_file_clear.icon = UiTheme.icon("trash-2")
+	_file_clear.visible = false
+	_file_line = _label(file, "A picture, a brush, a file that does not open: up to %s" % Plugins.readable_size(LIMIT), "Caption")
+	_file_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var steps := _card(into)
+	_with_steps = CheckButton.new()
+	_with_steps.text = "What I did just before"
+	_with_steps.focus_mode = Control.FOCUS_NONE
+	_with_steps.set_meta("ui_name", "Feedback_steps")
+	_with_steps.button_pressed = _steps != "" or _pen_rec != ""
+	_with_steps.disabled = not _with_steps.button_pressed
+	steps.add_child(_with_steps)
+	var steps_line := _label(steps, "The last few minutes' commands and pen strokes, so it can be played back as it happened. Not the drawing itself.", "Caption")
+	steps_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var also := _label(into, "Also sent: %s. Attachments are kept private." % ", ".join(_facts()), "Caption")
 	also.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	also.custom_minimum_size.x = 200 * _scale
@@ -298,7 +354,129 @@ func _suggest(typed: String) -> void:
 
 func _ready_to_send() -> void:
 	if _send:
-		_send.disabled = _what.text.strip_edges() == "" or _http != null
+		_send.disabled = (_what.text.strip_edges() == "" and _voice.is_empty()) or _http != null or _record_began > 0
+
+
+func _add_file() -> void:
+	_pick_file.call(func(path: String) -> void:
+		var bytes := FileAccess.get_file_as_bytes(path)
+		if bytes.is_empty() or bytes.size() > LIMIT:
+			_file_line.text = "%s is %s: too large to attach (%s at most)" % [path.get_file(), Plugins.readable_size(bytes.size()), Plugins.readable_size(LIMIT)] \
+					if not bytes.is_empty() else "%s could not be read" % path.get_file()
+			return
+		_file = bytes
+		_file_name = _shown_name(path)
+		_file_line.text = "%s, %s" % [_file_name, Plugins.readable_size(bytes.size())]
+		_file_clear.visible = true)
+
+
+## A picked file's own name: Android hands over a content:// URI that only numbers it.
+func _shown_name(path: String) -> String:
+	if OS.get_name() == "Android" and path.begins_with("content://"):
+		var tool: JavaClass = JavaClassWrapper.wrap("com.godot.game.FileTool")
+		var told: String = tool.displayName(path) if tool else ""
+		if told != "":
+			return told
+	return path.uri_decode().get_file()
+
+
+func _clear_file() -> void:
+	_file = PackedByteArray()
+	_file_name = ""
+	_file_line.text = "No file"
+	_file_clear.visible = false
+
+
+func _toggle_voice() -> void:
+	if _record_began > 0:
+		_stop_voice()
+		return
+	if OS.get_name() == "Android" and not "android.permission.RECORD_AUDIO" in OS.get_granted_permissions():
+		OS.request_permission("android.permission.RECORD_AUDIO")
+		_voice_line.text = "Allow the microphone, then press Record again"
+		return
+	if _bus < 0:
+		_bus = AudioServer.bus_count
+		AudioServer.add_bus(_bus)
+		AudioServer.set_bus_name(_bus, "FeedbackVoice")
+		AudioServer.set_bus_mute(_bus, true)  # heard by the recorder only, not played back
+		_record = AudioEffectRecord.new()
+		AudioServer.add_bus_effect(_bus, _record)
+		_mic = AudioStreamPlayer.new()
+		_mic.stream = AudioStreamMicrophone.new()
+		_mic.bus = "FeedbackVoice"
+		add_child(_mic)
+	_mic.play()
+	_record.set_recording_active(true)
+	_record_began = Time.get_ticks_msec()
+	_voice_button.text = "Stop"
+	_voice_button.icon = UiTheme.icon("square")
+	_voice_clear.visible = false
+	_ready_to_send()
+
+
+func _stop_voice() -> void:
+	_record.set_recording_active(false)
+	_mic.stop()
+	var seconds := (Time.get_ticks_msec() - _record_began) / 1000.0
+	_record_began = 0
+	_voice = _mono_wav(_record.get_recording())
+	_voice_button.text = "Record again"
+	_voice_button.icon = UiTheme.icon("mic")
+	_voice_clear.visible = not _voice.is_empty()
+	_voice_line.text = "Voice note, %d:%02d" % [int(seconds) / 60, int(seconds) % 60] if not _voice.is_empty() \
+			else "Nothing was heard: check the microphone"
+	_ready_to_send()
+
+
+func _clear_voice() -> void:
+	_voice = PackedByteArray()
+	_voice_clear.visible = false
+	_voice_button.text = "Record a voice note"
+	_voice_line.text = "Say it instead of typing it, up to %d minutes" % (VOICE_MOST_S / 60)
+	_ready_to_send()
+
+
+func _process(_delta: float) -> void:
+	if _record_began > 0:
+		var s := (Time.get_ticks_msec() - _record_began) / 1000
+		_voice_line.text = "Recording %d:%02d" % [s / 60, s % 60]
+		if s >= VOICE_MOST_S:
+			_stop_voice()
+
+
+## The recording (16-bit, stereo at the mix rate) as a mono WAV at VOICE_RATE.
+func _mono_wav(rec: AudioStreamWAV) -> PackedByteArray:
+	if rec == null or rec.data.is_empty() or rec.format != AudioStreamWAV.FORMAT_16_BITS:
+		return PackedByteArray()
+	var src := rec.data
+	var channels := 2 if rec.stereo else 1
+	var step := maxf(1.0, float(rec.mix_rate) / VOICE_RATE)
+	var frames := src.size() / (2 * channels)
+	var count := int(frames / step)
+	var pcm := PackedByteArray()
+	pcm.resize(count * 2)
+	for i in count:
+		var at := int(i * step) * 2 * channels
+		var v := src.decode_s16(at) if channels == 1 else (src.decode_s16(at) + src.decode_s16(at + 2)) / 2
+		pcm.encode_s16(i * 2, v)
+	var rate := int(rec.mix_rate / step)
+	var head := PackedByteArray()
+	head.resize(44)
+	head.encode_u32(0, 0x46464952)  # "RIFF"
+	head.encode_u32(4, 36 + pcm.size())
+	head.encode_u32(8, 0x45564157)  # "WAVE"
+	head.encode_u32(12, 0x20746d66)  # "fmt "
+	head.encode_u32(16, 16)
+	head.encode_u16(20, 1)
+	head.encode_u16(22, 1)
+	head.encode_u32(24, rate)
+	head.encode_u32(28, rate * 2)
+	head.encode_u16(32, 2)
+	head.encode_u16(34, 16)
+	head.encode_u32(36, 0x61746164)  # "data"
+	head.encode_u32(40, pcm.size())
+	return head + pcm
 
 
 func _say(words: String) -> void:
@@ -311,14 +489,22 @@ func _post() -> void:
 	var form := PackedByteArray()
 	var where := _where.text.strip_edges()
 	var fields := {"kind": _kind, "where": where, "known": "1" if where in _names else "",
-			"what": _what.text.strip_edges(), "platform": OS.get_name().to_lower(),
-			"version": str(ProjectSettings.get_setting("application/config/version", "")), "system": ", ".join(_facts())}
+			"what": _what.text.strip_edges() if _what.text.strip_edges() != "" else "(voice note)", "platform": OS.get_name().to_lower(),
+			"version": str(ProjectSettings.get_setting("application/config/version", "")), "system": ", ".join(_facts()), "tester": tester_code}
 	for field: String in fields:
 		form.append_array(("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n" % [edge, field, fields[field]]).to_utf8_buffer())
 	if _with_shot.button_pressed:
 		_attach(form, edge, "screenshot", "screenshot.png", _shot.save_png_to_buffer())
 	if _with_drawing.button_pressed:
 		_attach(form, edge, "drawing", "drawing.can", _drawing)
+	if not _voice.is_empty():
+		_attach(form, edge, "voice", "voice.wav", _voice)
+	if not _file.is_empty():
+		_attach(form, edge, "file", _file_name, _file)
+	if _with_steps.button_pressed:
+		_attach(form, edge, "steps", "steps.txt", _steps.to_utf8_buffer())
+		if _pen_rec != "":
+			_attach(form, edge, "pen", "pen.rec", _pen_rec.to_utf8_buffer())
 	form.append_array(("--%s--\r\n" % edge).to_utf8_buffer())
 	_http = HTTPRequest.new()
 	_http.use_threads = true
@@ -368,6 +554,10 @@ func _thank() -> void:
 
 
 func close() -> void:
+	if _record_began > 0:
+		_record.set_recording_active(false)
+	if _bus >= 0 and _bus < AudioServer.bus_count and AudioServer.get_bus_name(_bus) == "FeedbackVoice":
+		AudioServer.remove_bus(_bus)
 	closed.emit()
 	queue_free()
 

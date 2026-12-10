@@ -1204,6 +1204,72 @@ static func obj_to_glb(text: String) -> PackedByteArray:
 	return out
 
 
+## An .stl (binary or text: a 3D printer's figure) as a .glb, Z up turned to Y up. Corners in
+## the same place are shared and smoothed, which also keeps a big print under MAX_MODEL_BYTES.
+static func stl_to_glb(bytes: PackedByteArray) -> PackedByteArray:
+	var corners := PackedVector3Array()
+	var count := bytes.decode_u32(80) if bytes.size() >= 84 else 0
+	if count > 0 and bytes.size() == 84 + 50 * count:
+		corners.resize(count * 3)
+		for t in count:
+			for c in 3:
+				var at := 84 + 50 * t + 12 + 12 * c
+				corners[t * 3 + c] = Vector3(bytes.decode_float(at), bytes.decode_float(at + 4), bytes.decode_float(at + 8))
+	else:
+		for raw in bytes.get_string_from_utf8().split("\n"):
+			var f := raw.strip_edges().split(" ", false)
+			if f.size() >= 4 and f[0] == "vertex":
+				corners.append(Vector3(f[1].to_float(), f[2].to_float(), f[3].to_float()))
+		corners.resize(corners.size() - corners.size() % 3)
+	if corners.is_empty():
+		return PackedByteArray()
+	var where := {}
+	var verts := PackedVector3Array()
+	var index := PackedInt32Array()
+	index.resize(corners.size())
+	for i in corners.size():
+		var p := Vector3(corners[i].x, corners[i].z, -corners[i].y)
+		var k: int = where.get(p, -1)
+		if k < 0:
+			k = verts.size()
+			where[p] = k
+			verts.append(p)
+		index[i] = k
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	for t in range(0, index.size(), 3):
+		var a := index[t]
+		var b := index[t + 1]
+		var c := index[t + 2]
+		index[t + 1] = c  # Godot's front faces turn the other way from the file's
+		index[t + 2] = b
+		var n := (verts[b] - verts[a]).cross(verts[c] - verts[a])
+		normals[a] += n
+		normals[b] += n
+		normals[c] += n
+	for i in normals.size():
+		normals[i] = normals[i].normalized()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var root := Node3D.new()
+	root.add_child(mi)
+	mi.owner = root
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	var out := PackedByteArray()
+	if doc.append_from_scene(root, state) == OK:
+		out = doc.generate_buffer(state)
+	root.free()
+	return out
+
+
 ## A model's own height in its file's units (PoseForge's props: centimetres).
 static func model_height(bytes: PackedByteArray) -> float:
 	return _heights.get(hash(bytes), 1.0) if model_scene(bytes) else 1.0
