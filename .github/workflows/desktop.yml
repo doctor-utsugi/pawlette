@@ -31,9 +31,9 @@ jobs:
         run: |
           base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
           curl -sSfL -o godot.zip $base/Godot_v${GODOT_VERSION}-stable_win64.exe.zip
-          unzip -q godot.zip -d godot
+          python -m zipfile -e godot.zip godot  # the Windows image has no unzip
           curl -sSfL -o templates.tpz $base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
-          unzip -q templates.tpz -d templates
+          python -m zipfile -e templates.tpz templates
           dest="$APPDATA/Godot/export_templates/${GODOT_VERSION}.stable"
           mkdir -p "$dest"
           cp templates/templates/* "$dest/"
