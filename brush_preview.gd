@@ -7,6 +7,7 @@ extends Control
 
 var brush: Brush
 var color := UiTheme.TEXT  # ink-dark on the pearl buttons
+var aspect := ASPECT  # width over height of the sample stroke's box (a round slot wants it squarer)
 
 
 func _init(b: Brush = null) -> void:
@@ -33,7 +34,7 @@ const ASPECT := 3.6
 func _draw() -> void:
 	if brush == null or size.x < 4.0 or size.y < 4.0:
 		return
-	var area := Vector2(roundf(size.y * ASPECT), roundf(size.y))
+	var area := Vector2(roundf(size.y * aspect), roundf(size.y))
 	var key := "%d|%dx%d|%s" % [hash(brush.to_dict()), int(area.x), int(area.y), color.to_html()]
 	var k := minf(1.0, size.x / area.x)
 	var shown := Rect2(Vector2(0.0, (size.y - area.y * k) * 0.5), area * k)

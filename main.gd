@@ -2053,6 +2053,8 @@ func _build_top_bar() -> void:
 	turn_lock_button.toggle_mode = true
 	view.lock_turn = settings.get_value("pen", "turn_lock")
 	_show_turn_lock()
+	if OS.get_name() not in ["Android", "iOS"]:  # a window to fill; a tablet's app is full screen already
+		_button("Full screen", _run_action.bind("fullscreen"), toolbar, "Cmd_fullscreen").tooltip_text = "Full screen (again to leave it)"
 	_gap(toolbar)
 	stab_button = _button("", _pick_stabilizer, toolbar, "Stab")
 	Dropdown.mark(stab_button)
@@ -3569,7 +3571,7 @@ const ICONS := {
 	"Smooth": "spline", "Simplify": "minimize-2", "To_polyline": "spline-pointer", "To_curve": "waves", "Line_brush": "brush", "Paste_here": "clipboard-paste", "Copy_SVG": "copy", "Join": "link", "Delete": "trash-2", "Flip_H": "flip-vertical-2",
 	"Flip_V": "flip-horizontal-2", "Copy": "copy", "Paste": "clipboard-paste", "Dup": "copy-plus",
 	# New layers: each kind's own icon (as the list marks it) with a plus on it.
-	"Add_layer": "spline+", "Add_raster_layer": "brush+", "Add_more": "layers+", "Cmd_flip_view": "flip-horizontal", "Add_frames_layer": "layout-dashboard+",
+	"Add_layer": "spline+", "Add_raster_layer": "brush+", "Add_more": "layers+", "Cmd_flip_view": "flip-horizontal", "Cmd_fullscreen": "maximize", "Add_frames_layer": "layout-dashboard+",
 	"Add_adjust_layer": "sliders-horizontal+", "Add_pose_layer": "person-standing+", "Add_fill_layer": "paint-bucket+", "Add_gradient_layer": "blend+", "Delete_layer": "trash-2",
 	"Layer_up": "arrow-up", "Layer_down": "arrow-down", "Layer_menu": "ellipsis",
 	"Rename_layer": "pencil-line", "Duplicate_layer": "copy", "Merge_down": "merge", "Clear_layer": "circle-slash",
@@ -3597,7 +3599,7 @@ const ICONS := {
 }
 ## Buttons shown by their icon alone (their label becomes the tooltip):
 ## the ones used all the time, in rows where words would not fit.
-const ICON_ONLY := ["Undo", "Redo", "Cmd_flip_view", "Symmetry", "Hand", "Eyedropper", "Palette", "Fit", "100%", "Turn_lock", "Clone", "Menu", "Predict", "Toggle_tools", "Toggle_layers",
+const ICON_ONLY := ["Undo", "Redo", "Cmd_flip_view", "Cmd_fullscreen", "Symmetry", "Hand", "Eyedropper", "Palette", "Fit", "100%", "Turn_lock", "Clone", "Menu", "Predict", "Toggle_tools", "Toggle_layers",
 	"Width_-", "Width_+", "Pen", "Tool_pencil", "Tool_brush", "Tool_airbrush", "Tool_decoration", "Select", "Eraser", "Fill", "Frame", "Ruler", "Shape", "Text", "Balloon",
 	"Blur", "Smudge", "Add_layer", "Add_raster_layer", "Add_more", "Add_frames_layer", "Add_adjust_layer", "Add_pose_layer", "Add_fill_layer", "Add_gradient_layer",
 	"Delete_layer", "Layer_up", "Layer_down", "Layer_menu", "Frame_prev", "Play", "Frame_next", "Frame_add",
@@ -6285,6 +6287,8 @@ func _set_tool(which: Tool) -> void:
 		ruler_overlay.show_inner = which == Tool.FRAME
 		ruler_overlay.queue_redraw()
 	frame_corners = PackedVector2Array()
+	if which != tool:
+		_drop_unfinished_gestures()
 	tool = which
 	_name_tool_options()
 	_show_tool_info.call_deferred()
@@ -6324,6 +6328,20 @@ func _set_tool(which: Tool) -> void:
 		compact.refresh_state()
 	_layout.call_deferred()
 	_report_buttons.call_deferred()
+
+
+## A tool change lets go of what the old tool had half drawn (a selection outline, an open
+## polyline, an Object lasso, a fill path); finished selections stay and the drawing is not touched.
+func _drop_unfinished_gestures() -> void:
+	marqueeing = false
+	marquee_path = PackedVector2Array()
+	poly_points = PackedVector2Array()
+	selection.preview = PackedVector2Array()
+	selection.queue_redraw()
+	lassoing = false
+	lasso = PackedVector2Array()
+	fill_lasso = PackedVector2Array()
+	overlay.show_lasso(PackedVector2Array())
 
 
 ## Everything selected: the main stroke first.
@@ -7717,6 +7735,7 @@ func _take_marquee() -> void:
 	_checkpoint()
 	_apply_split(splits, true)
 	_set_selection(PackedByteArray())  # what it held is picked now: the lines' handles move it
+	_set_tool(Tool.SELECT)
 	_set_selected(inside[0])
 	extra = inside.slice(1)
 	overlay.show_others(extra)
@@ -9450,7 +9469,11 @@ var _drag_from := -1  # the gap it started in: its own row's top
 var _drop_at := -1
 var _drop_rows := []  # [row Control, Layer, list], top first: the studio's rows and the compact shell's
 var _drop_line: ColorRect
-var _drag_ghost: Label
+var _drag_ghost: PanelContainer  # the layer carried under the finger: its picture and name
+var _drag_ghost_thumb: TextureRect
+var _drag_ghost_name: Label
+var _drag_row: Control  # the row it was lifted from, shrunk and faded while it is carried
+var _drop_line_tween: Tween
 
 
 func _start_layer_drag(layer: Layer, row: Control) -> void:
@@ -9467,22 +9490,48 @@ func _start_layer_drag(layer: Layer, row: Control) -> void:
 		_drop_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_drop_line.z_index = 100
 		add_child(_drop_line)
-		_drag_ghost = Label.new()
+		_drag_ghost = PanelContainer.new()
 		_drag_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_drag_ghost.z_index = 101
 		var box := StyleBoxFlat.new()
 		box.bg_color = UiTheme.ACCENT
-		box.set_corner_radius_all(roundi(8 * ui_scale))
-		box.content_margin_left = 12 * ui_scale
+		box.set_corner_radius_all(roundi(10 * ui_scale))
+		box.content_margin_left = 8 * ui_scale
 		box.content_margin_right = 12 * ui_scale
 		box.content_margin_top = 6 * ui_scale
 		box.content_margin_bottom = 6 * ui_scale
-		_drag_ghost.add_theme_stylebox_override("normal", box)
-		_drag_ghost.add_theme_color_override("font_color", Color.WHITE)
+		box.shadow_color = Color(0, 0, 0, 0.35)
+		box.shadow_size = roundi(10 * ui_scale)
+		box.shadow_offset = Vector2(0, 4 * ui_scale)
+		_drag_ghost.add_theme_stylebox_override("panel", box)
+		var inside := HBoxContainer.new()
+		inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inside.add_theme_constant_override("separation", roundi(8 * ui_scale))
+		_drag_ghost.add_child(inside)
+		_drag_ghost_thumb = TextureRect.new()
+		_drag_ghost_thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_drag_ghost_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		inside.add_child(_drag_ghost_thumb)
+		_drag_ghost_name = Label.new()
+		_drag_ghost_name.add_theme_color_override("font_color", Color.WHITE)
+		_drag_ghost_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		inside.add_child(_drag_ghost_name)
 		add_child(_drag_ghost)
-	_drag_ghost.text = "Move \"%s\"" % layer.title
+	_drag_ghost_thumb.texture = _layer_menu_thumb(layer, roundi(44 * ui_scale))
+	_drag_ghost_name.text = "Move \"%s\"" % layer.title
 	_drag_ghost.reset_size()
-	row.modulate.a = 0.45  # the row it left, faded while it is carried
+	# Lifted: the row it left shrinks and fades, the carried copy pops up under the finger.
+	_drag_row = row
+	row.pivot_offset = row.size * 0.5
+	var leave := row.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	leave.tween_property(row, "scale", Vector2(0.9, 0.9), 0.15)
+	leave.tween_property(row, "modulate:a", 0.35, 0.15)
+	_drag_ghost.pivot_offset = Vector2(0, _drag_ghost.size.y * 0.5)
+	_drag_ghost.scale = Vector2(0.6, 0.6)
+	_drag_ghost.modulate.a = 0.0
+	var pop := _drag_ghost.create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	pop.tween_property(_drag_ghost, "scale", Vector2.ONE, 0.22)
+	pop.tween_property(_drag_ghost, "modulate:a", 1.0, 0.12)
 	_follow_layer_drag(row.get_global_rect().get_center())
 	_hint("Drag up or down, let go where the line is")
 	print("PENLAYERDRAG start=%s" % layer.title.replace(" ", "_"))
@@ -9510,9 +9559,19 @@ func _follow_layer_drag(at: Vector2) -> void:
 	else:
 		y = (live[gap - 1][0].get_global_rect().end.y + live[gap][0].get_global_rect().position.y) * 0.5
 	var thick := 5.0 * ui_scale
-	_drop_line.position = Vector2(first.position.x, y - thick * 0.5)
+	var to := Vector2(first.position.x, y - thick * 0.5)
+	var showing := _drop_at != _drag_from and _drop_at != _drag_from + 1  # its own place: nowhere to go
 	_drop_line.size = Vector2(first.size.x, thick)
-	_drop_line.visible = _drop_at != _drag_from and _drop_at != _drag_from + 1  # its own place: nowhere to go
+	if showing and _drop_line.visible and _drop_line.position.distance_to(to) > 1.0:
+		if _drop_line_tween == null or not _drop_line_tween.is_running() or _drop_line.get_meta("to", Vector2.INF) != to:
+			if _drop_line_tween:
+				_drop_line_tween.kill()
+			_drop_line.set_meta("to", to)
+			_drop_line_tween = _drop_line.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			_drop_line_tween.tween_property(_drop_line, "position", to, 0.1)  # it slides to the new gap
+	elif not _drop_line.visible or not showing:
+		_drop_line.position = to
+	_drop_line.visible = showing
 
 
 func _end_layer_drag() -> void:
@@ -9520,6 +9579,10 @@ func _end_layer_drag() -> void:
 	_drag_layer = null
 	_drop_line.visible = false
 	_drag_ghost.visible = false
+	if is_instance_valid(_drag_row):  # in place again, when the rows are not rebuilt
+		_drag_row.scale = Vector2.ONE
+		_drag_row.modulate.a = 1.0
+	_drag_row = null
 	var live := _live_drop_rows()
 	if _drop_at < 0 or _drop_at == _drag_from or _drop_at == _drag_from + 1 or live.is_empty():
 		_refresh_layers()
@@ -11182,9 +11245,8 @@ func _run_action(action: String) -> void:
 		"undo": _undo()
 		"redo": _redo()
 		"pen": _pen_kind_tool("pen")
-		"select":
-			_set_tool(Tool.SELECT)
-			_take_marquee()
+		"select": _set_tool(Tool.SELECT)
+		"take_area": _take_marquee()
 		"fill": _set_tool(Tool.FILL)
 		"eraser":
 			if tool == Tool.ERASER:
@@ -25905,20 +25967,18 @@ func _marquee_down(p: Vector2) -> void:
 
 func _marquee_move(p: Vector2) -> void:
 	marquee_path.append(_snap_grid(p) if marquee_kind in ["rect", "ellipse"] else p)
-	selection.preview = poly_points + marquee_path if marquee_kind in ["lasso", "poly"] else _marquee_shape()
+	selection.preview = poly_points + marquee_path if marquee_kind == "poly" else _marquee_shape()
 	selection.queue_redraw()
 
 
-## CSP's lasso mixes both: a drag adds a freehand run, a tap a straight corner. A path begun
-## with a tap (or any polyline) stays open until a tap back on its first point closes it.
+## The polyline selection: a drag adds a freehand run, a tap a straight corner. The path
+## stays open until a tap back on its first point closes it.
 func _mixed_lasso_up() -> bool:
 	var run := marquee_path
 	var long := 0.0
 	for i in range(1, run.size()):
 		long += run[i].distance_to(run[i - 1])
 	var tap := long < 8.0 * ui_scale / view.zoom
-	if not tap and poly_points.is_empty() and marquee_kind == "lasso":
-		return false
 	if tap:
 		if poly_points.size() == 1 and run[0].distance_to(poly_points[0]) < 24.0 * ui_scale / view.zoom:
 			poly_points = PackedVector2Array()  # a double tap: CSP's tap that lets go of the selection
@@ -25940,7 +26000,7 @@ func _mixed_lasso_up() -> bool:
 
 func _marquee_up() -> void:
 	marqueeing = false
-	if marquee_kind in ["lasso", "poly"] and _mixed_lasso_up():
+	if marquee_kind == "poly" and _mixed_lasso_up():
 		return
 	if marquee_kind in ["pen", "unpen"]:
 		# CSP's selection pen and its eraser: the stroke's width, added or taken away.
@@ -26188,7 +26248,7 @@ const LINES_OFF := 1000  # the lines menu's id for no trimming; layers count fro
 func _pick_colour_lines(from: Control = null) -> void:
 	var menu := PopupMenu.new()
 	menu.add_theme_constant_override("v_separation", roundi(24 * ui_scale))
-	menu.add_theme_constant_override("icon_max_width", roundi(24 * ui_scale))
+	menu.add_theme_constant_override("icon_max_width", roundi(80 * ui_scale))
 	add_child(menu)
 	# The colouring brush's first entry: no trimming at all, and how it starts.
 	var clipping: bool = tool == Tool.FILL or settings.get_value("pen", "colouring_clip")
@@ -26203,8 +26263,7 @@ func _pick_colour_lines(from: Control = null) -> void:
 		if l == current or l.kind in ["folder", "adjust", "frames", "pose"]:
 			continue
 		shown.append(l)
-		var icon := "brush" if l.kind == "raster" else ("image" if l.kind == "image" else "spline")
-		menu.add_icon_radio_check_item(UiTheme.tinted(icon, UiTheme.TEXT, roundi(24 * ui_scale)), l.title, shown.size())
+		menu.add_icon_radio_check_item(_layer_menu_thumb(l, roundi(56 * ui_scale)), l.title, shown.size())
 		menu.set_item_checked(menu.item_count - 1, clipping and l == colour_lines)
 	menu.id_pressed.connect(func(id: int) -> void:
 		if tool != Tool.FILL:
@@ -26231,6 +26290,24 @@ func _pick_colour_lines(from: Control = null) -> void:
 		at = Vector2(r.position.x, r.end.y + 4.0 * ui_scale)
 	menu.position = Vector2i(at)
 	menu.popup()
+
+
+## A still picture of layer `l` on white, the page's shape `tall` px high, for a menu entry.
+func _layer_menu_thumb(l: Layer, tall: int) -> Texture2D:
+	var page := Vector2(l.page_px())
+	var k := float(tall) / page.y
+	var box := Vector2i((page * k).round()).max(Vector2i.ONE)
+	var thumb := Image.create(box.x, box.y, false, Image.FORMAT_RGBA8)
+	thumb.fill(Color.WHITE)
+	var a := l.area()
+	if a.has_area() and Vector2i(l.ink.size) == a.size:
+		var img := l.ink.get_texture().get_image()
+		if img.get_format() != Image.FORMAT_RGBA8:
+			img.convert(Image.FORMAT_RGBA8)
+		var to := Vector2i((Vector2(a.size) * k).round()).max(Vector2i.ONE)
+		img.resize(to.x, to.y, Image.INTERPOLATE_BILINEAR)
+		thumb.blend_rect(img, Rect2i(Vector2i.ZERO, to), Vector2i((Vector2(a.position) * k).round()))
+	return ImageTexture.create_from_image(thumb)
 
 
 func _refresh_colour_lines_button() -> void:

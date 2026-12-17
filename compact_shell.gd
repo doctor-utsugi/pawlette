@@ -406,6 +406,8 @@ func _opts() -> Array:
 		o.append(["Copy", "copy", "C_copy", main._run_action.bind("copy"), -1])
 		if main.current.kind == "raster" and not main.current.locked:
 			o.append(["Transform", "scaling", "C_transform", main._run_action.bind("transform_pixels"), -1])
+		elif main.current.kind == "vector" and not main.current.locked:
+			o.append(["Pick the lines inside to move them", "move", "C_take_area", main._run_action.bind("take_area"), -1])
 		o.append(["Invert the selection", "contrast", "C_invert", main._run_action.bind("invert_selection"), -1])
 		o.append(["Deselect", "x", "C_deselect", main._run_action.bind("deselect"), -1])
 	return o
@@ -432,6 +434,9 @@ func _refresh_opts() -> void:
 		if e.size() > 5:  # a choice that reads as words: what it is set to
 			b.text = e[5]
 			b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if e[2] in ["C_fill_lines", "C_colour_lines"] and main.colour_lines != null and main.layers.has(main.colour_lines):
+			b.icon = main._layer_menu_thumb(main.colour_lines, roundi(32 * main.ui_scale))  # the lines' layer, as it looks
+			b.add_theme_constant_override("icon_max_width", roundi(48 * main.ui_scale))
 		if e[4] >= 0:
 			b.toggle_mode = true
 			b.set_pressed_no_signal(e[4] == 1)

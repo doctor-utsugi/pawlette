@@ -49,6 +49,12 @@ var _mic: AudioStreamPlayer
 var _record: AudioEffectRecord
 var _bus := -1
 var _record_began := 0
+var _capture: AudioEffectCapture  # the microphone's level while recording, for the wave
+var _levels := PackedFloat32Array()  # the wave's bars, 0..1: live while recording, then the whole note
+var _wave: Control
+var _play: Button
+var _player: AudioStreamPlayer
+const WAVE_BARS := 64
 
 
 ## `names`: tools and commands offered as "what is it about". `shot` and `drawing` are what
@@ -262,9 +268,19 @@ func _attachments(into: Control) -> void:
 	_voice_button = _button(voice_row, "Record a voice note", "Feedback_voice", _toggle_voice)
 	_voice_button.icon = UiTheme.icon("mic")
 	_voice_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_play = _button(voice_row, "", "Feedback_voice_play", _toggle_play)
+	_play.icon = UiTheme.icon("play")
+	_play.tooltip_text = "Listen to the voice note"
+	_play.visible = false
 	_voice_clear = _button(voice_row, "", "Feedback_voice_clear", _clear_voice)
 	_voice_clear.icon = UiTheme.icon("trash-2")
 	_voice_clear.visible = false
+	_wave = Control.new()
+	_wave.custom_minimum_size.y = 40 * _scale
+	_wave.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave.visible = false
+	_wave.draw.connect(_draw_wave)
+	voice.add_child(_wave)
 	_voice_line = _label(voice, "Say it instead of typing it, up to %d minutes" % (VOICE_MOST_S / 60), "Caption")
 	_voice_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var file := _card(into)
@@ -402,10 +418,17 @@ func _toggle_voice() -> void:
 		AudioServer.set_bus_mute(_bus, true)  # heard by the recorder only, not played back
 		_record = AudioEffectRecord.new()
 		AudioServer.add_bus_effect(_bus, _record)
+		_capture = AudioEffectCapture.new()
+		AudioServer.add_bus_effect(_bus, _capture)
 		_mic = AudioStreamPlayer.new()
 		_mic.stream = AudioStreamMicrophone.new()
 		_mic.bus = "FeedbackVoice"
 		add_child(_mic)
+	_stop_play()
+	_capture.clear_buffer()
+	_levels = PackedFloat32Array()
+	_wave.visible = true
+	_play.visible = false
 	_mic.play()
 	_record.set_recording_active(true)
 	_record_began = Time.get_ticks_msec()
@@ -427,6 +450,10 @@ func _stop_voice() -> void:
 	_voice_button.text = "Record again"
 	_voice_button.icon = UiTheme.icon("mic")
 	_voice_clear.visible = not _voice.is_empty()
+	_play.visible = not _voice.is_empty()
+	_levels = _wav_levels(_voice)
+	_wave.visible = not _voice.is_empty()
+	_wave.queue_redraw()
 	_voice_line.text = "Voice note, %d:%02d" % [int(seconds) / 60, int(seconds) % 60] if not _voice.is_empty() \
 			else "The microphone sent only noise: choose another input in the system's sound settings" if noise \
 			else "Nothing was heard: check the microphone"
@@ -434,8 +461,11 @@ func _stop_voice() -> void:
 
 
 func _clear_voice() -> void:
+	_stop_play()
 	_voice = PackedByteArray()
 	_voice_clear.visible = false
+	_play.visible = false
+	_wave.visible = false
 	_voice_button.text = "Record a voice note"
 	_voice_line.text = "Say it instead of typing it, up to %d minutes" % (VOICE_MOST_S / 60)
 	_ready_to_send()
@@ -445,8 +475,82 @@ func _process(_delta: float) -> void:
 	if _record_began > 0:
 		var s := (Time.get_ticks_msec() - _record_began) / 1000
 		_voice_line.text = "Recording %d:%02d" % [s / 60, s % 60]
+		var n := _capture.get_frames_available()
+		if n > 0:
+			var peak := 0.0
+			for f in _capture.get_buffer(n):
+				peak = maxf(peak, maxf(absf(f.x), absf(f.y)))
+			_levels.append(sqrt(clampf(peak, 0.0, 1.0)))  # rooted, so a quiet voice still shows
+			if _levels.size() > WAVE_BARS:
+				_levels = _levels.slice(_levels.size() - WAVE_BARS)
+			_wave.queue_redraw()
 		if s >= VOICE_MOST_S:
 			_stop_voice()
+	elif _player and _player.playing:
+		_wave.queue_redraw()
+
+
+## The wave: a bar per level, centred; while the note plays, what has been heard is lit.
+func _draw_wave() -> void:
+	var count := WAVE_BARS
+	var step := _wave.size.x / count
+	var heard := -1.0
+	if _player and _player.playing and _player.stream:
+		heard = _player.get_playback_position() / maxf(_player.stream.get_length(), 0.01)
+	var mid := _wave.size.y * 0.5
+	var start := count - _levels.size() if _record_began > 0 else 0  # live: the newest at the right
+	for i in _levels.size():
+		var x := (start + i) * step + step * 0.5
+		var h := maxf(2.0 * _scale, _levels[i] * _wave.size.y * 0.9)
+		var lit := _record_began > 0 or (heard >= 0.0 and float(i) / _levels.size() <= heard)
+		var c := UiTheme.ACCENT if lit or heard < 0.0 else Color(UiTheme.ACCENT, 0.35)
+		_wave.draw_line(Vector2(x, mid - h * 0.5), Vector2(x, mid + h * 0.5), c, maxf(2.0, step * 0.55))
+
+
+## The whole note's levels, WAVE_BARS of them, for the wave after recording.
+func _wav_levels(wav: PackedByteArray) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var count := (wav.size() - 44) / 2
+	if count <= 0:
+		return out
+	var per := maxi(1, count / WAVE_BARS)
+	for b in WAVE_BARS:
+		var peak := 0
+		for i in range(b * per, mini(count, (b + 1) * per), 8):
+			peak = maxi(peak, absi(wav.decode_s16(44 + i * 2)))
+		out.append(sqrt(peak / 32768.0))
+	return out
+
+
+func _toggle_play() -> void:
+	if _player and _player.playing:
+		_stop_play()
+		return
+	if _voice.size() <= 44:
+		return
+	if _player == null:
+		_player = AudioStreamPlayer.new()
+		_player.finished.connect(_stop_play)
+		add_child(_player)
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = _voice.decode_u32(24)
+	stream.stereo = false
+	stream.data = _voice.slice(44)
+	_player.stream = stream
+	_player.play()
+	_play.icon = UiTheme.icon("pause")
+	_play.tooltip_text = "Stop listening"
+
+
+func _stop_play() -> void:
+	if _player:
+		_player.stop()
+	if _play:
+		_play.icon = UiTheme.icon("play")
+		_play.tooltip_text = "Listen to the voice note"
+	if _wave:
+		_wave.queue_redraw()
 
 
 ## The recording (16-bit, stereo at the mix rate) as a mono WAV at VOICE_RATE.

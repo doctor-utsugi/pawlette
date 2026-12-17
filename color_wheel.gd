@@ -44,6 +44,10 @@ func _init() -> void:
 	resized.connect(_fit_surface)
 
 
+func _ready() -> void:
+	_fit_surface()  # sized before it was added (as the popup palette does), resized never fired
+
+
 func _fit_surface() -> void:
 	var side := minf(size.x, size.y)
 	_surface.position = (size - Vector2(side, side)) * 0.5
@@ -132,5 +136,6 @@ func _draw_marks() -> void:
 	var sq := _square()
 	var at := sq.position + Vector2(saturation, 1.0 - value) * sq.size
 	var dot := maxf(6.0, outer * 0.045)
+	_marks.draw_circle(at, dot, color(), true, -1.0, true)  # the colour chosen, inside its mark
 	_marks.draw_arc(at, dot + line, 0.0, TAU, 32, Color(0, 0, 0, 0.45), line, true)
 	_marks.draw_arc(at, dot, 0.0, TAU, 32, Color.WHITE, line, true)

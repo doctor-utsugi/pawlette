@@ -23,6 +23,10 @@ var center := Vector2.ZERO
 
 var _wheel: ColorWheel
 var _turning := false
+var _tag: PanelContainer  # under the circle: the colour in hand and the brush's name
+var _tag_swatch: ColorRect
+var _tag_name: Label
+var _hover := -1  # the brush slot the pen is over
 
 
 ## Shows it centred on `at`, kept inside the screen.
@@ -41,15 +45,61 @@ func open(at: Vector2, color: Color) -> void:
 	_wheel.position = center - _wheel.size * 0.5
 	_wheel.set_color(color)
 	_wheel.color_committed.connect(func(c: Color) -> void: color_picked.emit(c))
+	_wheel.color_changed.connect(func(c: Color) -> void: _tag_swatch.color = c)
 	add_child(_wheel)
 
 	for k in mini(brushes.size(), SLOTS):
 		var preview := BrushPreview.new(brushes[k])
-		var d := _slot_radius() * 1.6
+		preview.aspect = 1.3  # a squarer sample than the lists': it fills the round slot, its texture shows
+		var d := _slot_radius() * 1.75
 		preview.size = Vector2(d, d)
 		preview.position = _slot_center(k) - preview.size * 0.5
 		add_child(preview)
+	_make_tag(color, r, screen)
 	queue_redraw()
+
+
+func _make_tag(color: Color, r: float, screen: Vector2) -> void:
+	_tag = PanelContainer.new()
+	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := StyleBoxFlat.new()
+	box.bg_color = UiTheme.PANEL
+	box.border_color = UiTheme.EDGE
+	box.set_border_width_all(maxi(1, roundi(ui_scale)))
+	box.set_corner_radius_all(roundi(16 * ui_scale))
+	box.content_margin_left = 6 * ui_scale
+	box.content_margin_right = 14 * ui_scale
+	box.content_margin_top = 5 * ui_scale
+	box.content_margin_bottom = 5 * ui_scale
+	_tag.add_theme_stylebox_override("panel", box)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", roundi(8 * ui_scale))
+	_tag.add_child(row)
+	_tag_swatch = ColorRect.new()
+	_tag_swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tag_swatch.custom_minimum_size = Vector2(22, 22) * ui_scale
+	_tag_swatch.color = color
+	row.add_child(_tag_swatch)
+	_tag_name = Label.new()
+	_tag_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_tag_name)
+	add_child(_tag)
+	_name_brush(-1)
+	# Under the circle, or over it when the screen ends below.
+	var below := center.y + r + 8.0 * ui_scale
+	_tag.set_meta("y", below if below + 40.0 * ui_scale < screen.y else center.y - r - 8.0 * ui_scale - _tag.size.y)
+
+
+## The tag names the brush the pen is over, else the one in hand.
+func _name_brush(k: int) -> void:
+	if _tag_name == null:
+		return
+	var b: Brush = brushes[k] if k >= 0 and k < brushes.size() else current_brush
+	_tag_name.text = b.title if b else ""
+	_tag.reset_size()
+	var y: float = _tag.get_meta("y", center.y + _outer() + 8.0 * ui_scale)
+	_tag.position = Vector2(center.x - _tag.size.x * 0.5, y)
 
 
 func _outer() -> float:
@@ -110,11 +160,20 @@ func _gui_input(e: InputEvent) -> void:
 			var k := _recent_at(e.position)
 			if k < recent.size():
 				_wheel.set_color(recent[k])
+				_tag_swatch.color = recent[k]
 				color_picked.emit(recent[k])
 		accept_event()
 	elif e is InputEventMouseMotion and _turning:
 		_turn_to(e.position)
 		accept_event()
+	elif e is InputEventMouseMotion:
+		var k := -1
+		if absf(e.position.distance_to(center) - _slot_ring()) < _slot_radius() * 1.2:
+			k = _slot_at(e.position)
+		if k != _hover:
+			_hover = k
+			_name_brush(k)
+			queue_redraw()
 
 
 func _slot_at(p: Vector2) -> int:
@@ -154,7 +213,8 @@ func _draw() -> void:
 	for k in SLOTS:
 		var at := _slot_center(k)
 		var used := k < brushes.size()
-		draw_circle(at, _slot_radius(), UiTheme.BUTTON if used else UiTheme.PANEL, true, -1.0, true)
+		var fill := UiTheme.ACCENT_SOFT if used and brushes[k] == current_brush else (UiTheme.BUTTON if used else UiTheme.PANEL)
+		draw_circle(at, _slot_radius() * (1.08 if k == _hover and used else 1.0), fill, true, -1.0, true)
 		var edge := UiTheme.ACCENT if used and brushes[k] == current_brush else (UiTheme.DIM if used else UiTheme.BUTTON)
 		draw_arc(at, _slot_radius(), 0.0, TAU, 32, edge, line * (1.5 if used and brushes[k] == current_brush else 1.0), true)
 	# Recent colours, as a donut round the wheel.
