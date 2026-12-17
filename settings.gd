@@ -154,6 +154,9 @@ const DEFAULTS := {
 		"last_export": "png",  # the format a new preset keeps  # text stamped in a corner of exported pictures; "" for none
 		"sync": false,  # two-way with sync_folder, see Sync
 		"sync_folder": "",  # "" is Documents/Pawlette
+		"places": [],  # the gallery's folders besides its own: {"path", "name"}
+		"save_place": "",  # where new drawings go: a place's path, "" for the gallery's own
+		"gallery_at": "",  # the folder the gallery last showed
 	},
 	"pose": {
 		"library": {},  # the user's 3D poses: name -> {joint: Quaternion}

@@ -245,7 +245,7 @@ const EYEDROPPER_HOLD_MS := 500  # a pen held this still this long picks the col
 ## An entry is [label, action or "@command", ui_name].
 const MENU_SECTIONS := [
 	["FILE", [
-		["Drawing", [["New drawing...", "new_page", "New_page"], ["Gallery", "gallery", "Gallery"], ["Open file...", "open_file", "M_open_file"], ["New from clipboard", "new_from_clipboard", "M_new_clip"], ["Save duplicate", "save_duplicate", "M_save_dup"], ["Revert", "revert", "M_revert"], ["Pages", "pages", "Pages"], ["Save", "save", "M_save"]]],
+		["Drawing", [["New drawing...", "new_page", "New_page"], ["Gallery", "gallery", "Gallery"], ["Open file...", "open_file", "M_open_file"], ["New from clipboard", "new_from_clipboard", "M_new_clip"], ["Save duplicate", "save_duplicate", "M_save_dup"], ["Revert", "revert", "M_revert"], ["Pages", "pages", "Pages"], ["Save", "save", "M_save"], ["Save in...", "save_in", "M_save_in"]]],
 		["Share", [["Export...", "export", "Export"], ["Sync now", "sync", "Sync"], ["Print...", "print", "M_print"], ["Submit as Pawlette loader...", "submit_loader", "M_loader"]]],
 		["Import", [["Import image (also .psd, .clip)...", "@import", "Import"], ["Reference image...", "reference_image", "Reference"], ["Materials", "materials", "M_materials"], ["Open Photoshop file (.psd)...", "import_psd", "M_psd"], ["Open Clip Studio drawing (.clip)...", "import_clip", "M_clip"], ["Import SVG...", "import_svg", "M_import_svg"], ["Import frames (image sequence)...", "import_frames", "M_import_frames"], ["Import movie (to rotoscope)...", "import_video", "M_import_video"], ["New drawing from a movie...", "new_from_movie", "M_new_from_movie"]]],
 		["App", [["Settings", "settings", "Settings"], ["Adjust pen pressure...", "adjust_pressure", "M_pressure"], ["Keys and shortcuts", "@shortcuts", "Shortcuts"], ["Interface presets...", "workspaces", "M_workspaces"], ["Command bar...", "command_bar_edit", "M_command_bar"], ["Quick access...", "quick_access_edit", "M_quick_access"], ["Menu quick buttons...", "menu_quick_edit", "M_menu_quick"], ["Phone as remote...", "remote", "M_remote"]]],
@@ -312,7 +312,7 @@ static var TOOLBAR_ITEMS := [  # installed plugins add theirs (_load_plugins)
 	["next_frame", "chevron-right"], ["prev_frame", "chevron-left"], ["play", "play"], ["history", "history"],
 	["pages", "files"], ["gallery", "images"], ["export", "share"], ["save", "save"],
 	["marquee", "square-dashed"], ["select_all", "square-dashed-mouse-pointer"], ["deselect", "square-x"], ["invert_selection", "flip-horizontal"],
-	["fill_selection", "paint-bucket"], ["brush_tool", "brush"], ["airbrush_tool", "wind"], ["pencil_tool", "pencil-line"], ["decoration_tool", "sparkles"], ["toggle_panels", "maximize"], ["toggle_tools", "panel-left"], ["toggle_layers", "panel-right"], ["add_frame", "plus"], ["duplicate_frame", "copy-plus"], ["paper_color", "palette"], ["paper_toggle", "square-dashed"], ["stroke_selection", "square"], ["balloon_around_text", "message-circle"], ["import_frames", "images"], ["import_video", "film"], ["new_from_movie", "clapperboard"], ["new_from_clipboard", "clipboard-paste"], ["save_duplicate", "copy-plus"], ["revert", "history"], ["import_svg", "spline"], ["copy_svg", "copy"], ["paste_here", "clipboard-paste"], ["eyedrop_source", "pipette"], ["eyedrop_area", "pipette"], ["eyedrop_skip", "pipette"], ["unit", "ruler"], ["proof_intent", "printer"], ["smart_shape", "shapes"], ["undo_steps", "history"], ["show_paths", "spline"], ["camera_path", "spline-pointer"], ["field_guides", "focus"], ["webtoon_screen", "smartphone"], ["focus_target", "locate-fixed"], ["draw_along_ruler", "pencil-line"], ["snap_menu", "magnet"], ["ruler_from_line", "ruler"], ["navigator_frame", "scan"], ["show_tones", "grid-3x3"], ["print_size", "printer"], ["grid_divisions", "grid-3x3"], ["grid_offset", "grid-3x3"], ["tone_offset", "move"], ["export_colors", "share"], ["submit_loader", "image-plus"], ["grid_size", "grid-3x3"], ["snap_grid", "magnet"], ["snap_objects", "magnet"], ["blend_next", "blend"], ["frame_gutter", "unfold-horizontal"], ["frame_border", "square"], ["pick_layer_at", "mouse-pointer-click"], ["polygon_sides", "shapes"], ["tone_from_selection", "grid-3x3"], ["tone_density", "blend"], ["clear_pixels", "eraser"], ["transform_pixels", "scaling"], ["mesh_transform", "grid-3x3"], ["puppet_warp", "person-standing"],
+	["fill_selection", "paint-bucket"], ["brush_tool", "brush"], ["airbrush_tool", "wind"], ["pencil_tool", "pencil-line"], ["decoration_tool", "sparkles"], ["toggle_panels", "maximize"], ["toggle_tools", "panel-left"], ["toggle_layers", "panel-right"], ["add_frame", "plus"], ["duplicate_frame", "copy-plus"], ["paper_color", "palette"], ["paper_toggle", "square-dashed"], ["stroke_selection", "square"], ["balloon_around_text", "message-circle"], ["import_frames", "images"], ["import_video", "film"], ["new_from_movie", "clapperboard"], ["new_from_clipboard", "clipboard-paste"], ["save_duplicate", "copy-plus"], ["save_in", "folder-input"], ["revert", "history"], ["import_svg", "spline"], ["copy_svg", "copy"], ["paste_here", "clipboard-paste"], ["eyedrop_source", "pipette"], ["eyedrop_area", "pipette"], ["eyedrop_skip", "pipette"], ["unit", "ruler"], ["proof_intent", "printer"], ["smart_shape", "shapes"], ["undo_steps", "history"], ["show_paths", "spline"], ["camera_path", "spline-pointer"], ["field_guides", "focus"], ["webtoon_screen", "smartphone"], ["focus_target", "locate-fixed"], ["draw_along_ruler", "pencil-line"], ["snap_menu", "magnet"], ["ruler_from_line", "ruler"], ["navigator_frame", "scan"], ["show_tones", "grid-3x3"], ["print_size", "printer"], ["grid_divisions", "grid-3x3"], ["grid_offset", "grid-3x3"], ["tone_offset", "move"], ["export_colors", "share"], ["submit_loader", "image-plus"], ["grid_size", "grid-3x3"], ["snap_grid", "magnet"], ["snap_objects", "magnet"], ["blend_next", "blend"], ["frame_gutter", "unfold-horizontal"], ["frame_border", "square"], ["pick_layer_at", "mouse-pointer-click"], ["polygon_sides", "shapes"], ["tone_from_selection", "grid-3x3"], ["tone_density", "blend"], ["clear_pixels", "eraser"], ["transform_pixels", "scaling"], ["mesh_transform", "grid-3x3"], ["puppet_warp", "person-standing"],
 	["canvas_size", "crop"], ["rotate_left", "rotate-ccw"], ["rotate_right", "rotate-cw"], ["new_folder", "folder-plus"],
 	["brush_settings", "brush"], ["tool_sections", "eye"], ["cels_interval", "repeat"], ["split_clip", "scissors"], ["subtool_duplicate", "copy-plus"], ["subtool_rename", "pencil-line"], ["subtool_save", "save"], ["subtool_reset", "rotate-ccw"], ["subtool_delete", "trash-2"], ["taper_unit", "ruler"], ["turn_lock", "lock"], ["ruler_linear", "ruler"], ["ruler_radial", "focus"], ["ruler_ellipse", "circle"], ["ruler_rectangle", "square"], ["ruler_radial_curve", "wind"], ["ruler_multiple_curve", "waves"], ["themes", "palette"], ["workspaces", "layout-dashboard"], ["folio", "hash"], ["story", "book-open"], ["restyle_texts", "brush"], ["story_info", "info"], ["goto_page", "hash"], ["inner_border", "square-dashed"], ["canvas_band", "unfold-vertical"], ["preflight", "list-checks"], ["book_preview", "book-open"], ["special_chars", "omega"], ["layer_search", "search"], ["pick_several", "layers"], ["layer_keys", "key-round"], ["layer_comps", "layers-2"], ["remote", "smartphone"], ["pose_props", "box"], ["pose_body", "sun"], ["pose_scan", "camera"], ["colorize_hints", "sparkles"], ["pose_scan_hand", "hand"], ["file_object", "file-image"], ["print", "printer"], ["file_objects_reload", "refresh-cw"], ["item_bank", "archive"], ["timesheet", "grid-3x3"], ["shade_assist", "lamp"], ["pose_library", "library"], ["spread_view", "book-open"], ["fit_toggle", "scan"], ["tab_next", "chevron-right"], ["tab_prev", "chevron-left"], ["tab_close", "x"], ["brush_reset", "rotate-ccw"], ["about", "info"], ["tool_help", "lightbulb"], ["manual", "book-open"], ["feedback", "message-square"], ["brush_feel_ink", "pen-tool"], ["brush_feel_liner", "pencil-line"], ["brush_feel_brushpen", "brush"], ["brush_feel_sketch", "pencil-line"], ["brush_feel_marker", "highlighter"], ["reselect", "history"], ["expand_selection", "expand"],
 	["shrink_selection", "shrink"], ["border_selection", "circle-dashed"], ["blur_selection", "droplet"], ["delete_outside", "crop"],
@@ -342,7 +342,7 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"flip_view": "Flip the view", "color_mode": "The drawing's colour mode: colour, grey or monochrome (black and white out)", "cmyk_proof": "CMYK proof: the page as it would print", "proof_profile": "CMYK proof: the printer profile (.icc) it goes through", "proof_intent": "CMYK proof: rendering intent", "palette": "Popup palette", "radial_menu": "Radial menu: eight commands round the pen", "palette_from_picture": "Colour set from a picture", "eyedropper": "Eyedropper (under the pen)", "eyedrop_tap": "Eyedropper: tap or drag on the picture to pick a colour", "fast_palette": "Fast palette: collect colours off the picture", "toggle_timeline": "Animation timeline", "hand_tool": "Hand: drag the page with one finger or the pen",
 	"add_layer": "New layer", "delete": "Delete selection", "export": "Export...", "submit_loader": "Submit as Pawlette loader...",
 	"copy": "Copy", "cut": "Cut", "paste": "Paste", "paste_here": "Paste to shown position", "copy_svg": "Copy vectors as SVG", "import_svg": "Import SVG as vector lines", "align_left": "Align left", "align_hcentre": "Align centres across", "align_right": "Align right", "align_top": "Align tops", "align_vcentre": "Align middles", "align_bottom": "Align bottoms", "spread_h": "Distribute across", "spread_v": "Distribute up and down", "paste_image": "Paste a picture from the system clipboard", "duplicate": "Duplicate", "shape": "Shape tool",
-	"history": "Undo history", "new_page": "New page", "revert": "Revert to the drawing as it was opened", "save_duplicate": "Save a duplicate in the gallery", "new_from_clipboard": "New drawing from the clipboard's picture", "gallery": "Gallery", "open_file": "Open file...",
+	"history": "Undo history", "new_page": "New page", "revert": "Revert to the drawing as it was opened", "save_duplicate": "Save a duplicate beside the drawing", "save_in": "Save in... (a name and a gallery place)", "new_from_clipboard": "New drawing from the clipboard's picture", "gallery": "Gallery", "open_file": "Open file...",
 	"next_page": "Next page", "prev_page": "Previous page", "pages": "Pages",
 	"settings": "Settings", "shortcuts": "Keys and shortcuts", "menu_quick_edit": "Edit the quick buttons at the top of the menu",
 	"next_frame": "Next frame", "prev_frame": "Previous frame", "play": "Play / stop animation",
@@ -852,6 +852,7 @@ func _ready() -> void:
 			settings.set_value("pen", "stab_mode", "smooth")
 		settings.set_value("pen", "stab_mode_smooth", true)
 	settings.changed.connect(_on_setting_changed)
+	_note_places()
 
 	desk = ColorRect.new()
 	desk.color = UiTheme.DESK if settings.get_value("canvas", "desk_color") == "" else Color.html(settings.get_value("canvas", "desk_color"))
@@ -1622,8 +1623,9 @@ func _retitle(path: String) -> void:
 
 ## A fresh drawing's file name, by when it was made.
 func _new_doc_path() -> String:
-	DirAccess.make_dir_recursive_absolute(DRAWINGS)
-	var base := DRAWINGS + "/Drawing " + Time.get_datetime_string_from_system().replace(":", "-").replace("T", " ")
+	var dir := _save_dir()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var base := dir + "/Drawing " + Time.get_datetime_string_from_system().replace(":", "-").replace("T", " ")
 	var path := base + ".can"  # Pawlette's own (see Document); drawings kept before it stay .dgc
 	var k := 2
 	# Nor the name of a drawing open in a tab and not written yet (made in
@@ -11253,6 +11255,7 @@ func _run_action(action: String) -> void:
 		"new_page": _open_new_page()
 		"revert": _revert()
 		"save_duplicate": _save_duplicate()
+		"save_in": _open_save_in()
 		"new_from_clipboard": _new_from_clipboard()
 		"add_layer": _add_layer()
 		"delete":
@@ -12832,6 +12835,8 @@ func _on_setting_changed(section: String, key: String) -> void:
 				compact.refresh_buttons()
 				_layout()
 				_report_buttons.call_deferred()
+		["files", "places"]:
+			_note_places()
 		["files", "sync"]:
 			if settings.get_value("files", "sync") and OS.get_name() == "Android" and not OS.has_feature("play"):
 				OS.request_permission("android.permission.MANAGE_EXTERNAL_STORAGE")  # Android's settings page, once
@@ -14809,13 +14814,14 @@ func _revert() -> void:
 func _save_duplicate() -> void:
 	_sync_page()
 	var stem := doc_path.get_file().get_basename()
-	var to := DRAWINGS.path_join(stem + " copy.can")
+	var dir := doc_path.get_base_dir() if doc_path != "" else _save_dir()
+	var to := dir.path_join(stem + " copy.can")
 	var k := 2
 	while FileAccess.file_exists(to):
-		to = DRAWINGS.path_join("%s copy %d.can" % [stem, k])
+		to = dir.path_join("%s copy %d.can" % [stem, k])
 		k += 1
 	var err := Document.save_pages(to, doc_pages)
-	_toast("Kept as \"%s\" in the gallery" % to.get_file().get_basename() if err == OK else "Could not keep a copy", "copy")
+	_toast("Kept as \"%s\" beside it" % to.get_file().get_basename() if err == OK else "Could not keep a copy", "copy")
 
 
 ## CSP's Create new from clipboard: a drawing the clipboard picture's size, the picture on it.
@@ -17708,7 +17714,9 @@ func _open_gallery() -> void:
 		_open_new_page.call_deferred())
 	panel.rename_requested.connect(func(path: String) -> void: _rename_document(path, panel))
 	panel.open_file_requested.connect(_open_file)
-	panel.open(DRAWINGS, doc_path, ui_scale)
+	panel.open_path_requested.connect(_open_file_path)
+	panel.add_place_requested.connect(func() -> void: _add_place(panel.go))
+	panel.open(DRAWINGS, doc_path, ui_scale, settings)
 	panel.size = get_viewport_rect().size
 	_report_buttons.call_deferred()
 
@@ -17763,18 +17771,112 @@ func _open_picture(path: String) -> void:
 	_place_image(path)
 
 
+# --- Places ---------------------------------------------------------------------------
+
+## Document learns the gallery's added folders: drawings in them keep their picture beside them.
+func _note_places() -> void:
+	var roots := PackedStringArray()
+	if GalleryPanel.places_on():
+		for p: Dictionary in settings.get_value("files", "places"):
+			roots.append(p["path"])
+	Document.place_roots = roots
+
+
+## The gallery's own drawings first, then the folders added: [{"path", "name", "own"?}].
+func _gallery_places() -> Array:
+	var out: Array = [{"path": DRAWINGS, "name": "In Pawlette", "own": true}]
+	if GalleryPanel.places_on():
+		out.append_array(settings.get_value("files", "places"))
+	return out
+
+
+## Where new drawings go: the place chosen for them while it is there, else the gallery's own.
+func _save_dir() -> String:
+	var chosen: String = settings.get_value("files", "save_place")
+	if chosen != "" and Document.place_roots.has(chosen) and DirAccess.dir_exists_absolute(chosen):
+		return chosen
+	return DRAWINGS
+
+
+## A folder added to the gallery's places, picked in the app on Android (the system's
+## picker hands over a content:// tree plain file access cannot walk), else the system's
+## own folder dialog; `then` gets its path.
+func _add_place(then: Callable) -> void:
+	var put := func(path: String, title: String, make_default: bool) -> void:
+		var list: Array = settings.get_value("files", "places").duplicate(true)
+		if not list.any(func(p: Dictionary) -> bool: return p["path"] == path):
+			list.append({"path": path, "name": title})
+			settings.set_value("files", "places", list)
+		if make_default:
+			settings.set_value("files", "save_place", path)
+		print("PENPLACE added=%s" % path)
+		then.call(path)
+	if OS.get_name() == "Android":
+		if not "android.permission.MANAGE_EXTERNAL_STORAGE" in OS.get_granted_permissions():
+			OS.request_permission("android.permission.MANAGE_EXTERNAL_STORAGE")  # the system's page, once
+		var picker := FolderPicker.new()
+		add_child(picker)
+		picker.chosen.connect(func(path: String) -> void: put.call(path, picker.place_name, picker.make_default))
+		picker.open(OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).get_base_dir(), ui_scale, "Add a folder", true)
+	else:
+		DisplayServer.file_dialog_show("Add a folder to the gallery", OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS), "", false,
+				DisplayServer.FILE_DIALOG_MODE_OPEN_DIR, PackedStringArray(),
+				func(ok: bool, paths: PackedStringArray, _f: int) -> void:
+					if ok and not paths.is_empty():
+						put.call(paths[0], paths[0].get_file(), false))
+
+
+## Save in...: a name and a place for the drawing, which goes on from there.
+func _open_save_in() -> void:
+	if no_drawing:
+		return
+	if modal:
+		modal.close()
+	var panel := SaveInPanel.new()
+	modal = panel
+	add_child(panel)
+	panel.closed.connect(_on_modal_closed)
+	panel.chosen.connect(_save_in, CONNECT_DEFERRED)  # after the panel is gone
+	panel.add_place_requested.connect(func() -> void:
+		panel.close()
+		_add_place(func(_path: String) -> void: _open_save_in()))
+	panel.current = doc_path
+	var title := doc_path.get_file().get_basename() if doc_path != "" else "Drawing " + Time.get_datetime_string_from_system().replace(":", "-").replace("T", " ")
+	panel.open(title, _gallery_places(), doc_path.get_base_dir() if doc_path != "" else _save_dir(), ui_scale,
+			GalleryPanel.places_on())
+	_report_buttons.call_deferred()
+
+
+func _save_in(dir: String, title: String) -> void:
+	var to := dir.path_join(title.validate_filename() + ".can")
+	if to != doc_path:
+		_finish_background_save()
+		DirAccess.make_dir_recursive_absolute(dir)
+		var from := doc_path
+		Drafts.move(from, to)  # the changes not saved yet go with it
+		doc_path = to
+		for d in tab_docs:
+			if d.path == from:
+				d.path = to
+		_save_tabs()
+		_refresh_tabs()
+	_save_thumbnail(true)  # first: a .can carries it inside
+	if _save_file():
+		_toast("Saved in %s" % ("the gallery" if dir == DRAWINGS else dir.get_file()), "check")
+
+
 ## Renames a drawing (and its thumbnail); the open one keeps its place.
 func _rename_document(path: String, gallery: GalleryPanel) -> void:
 	var ask := RenamePanel.new()
 	add_child(ask)
 	ask.name_chosen.connect(func(title: String) -> void:
-		var to := DRAWINGS + "/" + title.validate_filename() + "." + path.get_extension()
+		var to := path.get_base_dir() + "/" + title.validate_filename() + "." + path.get_extension()
 		if FileAccess.file_exists(to):
 			return
 		_finish_background_save()
 		DirAccess.rename_absolute(path, to)
 		Drafts.move(path, to)
-		if FileAccess.file_exists(path.get_basename() + ".png"):
+		if Document.is_drawing(path.get_file()) and FileAccess.file_exists(path.get_basename() + ".png"):
 			DirAccess.rename_absolute(path.get_basename() + ".png", to.get_basename() + ".png")
 		if path == doc_path:
 			doc_path = to
@@ -25319,7 +25421,7 @@ func _mute_mode_tips() -> void:
 ## Compact (CSP's simple mode) or studio (the docked panels): the same tools,
 ## the same canvas; only where things sit, and which, changes.
 ## The menu in the compact interface: the everyday commands only (a section left with none goes).
-const COMPACT_MENU := ["new_page", "open_file", "new_from_clipboard", "save_duplicate", "revert", "gallery", "@import", "reference_image", "export", "print",
+const COMPACT_MENU := ["new_page", "open_file", "new_from_clipboard", "save_duplicate", "save_in", "revert", "gallery", "@import", "reference_image", "export", "print",
 	"sync", "settings", "adjust_pressure",
 	"cut", "copy", "paste", "paste_image", "history", "canvas_size", "crop_to_selection", "rotate_canvas_cw", "rotate_canvas_ccw", "flip_canvas_h", "flip_canvas_v",
 	"merge_visible", "flatten", "rasterize", "vectorize", "selection_from_layer", "paper_color", "paper_toggle", "shade_assist",

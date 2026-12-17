@@ -16,9 +16,18 @@ var _path_label: Label
 var _list: VBoxContainer
 var _new_name: LineEdit
 var _scale := 1.0
+var _place_name: LineEdit  # adding a gallery place: what it is called
+var _default: CheckBox  # and whether new drawings go there
+var place_name: String:
+	get:
+		return _place_name.text.strip_edges() if _place_name and _place_name.text.strip_edges() != "" else at.get_file()
+var make_default: bool:
+	get:
+		return _default != null and _default.button_pressed
 
 
-func open(start: String, ui_scale: float) -> void:
+## `for_place`: the gallery's Add folder, which also asks for its name in Places.
+func open(start: String, ui_scale: float, heading := "Sync folder", for_place := false) -> void:
 	_scale = ui_scale
 	root = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).get_base_dir()  # /storage/emulated/0 on a phone
 	at = start if start.begins_with(root) and DirAccess.dir_exists_absolute(start) else root
@@ -31,7 +40,7 @@ func open(start: String, ui_scale: float) -> void:
 	box.custom_minimum_size.x = 520 * ui_scale
 	panel.add_child(box)
 	var title := Label.new()
-	title.text = "Sync folder"
+	title.text = heading
 	title.theme_type_variation = "Heading"
 	box.add_child(title)
 	var head := HBoxContainer.new()
@@ -80,10 +89,25 @@ func open(start: String, ui_scale: float) -> void:
 			_new_name.text = ""
 			_show(made))
 	make.add_child(make_b)
+	if for_place:
+		var name_row := HBoxContainer.new()
+		box.add_child(name_row)
+		var name_label := Label.new()
+		name_label.text = "Name in Places"
+		name_row.add_child(name_label)
+		_place_name = LineEdit.new()
+		_place_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_place_name.set_meta("ui_name", "Folder_place_name")
+		name_row.add_child(_place_name)
+		_default = CheckBox.new()
+		_default.text = "Save new drawings here"
+		_default.focus_mode = Control.FOCUS_NONE
+		_default.set_meta("ui_name", "Folder_place_default")
+		box.add_child(_default)
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	var use := Button.new()
-	use.text = "Use this folder"
+	use.text = "Add this folder" if for_place else "Use this folder"
 	use.icon = UiTheme.icon("check")
 	use.focus_mode = Control.FOCUS_NONE
 	use.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -108,6 +132,8 @@ func open(start: String, ui_scale: float) -> void:
 
 func _show(path: String) -> void:
 	at = path
+	if _place_name:
+		_place_name.placeholder_text = path.get_file() if path != root else "Storage"
 	_path_label.text = path.replace(root, "Storage") if path != root else "Storage"
 	for c in _list.get_children():
 		_list.remove_child(c)

@@ -26,15 +26,43 @@ const CAN_MIME := "application/x-pawlette"
 const CAN_VERSION := 1
 
 
+static var place_roots := PackedStringArray()  # the gallery's added folders (Settings "places")
+
+
 ## Whether `path` is one of the app's own drawings, not a file opened from elsewhere.
 static func in_gallery(path: String) -> bool:
 	return path.get_base_dir() == "user://drawings"
 
 
-## Where a drawing's small picture is kept: beside it in the gallery, else in the app's
-## own data, so nothing is written next to the user's files.
+## Whether `path` is inside one of the folders the user added to the gallery.
+static func in_place(path: String) -> bool:
+	for root in place_roots:
+		if path.begins_with(root.trim_suffix("/") + "/"):
+			return true
+	return false
+
+
+## Where a drawing's small picture is kept: beside it in the gallery and in its places (so
+## another device syncing the folder sees it too), else in the app's own data, so nothing
+## is written next to files opened from elsewhere.
 static func thumbnail_of(path: String) -> String:
-	return path.get_basename() + ".png" if in_gallery(path) else "user://thumbs/%08x.png" % path.hash()
+	return path.get_basename() + ".png" if in_gallery(path) or in_place(path) else "user://thumbs/%08x.png" % path.hash()
+
+
+## The picture a .can carries inside, or null.
+static func embedded_thumbnail(path: String) -> Image:
+	var zip := ZIPReader.new()
+	if zip.open(path) != OK:
+		return null
+	var img: Image = null
+	for name in ["thumbnail.png", "Thumbnails/thumbnail.png"]:  # a .can's, an .ora's
+		if zip.file_exists(name):
+			img = Image.new()
+			if img.load_png_from_buffer(zip.read_file(name)) != OK:
+				img = null
+			break
+	zip.close()
+	return img
 
 
 ## A drawing's file by its name: .can, or the .dgc kept before it.
