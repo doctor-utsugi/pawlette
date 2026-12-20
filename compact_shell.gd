@@ -914,6 +914,13 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 				main.layer_opacity.set_value_quietly(layer.opacity * 100.0)
 			main._log_op("layer_opacity"))
 		info.add_child(alpha)
+		if layer.kind == "pose":  # its model, pose and 3D controls, on the row's side
+			var three: Button
+			three = _flat("Model, pose and 3D controls", "rotate-3d", "C_pose_" + layer.title.replace(" ", "_"),
+					func() -> void: _pose_layer_menu(layer, three))
+			three.custom_minimum_size = Vector2(40, 40) * ui_scale
+			three.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(three)
 		var eye := _flat("Hide or show", "eye" if layer.visible else "eye-off", "C_eye_" + layer.title.replace(" ", "_"),
 				main._toggle_layer.bind(layer))
 		eye.custom_minimum_size = Vector2(40, 40) * ui_scale
@@ -941,6 +948,37 @@ const KIND_ICONS := {"vector": "spline", "raster": "brush", "frames": "layout-da
 	"pose": "person-standing", "fill": "paint-bucket", "gradient": "blend", "image": "image-plus"}  # as the studio's layer rows have them
 
 var _add_popup: PopupMenu
+var _pose_popup: PopupMenu
+
+
+## A 3D reference row's button: change its model, choose its pose, or open its 3D controls.
+func _pose_layer_menu(layer: Layer, from: Button) -> void:
+	if layer != main.current:
+		main.picked_layers.clear()
+		main._pick_layer(layer)
+	if _pose_popup == null:
+		_pose_popup = PopupMenu.new()
+		_pose_popup.add_theme_constant_override("icon_max_width", roundi(28 * ui_scale))
+		_pose_popup.add_theme_constant_override("v_separation", roundi(24 * ui_scale))
+		_pose_popup.add_theme_constant_override("h_separation", roundi(14 * ui_scale))
+		add_child(_pose_popup)
+		_pose_popup.id_pressed.connect(func(id: int) -> void:
+			if id == 3:
+				main._save_my_pose(null, true)
+			else:
+				main._run_action(["pose_models", "pose_library", "pose_mode"][id])
+			refresh_state())
+	_pose_popup.clear()
+	if PoseLibrary.has_models():
+		_pose_popup.add_icon_item(UiTheme.tinted(main.ICONS.get("Pose_models", "person-standing"), UiTheme.TEXT, roundi(28 * ui_scale)), "Change 3D model...", 0)
+	_pose_popup.add_icon_item(UiTheme.tinted("person-standing", UiTheme.TEXT, roundi(28 * ui_scale)), "Choose pose...", 1)
+	_pose_popup.add_icon_item(UiTheme.tinted("bookmark-plus", UiTheme.TEXT, roundi(28 * ui_scale)), "Save model, pose and place...", 3)
+	_pose_popup.add_icon_check_item(UiTheme.tinted("rotate-3d", UiTheme.TEXT, roundi(28 * ui_scale)), "3D controls", 2)
+	_pose_popup.set_item_checked(_pose_popup.get_item_index(2), main.posing)
+	_pose_popup.reset_size()
+	var r := from.get_global_rect()
+	_pose_popup.position = Vector2i(Vector2(r.position.x + r.size.x - _pose_popup.size.x, r.end.y + 4 * ui_scale).clamp(Vector2.ZERO, get_viewport_rect().size - Vector2(_pose_popup.size)))
+	_pose_popup.popup()
 
 
 ## The new layer button: which kind, as a short menu under it.

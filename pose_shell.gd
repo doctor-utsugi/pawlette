@@ -143,6 +143,9 @@ func build(canvas: Node, scale: float, row_height: float) -> Dictionary:
 	var pose: VBoxContainer = _pages["pose"]
 	var choose := _button(pose, "Choose pose...", "library", "PoseMode_pose_library")
 	choose.pressed.connect(func() -> void: main._run_action("pose_library"))
+	var keep_scene := _button(pose, "Save model, pose and place...", "bookmark-plus", "PoseMode_save_scene")
+	keep_scene.tooltip_text = "Kept under the 3D galleries' Mine: the model, its pose, shape, camera and objects"
+	keep_scene.pressed.connect(func() -> void: main._save_my_pose(null, true))
 	_buttons(pose, 3, [["Mirror", "flip-horizontal", "pose_mirror"], ["Reset", "rotate-ccw", "pose_reset"],
 			["From photo", "camera", "pose_scan"]], true)
 	var pose_switches := _switches(pose)

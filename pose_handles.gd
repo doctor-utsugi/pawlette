@@ -13,6 +13,7 @@ const MIDDLE := Color(0.2, 0.75, 0.3, 0.85)
 var view: PoseView
 var held := ""
 var ui_scale := 1.0  # as RulerOverlay: page px per screen px
+var whole := false  # the Object tool: the whole figure's box and its corners, no joints
 
 
 func _draw() -> void:
@@ -20,6 +21,9 @@ func _draw() -> void:
 		return
 	if view.light_tool:
 		_draw_sun(view.sun_gizmo())
+		return
+	if whole:
+		_draw_box(view.figure_rect())
 		return
 	for r: Array in view.ring_handles():  # the rotate rings: X red, Y green, Z blue
 		var tint: Color = {"x": RIGHT, "y": MIDDLE, "z": LEFT}[String(r[0]).split(":")[1]]
@@ -40,6 +44,18 @@ func _draw() -> void:
 		var r := (11.0 if big else 7.0) * ui_scale
 		draw_circle(at, r, HOT if name == held else _side_color(name))
 		draw_arc(at, r, 0.0, TAU, 20, Color.WHITE, 1.5 * ui_scale, true)
+
+
+## The Object tool's box round the figure: dragged inside, it moves; by a corner, it scales.
+func _draw_box(box: Rect2) -> void:
+	if not box.has_area():
+		return
+	var tint := HOT if held in ["hips", "scale"] else DOT
+	draw_rect(box, tint, false, 2.0 * ui_scale)
+	var r := 9.0 * ui_scale
+	for c in [box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]:
+		draw_rect(Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), HOT if held == "scale" else Color.WHITE)
+		draw_rect(Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), tint, false, 2.0 * ui_scale)
 
 
 ## As PoseForge colours its bone helpers: the left side blue, the right

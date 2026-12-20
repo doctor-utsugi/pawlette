@@ -1330,6 +1330,24 @@ func joint_at(name: String) -> Vector2:
 	return _project(joints[name].global_position)
 
 
+## The figure's box on the layer: round its joints, grown so the head and hands fall inside
+## (the Object tool's box, to move and scale the whole reference). Empty when nothing shows.
+func figure_rect() -> Rect2:
+	var out := Rect2()
+	var first := true
+	for name: String in handle_names():
+		var where: Vector3 = _bone_global(_bone[name.substr(5)]).origin if name.begins_with("bone:") else joints[name].global_position
+		if camera.is_position_behind(where):
+			continue
+		var p := joint_at(name)
+		out = Rect2(p, Vector2.ZERO) if first else out.expand(p)
+		first = false
+	if first:
+		return Rect2()
+	var pad := maxf(out.size.x, out.size.y) * 0.12
+	return out.grow(pad)
+
+
 ## The handles there are now: the mannequin's joints, or the model's bones.
 func handle_names() -> Array:
 	if model and model.visible and skeleton:

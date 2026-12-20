@@ -4088,6 +4088,7 @@ func _input(e: InputEvent) -> void:
 var _scroll_drag: ScrollContainer = null  # a list pressed on, which a vertical drag scrolls
 var _scroll_from := Vector2.ZERO
 var _scroll_start := 0
+var _scroll_outer: Array = []  # [ScrollContainer, its scroll at the press] round the list, inner first
 var _scrolling := false
 var _letting_go := false  # the synthetic release passing through _input
 
@@ -4102,14 +4103,17 @@ func _drag_scroll(e: InputEvent) -> bool:
 		if e.pressed:
 			_scrolling = false
 			_scroll_drag = null
+			_scroll_outer.clear()
 			var under := get_viewport().gui_get_hovered_control()
 			while under and not under.has_meta("no_drag_scroll"):
 				var sc := under as ScrollContainer
 				if sc and sc.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED and sc.get_v_scroll_bar().max_value > sc.size.y + 1.0:
-					_scroll_drag = sc
-					_scroll_from = e.position
-					_scroll_start = sc.scroll_vertical
-					break
+					if _scroll_drag == null:
+						_scroll_drag = sc
+						_scroll_from = e.position
+						_scroll_start = sc.scroll_vertical
+					else:  # a list inside a scrolling dock: what the list cannot take, the dock does
+						_scroll_outer.append([sc, sc.scroll_vertical])
 				under = under.get_parent() as Control
 			return false
 		var was := _scrolling
@@ -4132,7 +4136,16 @@ func _drag_scroll(e: InputEvent) -> bool:
 			get_viewport().push_input(off, true)
 			_letting_go = false
 		if _scrolling:
-			_scroll_drag.scroll_vertical = _scroll_start - roundi(dy)
+			var want := _scroll_start - roundi(dy)
+			_scroll_drag.scroll_vertical = want
+			var left := want - _scroll_drag.scroll_vertical  # past the list's end: on to the scrolling box round it
+			for o: Array in _scroll_outer:
+				var outer: ScrollContainer = o[0]
+				if not is_instance_valid(outer):
+					break
+				var to: int = int(o[1]) + left
+				outer.scroll_vertical = to
+				left = to - outer.scroll_vertical
 			get_viewport().set_input_as_handled()
 			return true
 	return false
@@ -8146,6 +8159,7 @@ func _process(delta: float) -> void:
 		pose_handles.view = current.pose_view
 		current.pose_view.light_tool = pose_tool == "light"
 		pose_handles.held = pose_grab
+		pose_handles.whole = tool == Tool.SELECT and not (posing and paint_3d) and pose_tool != "light"
 		pose_handles.ui_scale = ui_scale / view.zoom
 		pose_handles.queue_redraw()
 	if playing and audio_player and audio_player.playing:
@@ -23008,6 +23022,19 @@ func _pose_down(at: Vector2) -> void:
 		pose_grab = "paint"
 		_paint_3d_at(at)
 		return
+	if tool == Tool.SELECT and pose_tool != "light":
+		# The Object tool takes the whole reference: a corner of its box scales it, anywhere else moves it.
+		var box := current.pose_view.figure_rect()
+		var reach := 28.0 * ui_scale / view.zoom
+		pose_grab = "hips"
+		for c in [box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]:
+			if box.has_area() and c.distance_to(at) < reach:
+				pose_grab = "scale"
+		_pose_scale_centre = box.get_center()
+		pose_last = at
+		pose_start = at
+		_checkpoint()
+		return
 	var grab := "" if pose_tool == "camera" else current.pose_view.handle_at(at, 28.0 * ui_scale / view.zoom)
 	pose_grab = grab if grab != "" else "orbit"
 	pose_last = at
@@ -23015,9 +23042,22 @@ func _pose_down(at: Vector2) -> void:
 	_checkpoint()
 
 
+var _pose_scale_centre := Vector2.ZERO  # the box's middle when its corner was taken
+
+
 func _pose_move(at: Vector2) -> void:
 	if pose_grab == "paint":
 		_paint_3d_at(at)
+		return
+	if pose_grab == "scale":
+		# The camera comes nearer as the corner goes out from the middle: the figure grows as a picture would.
+		var was := pose_last.distance_to(_pose_scale_centre)
+		var now := at.distance_to(_pose_scale_centre)
+		if was > 1.0 and now > 1.0:
+			var next: Dictionary = current.pose().duplicate(true)
+			next["dist"] = clampf(float(next.get("dist", 4.5)) * was / now, 0.6, 60.0)
+			_set_pose(next)
+		pose_last = at
 		return
 	_set_pose(current.pose_view.dragged(current.pose(), pose_grab, pose_last, at))
 	pose_last = at
@@ -23032,6 +23072,11 @@ func _pose_up() -> void:
 		var touched: int = _paint_last.get("prop", -1)
 		_keep_3d_paint()
 		print("PENPAINT3D prop=%d" % touched)
+		return
+	if tool == Tool.SELECT and pose_grab in ["hips", "scale"]:  # the whole reference moved or scaled: no rings
+		pose_grab = ""
+		pose_handles.queue_redraw()
+		_log_op("pose")
 		return
 	var pv: PoseView = current.pose_view
 	if pose_grab.begins_with("bone:"):  # the inspector follows the bone that turned
@@ -23257,9 +23302,9 @@ func _on_bone_slid(_v: float) -> void:
 
 # CSP's 3D light source and body shape: [pose key, field, label, from, to, unit, default].
 const BODY_SLIDERS := [["light", "around", "Light around", -180.0, 180.0, "°", 56.0], ["light", "height", "Light height", -10.0, 90.0, "°", 59.0],
-		["light", "strength", "Light strength", 0.0, 200.0, "%", 100.0], ["shape", "height", "Body height", 50.0, 150.0, "%", 100.0],
-		["shape", "head", "Head size", 50.0, 200.0, "%", 100.0], ["shape", "arms", "Arm length", 60.0, 160.0, "%", 100.0],
-		["shape", "legs", "Leg length", 60.0, 160.0, "%", 100.0]]
+		["light", "strength", "Light strength", 0.0, 200.0, "%", 100.0], ["shape", "height", "Body height", 25.0, 250.0, "%", 100.0],
+		["shape", "head", "Head size", 25.0, 400.0, "%", 100.0], ["shape", "arms", "Arm length", 30.0, 250.0, "%", 100.0],
+		["shape", "legs", "Leg length", 30.0, 250.0, "%", 100.0]]
 var body_box: VBoxContainer
 var body_sliders: Array[ValueSlider] = []
 var light_pad: LightPad
@@ -24516,6 +24561,30 @@ func _layout_docked(size: Vector2) -> void:
 
 
 ## What a panel module needs across, in its frame: x at its least, y at ease.
+## The layer dock's least width with every part a layer can show in it shown (the layer menu's
+## whole list, a 3D layer's bone, finger and body boxes, the keyframes): one width whatever
+## the current layer is, so picking another layer never widens the dock.
+func _layer_panel_widest() -> float:
+	var parts: Array[Control] = []
+	for group: Array in layer_menu_groups:
+		parts.append(group[0])
+		parts.append(group[1])
+		for c in group[1].get_children():
+			if c is Control:
+				parts.append(c)
+	for box: Control in [fingers_box, keys_box, bone_box, body_box]:
+		if box:
+			parts.append(box)
+	var was: Array[bool] = []
+	for c in parts:
+		was.append(c.visible)
+		c.visible = true
+	var w := layer_panel.get_combined_minimum_size().x
+	for i in parts.size():
+		parts[i].visible = was[i]
+	return w
+
+
 func _module_widths(id: String, box: Control) -> Vector2:
 	var pad := 16.0 * ui_scale  # the frame's card margins
 	match id:
@@ -24533,7 +24602,7 @@ func _module_widths(id: String, box: Control) -> Vector2:
 				color_station.fit_wheel(150.0 * ui_scale)  # at its full size to measure; shrunk after if it must
 			return Vector2(least, color_panel.get_combined_minimum_size().x + pad)
 		"layers":
-			var least_l := layer_panel.get_combined_minimum_size().x + pad
+			var least_l := _layer_panel_widest() + pad
 			return Vector2(least_l, maxf(least_l, 300.0 * ui_scale))
 	var f: PanelFrame = panels.frames[id]
 	var w := f.get_combined_minimum_size().x
@@ -24751,7 +24820,7 @@ func _layout_docked_fixed(size: Vector2) -> void:
 	# The layers, the whole height of the other side, at a width that only
 	# ever grows: a menu or a grid folding open in it, or a long layer name,
 	# must not move the page under the pen (nor the dock under the hand).
-	layer_dock_w = maxf(layer_dock_w, maxf(layer_panel.get_combined_minimum_size().x, 300.0 * ui_scale))
+	layer_dock_w = maxf(layer_dock_w, maxf(_layer_panel_widest(), 300.0 * ui_scale))
 	var right_w := layer_dock_w
 	var layers_pick: float = settings.get_value("interface", "layers_width")
 	if layers_pick > 0.0:
