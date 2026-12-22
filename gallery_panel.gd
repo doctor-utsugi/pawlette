@@ -728,6 +728,10 @@ func _card(it: Dictionary, n: int, place: Dictionary) -> Control:
 		if not pending or not dav.is_empty():
 			var rel := path.trim_prefix(String(place.get("path", ""))).trim_prefix("/")
 			_thumb_queue.append([face, path, key, dav, rel, it["stamp"]])
+			face.icon = null  # the spinner instead, while it comes
+			(face.get_meta("spin") as Control).visible = true
+		else:
+			(face.get_meta("spin") as Control).visible = false
 	print("PENCARD %d %s" % [n, path.get_file()])  # for e2e.py: which drawing each card is
 	var badge: Label = card.get_meta("badge")
 	badge.visible = _root_of(folder) != own
@@ -762,6 +766,11 @@ func _new_card() -> PanelContainer:
 	var face := _face()  # the picture is the way in
 	face.pressed.connect(func() -> void: _open_card(card))
 	box.add_child(face)
+	var spin := Spinner.new(ui_scale * 1.5)
+	spin.visible = false
+	face.add_child(spin)
+	spin.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	face.set_meta("spin", spin)
 	card.set_meta("face", face)
 	var badge := Label.new()
 	badge.add_theme_color_override("font_color", Color.WHITE)
@@ -888,7 +897,16 @@ func _tap_ok() -> bool:
 	return Time.get_ticks_msec() - _caught_at > 500
 
 
+## A thumbnail that could not be made: the placeholder back, the spinner stopped.
+func _no_thumb(face: Button) -> void:
+	(face.get_meta("spin") as Control).visible = false
+	face.icon = UiTheme.icon("file-image")
+	face.add_theme_constant_override("icon_max_width", roundi(64 * ui_scale))
+
+
 func _show_thumb(face: Button, tex: Texture2D) -> void:
+	if face.has_meta("spin"):
+		(face.get_meta("spin") as Control).visible = false
 	face.icon = tex
 	face.add_theme_constant_override("icon_max_width", 0)
 	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
@@ -934,6 +952,9 @@ func _process(_delta: float) -> void:
 			_fetch_preview(job)
 			continue
 		if img == null or img.is_empty():
+			var gone: Object = job["face"]
+			if is_instance_valid(gone) and gone.get_meta("key", "") == job["key"]:
+				_no_thumb(gone)
 			continue
 		var tex := ImageTexture.create_from_image(img)
 		_keep_texture(job["key"], tex)
