@@ -1279,7 +1279,7 @@ func _latest_drawing() -> String:
 	var best_t := -1
 	for f in DirAccess.get_files_at(DRAWINGS):
 		if Document.is_drawing(f):
-			var t := FileAccess.get_modified_time(DRAWINGS + "/" + f)
+			var t := Document.modified(DRAWINGS + "/" + f)
 			if t > best_t:
 				best_t = t
 				best = DRAWINGS + "/" + f
@@ -20398,7 +20398,7 @@ func _import_pages(replace: bool) -> void:
 	var files: Array = Array(DirAccess.get_files_at(DRAWINGS)).filter(func(f: String) -> bool:
 		return Document.is_drawing(f) and DRAWINGS.path_join(f) != doc_path)
 	files.sort_custom(func(a: String, b: String) -> bool:
-		return FileAccess.get_modified_time(DRAWINGS.path_join(a)) > FileAccess.get_modified_time(DRAWINGS.path_join(b)))
+		return Document.modified(DRAWINGS.path_join(a)) > Document.modified(DRAWINGS.path_join(b)))
 	var answers := [["Pictures from files...", "pictures", "Import_pages_pictures", "images"]]
 	for f: String in files.slice(0, 10):
 		answers.append([f.get_basename(), "drawing:" + f, "Import_pages_" + f.get_basename().replace(" ", "_"), "files"])

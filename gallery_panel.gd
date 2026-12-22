@@ -492,7 +492,7 @@ static func _list(a: Dictionary) -> Array[Dictionary]:
 		var key := f if rel == "" else rel.path_join(f)
 		var stamp: int = remote[key].get("mtime", 0) if remote.has(key) else 0
 		if stamp == 0 and here.has(f):
-			stamp = FileAccess.get_modified_time(folder.path_join(f))
+			stamp = Document.modified(folder.path_join(f))
 		files.append({"path": folder.path_join(f), "dir": false, "stamp": stamp, "pending": not here.has(f)})
 	files.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x["stamp"] > y["stamp"])
 	items.append_array(files)

@@ -2941,6 +2941,17 @@ struct Formats {}
 
 #[godot_api]
 impl Formats {
+    /// A file's last change in Unix seconds, 0 if unknown. Godot's own reads the
+    /// inode's change time on Android, which moving or copying a file resets.
+    #[func]
+    fn mtime(path: GString) -> i64 {
+        std::fs::metadata(path.to_string())
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs() as i64)
+    }
+
     /// An animated PNG (APNG) looping forever, from each frame already
     /// written as a PNG (all the same size, RGBA8 as Godot saves them):
     /// frame k shown `delays[k]` / `den` seconds. Lossless and with real

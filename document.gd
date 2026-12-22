@@ -29,6 +29,12 @@ const CAN_VERSION := 1
 static var place_roots := PackedStringArray()  # the gallery's added folders (Settings "places")
 
 
+## When the file's contents last changed: FileAccess.get_modified_time is reset by a move on Android.
+static func modified(path: String) -> int:
+	var t: int = Formats.mtime(ProjectSettings.globalize_path(path))
+	return t if t > 0 else FileAccess.get_modified_time(path)
+
+
 ## Whether `path` is one of the app's own drawings (in its folders too), not a file opened from elsewhere.
 static func in_gallery(path: String) -> bool:
 	return path.begins_with("user://drawings/")
