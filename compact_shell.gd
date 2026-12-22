@@ -915,9 +915,8 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 			main._log_op("layer_opacity"))
 		info.add_child(alpha)
 		if layer.kind == "pose":  # its model, pose and 3D controls, on the row's side
-			var three: Button
-			three = _flat("Model, pose and 3D controls", "rotate-3d", "C_pose_" + layer.title.replace(" ", "_"),
-					func() -> void: _pose_layer_menu(layer, three))
+			var three := _flat("Model, pose and 3D controls", "rotate-3d", "C_pose_" + layer.title.replace(" ", "_"), Callable())
+			three.pressed.connect(func() -> void: _pose_layer_menu(layer, three))  # after: a lambda copies `three` as it is when made
 			three.custom_minimum_size = Vector2(40, 40) * ui_scale
 			three.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(three)
@@ -953,6 +952,7 @@ var _pose_popup: PopupMenu
 
 ## A 3D reference row's button: change its model, choose its pose, or open its 3D controls.
 func _pose_layer_menu(layer: Layer, from: Button) -> void:
+	var r := from.get_global_rect()  # before picking the layer rebuilds the rows
 	if layer != main.current:
 		main.picked_layers.clear()
 		main._pick_layer(layer)
@@ -976,7 +976,6 @@ func _pose_layer_menu(layer: Layer, from: Button) -> void:
 	_pose_popup.add_icon_check_item(UiTheme.tinted("rotate-3d", UiTheme.TEXT, roundi(28 * ui_scale)), "3D controls", 2)
 	_pose_popup.set_item_checked(_pose_popup.get_item_index(2), main.posing)
 	_pose_popup.reset_size()
-	var r := from.get_global_rect()
 	_pose_popup.position = Vector2i(Vector2(r.position.x + r.size.x - _pose_popup.size.x, r.end.y + 4 * ui_scale).clamp(Vector2.ZERO, get_viewport_rect().size - Vector2(_pose_popup.size)))
 	_pose_popup.popup()
 

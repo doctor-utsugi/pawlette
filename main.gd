@@ -11590,8 +11590,8 @@ func _on_side_button(at: Vector2, which := 1) -> void:
 		_begin_side_pick(at)
 
 
-## While the side button is held over the page, a sideways drag sizes the
-## brush (or the eraser), the outline showing it; let go without one, and
+## While a side button bound to "size_hold" is held over the page, a sideways drag sizes
+## the brush (or the eraser), the outline showing it; let go without one, and
 ## the button does what it is bound to. A pen that reports no buttons while
 ## hovering lets go at once: the action, as before.
 func _on_hover_buttons(at: Vector2, buttons: int) -> void:
@@ -11609,7 +11609,8 @@ func _on_hover_buttons(at: Vector2, buttons: int) -> void:
 	if buttons & PenSample.SIDE_BUTTONS:
 		side_seen_ms = Time.get_ticks_msec()
 		var dx := at.x - side_down_at.x
-		if side_dragging or absf(dx) > 14.0 * ui_scale:
+		var sizes: bool = settings.get_value("gestures", "side_button" if side_which == 1 else "side_button_2") == "size_hold"
+		if sizes and (side_dragging or absf(dx) > 14.0 * ui_scale):
 			side_dragging = true
 			_size_by_drag(side_down_at, side_width0, dx)
 		return
