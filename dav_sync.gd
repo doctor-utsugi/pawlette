@@ -43,11 +43,38 @@ static func running(id: String) -> bool:
 
 
 static func remote_of(id: String) -> Dictionary:
+	_load_listing(id)
 	return _remote.get(id, {})
 
 
 static func remote_dirs_of(id: String) -> Dictionary:
+	_load_listing(id)
 	return _remote_dirs.get(id, {})
+
+
+## The server's list as the last finished sync left it, in the system's cache folder:
+## clearing the app's cache drops it, and the next sync lists the server again.
+static func listing_path(id: String) -> String:
+	return OS.get_cache_dir().path_join("dav-%s-listing.json" % id)
+
+
+static func _load_listing(id: String) -> void:
+	if _remote.has(id) or not FileAccess.file_exists(listing_path(id)):
+		return
+	var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(listing_path(id)))
+	if read is Dictionary and read.get("files") is Dictionary and read.get("dirs") is Dictionary:
+		for rel: String in read["files"]:  # JSON numbers come back as floats
+			var r: Dictionary = read["files"][rel]
+			r["size"] = int(r.get("size", 0))
+			r["mtime"] = int(r.get("mtime", 0))
+		_remote[id] = read["files"]
+		_remote_dirs[id] = read["dirs"]
+
+
+static func _save_listing(id: String, files: Dictionary, dirs: Dictionary) -> void:
+	var f := FileAccess.open(listing_path(id), FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"files": files, "dirs": dirs}))
 
 
 static func want(id: String, rels: Array) -> void:
@@ -102,10 +129,7 @@ static func run(place: Dictionary) -> Dictionary:
 	_status[id] = s
 	if _cancel.has(id):
 		_cancel.erase(id)
-		_remove_tree(Dav.DIR.path_join(id))
-		_status.erase(id)
-	print("PENDAV place=%s up=%d down=%d conflicts=%d deleted=%d error=%s" % [id, report["up"].size(),
-			report["down"].size(), report["conflicts"].size(), report["deleted"].size(), err])
+		_forget(id)
 	events().finished.emit(id)
 	return report
 
@@ -125,11 +149,18 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 	state.load(_state_path(dav["id"]))
 	var remote := {}
 	var remote_dirs := {}
-	_remote[dav["id"]] = remote  # filled folder by folder: the gallery shows it as it comes
-	_remote_dirs[dav["id"]] = remote_dirs
+	_load_listing(dav["id"])
+	if not _remote.has(dav["id"]):  # nothing kept: the gallery shows the new list folder by folder
+		_remote[dav["id"]] = remote
+		_remote_dirs[dav["id"]] = remote_dirs
 	var listed: String = await _walk_remote(dav, root, "", remote, remote_dirs)
 	if listed != "":
 		return listed
+	if _cancel.has(dav["id"]):
+		return "cancelled"
+	_remote[dav["id"]] = remote
+	_remote_dirs[dav["id"]] = remote_dirs
+	_save_listing(dav["id"], remote, remote_dirs)
 	var here := {}
 	var here_dirs := {}
 	var walk := WorkerThreadPool.add_task(func() -> void: _walk_local(local, "", here, here_dirs))
@@ -143,11 +174,18 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 	var shown_at := Time.get_ticks_msec()
 	var dirs := here_dirs.keys()
 	dirs.sort()
+	var synced_dirs: Array = state.get_value("dirs", "all", [])
+	var gone_dirs: Array[String] = []
+	var made_dirs: Array[String] = []
 	for d: String in dirs:
 		if not remote_dirs.has(d):
+			if synced_dirs.has(d) and not _has_new(d, here, state):  # deleted on the server: not made again
+				gone_dirs.append(d)
+				continue
 			var made: Dictionary = await Dav.run("mkcol", dav, [_join(root, d)])
 			if not made["ok"] and made["status"] != 405:  # 405: already exists
 				return Dav.say(made)
+			made_dirs.append(d)
 	var names := {}
 	for k: String in remote:
 		names[k] = true
@@ -188,8 +226,22 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 	if ctx["error"] != "":
 		_save_state(state, dav["id"], false)
 		return ctx["error"]
+	gone_dirs.reverse()  # the deepest first
+	for d in gone_dirs:
+		DirAccess.remove_absolute(local.path_join(d))  # only once its files went to the trash
+	state.set_value("dirs", "all", remote_dirs.keys() + made_dirs)
 	_save_state(state, dav["id"], true)
 	return ""
+
+
+## Whether `dir` holds a file made or changed here since the last sync.
+static func _has_new(dir: String, here: Dictionary, state: ConfigFile) -> bool:
+	for rel: String in here:
+		if rel.begins_with(dir + "/"):
+			var last: Array = state.get_value("files", rel, [])
+			if last.is_empty() or here[rel]["size"] != last[0] or here[rel]["mtime"] != last[1]:
+				return true
+	return false
 
 
 static func _stamp(r: Dictionary, l: Dictionary) -> int:
@@ -367,13 +419,25 @@ static func drop_copy(id: String) -> void:
 	if _running.has(id):
 		_cancel[id] = true  # run() deletes the copy once the sync stops
 		return
+	_forget(id)
+
+
+static func _forget(id: String) -> void:
 	_remove_tree(Dav.DIR.path_join(id))
+	DirAccess.remove_absolute(listing_path(id))
+	_remote.erase(id)
+	_remote_dirs.erase(id)
+	_want.erase(id)
 	_status.erase(id)
 
 
 static func _remove_tree(path: String) -> void:
-	for d in DirAccess.get_directories_at(path):
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	dir.include_hidden = true  # the .trash too, or the folder stays
+	for d in dir.get_directories():
 		_remove_tree(path.path_join(d))
-	for f in DirAccess.get_files_at(path):
+	for f in dir.get_files():
 		DirAccess.remove_absolute(path.path_join(f))
 	DirAccess.remove_absolute(path)

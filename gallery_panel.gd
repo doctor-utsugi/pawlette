@@ -20,6 +20,7 @@ const CARD := Vector2(210, 250)  # dp
 const PICTURES := ["png", "jpg", "jpeg", "webp"]
 const SHOWN := ["can", "dgc", "psd", "clip", "ora", "png", "jpg", "jpeg", "webp"]
 const BIG_PICTURE := 60 * 1024 * 1024  # past this a picture's card shows no preview
+const PREVIEW_SIZE := 320
 
 var own := ""  # the app's own drawings
 var folder := ""  # the folder showing
@@ -42,7 +43,9 @@ var _lists: Array[Dictionary] = []  # the listing running on a worker
 var _again := false  # asked again while it ran
 var _spin: Spinner
 var _thumb_queue: Array = []  # [face, path, key]: the last asked loads first
-var _thumb_jobs: Array[Dictionary] = []
+var _thumb_jobs: Array[Dictionary] = []  # "task" -1: its preview is still coming from the server
+static var _old_thumbs_dropped := false
+var _chores: Array[int] = []
 var _textures := {}  # key: thumbnail, the last THUMBS_KEPT shown
 var _texture_order: Array[String] = []
 var _wanted: Array = []
@@ -139,6 +142,9 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	_scroll.resized.connect(_layout)
 	_scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _layout())
 	UiTheme.place(self, panel, "page")
+	if not _old_thumbs_dropped:
+		_old_thumbs_dropped = true
+		_chores.append(WorkerThreadPool.add_task(_drop_old_thumbs))
 	go(folder)
 
 
@@ -399,8 +405,9 @@ static func _list(a: Dictionary) -> Array[Dictionary]:
 		names.sort_custom(func(x: String, y: String) -> bool: return x.naturalnocasecmp_to(y) < 0)
 		for d: String in names:
 			var inside := {}
-			for f in DirAccess.get_files_at(folder.path_join(d)) + DirAccess.get_directories_at(folder.path_join(d)):
-				inside[f] = true
+			if DirAccess.dir_exists_absolute(folder.path_join(d)):  # a server folder may not be down yet
+				for f in DirAccess.get_files_at(folder.path_join(d)) + DirAccess.get_directories_at(folder.path_join(d)):
+					inside[f] = true
 			var sub := d if rel == "" else rel.path_join(d)
 			for r: String in remote:
 				if r.get_base_dir() == sub:
@@ -512,7 +519,7 @@ func _layout() -> void:
 		keep[path] = true
 		var card: Control = _shown.get(path)
 		if card == null:
-			card = _folder_card(path, it["count"]) if it["dir"] else _card(it, k + 1)
+			card = _folder_card(path, it["count"]) if it["dir"] else _card(it, k + 1, p)
 			if card.get_parent() == null:
 				_pane.add_child(card)
 			_shown[path] = card
@@ -614,7 +621,7 @@ func _folder_card(path: String, n: int) -> Control:
 
 ## A file's card, from the pool when one is free: scrolling refills cards instead of
 ## building them, so a fling stays at the screen's rate.
-func _card(it: Dictionary, n: int) -> Control:
+func _card(it: Dictionary, n: int, place: Dictionary) -> Control:
 	var card: PanelContainer = _pool.pop_back() if not _pool.is_empty() else _new_card()
 	var path: String = it["path"]
 	var pending: bool = it["pending"]
@@ -635,8 +642,12 @@ func _card(it: Dictionary, n: int) -> Control:
 		face.add_theme_constant_override("icon_max_width", roundi(64 * ui_scale))
 		for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
 			face.add_theme_color_override(state, UiTheme.DIM)
-		if not pending:
-			_thumb_queue.append([face, path, key])
+		var dav: Dictionary = place.get("dav", {}) if DavSync.is_dav(place) else {}
+		if not dav.is_empty() and not (path.get_extension().to_lower() in PICTURES and Seafile.may_try(dav)):
+			dav = {}
+		if not pending or not dav.is_empty():
+			var rel := path.trim_prefix(String(place.get("path", ""))).trim_prefix("/")
+			_thumb_queue.append([face, path, key, dav, rel, it["stamp"]])
 	print("PENCARD %d %s" % [n, path.get_file()])  # for e2e.py: which drawing each card is
 	var badge: Label = card.get_meta("badge")
 	badge.visible = folder != own
@@ -739,11 +750,19 @@ func _process(_delta: float) -> void:
 			_busy()
 	for k in range(_thumb_jobs.size() - 1, -1, -1):
 		var job: Dictionary = _thumb_jobs[k]
-		if not WorkerThreadPool.is_task_completed(job["task"]):
+		if job["task"] >= 0 and not WorkerThreadPool.is_task_completed(job["task"]):
+			continue
+		if job["task"] < 0:
 			continue
 		WorkerThreadPool.wait_for_task_completion(job["task"])
 		_thumb_jobs.remove_at(k)
 		var img: Image = job.get("img")
+		if (img == null or img.is_empty()) and job.has("dav") and not job.has("fetched"):
+			job["fetched"] = true
+			job["task"] = -1
+			_thumb_jobs.append(job)
+			_fetch_preview(job)
+			continue
 		if img == null or img.is_empty():
 			continue
 		var tex := ImageTexture.create_from_image(img)
@@ -761,7 +780,14 @@ func _process(_delta: float) -> void:
 			continue
 		var job := {"face": face, "key": next[2]}
 		var path: String = next[1]
-		job["task"] = WorkerThreadPool.add_task(func() -> void: job["img"] = _thumbnail(path))
+		var dav: Dictionary = next[3]
+		if dav.is_empty():
+			job["task"] = WorkerThreadPool.add_task(func() -> void: job["img"] = _thumbnail(path))
+		else:
+			var kept := OS.get_cache_dir().path_join("gallery/dav-%s/%08x-%d" % [dav["id"], String(next[4]).hash(), next[5]])
+			job.merge({"dav": dav, "rel": next[4], "path": path, "kept": kept})
+			job["task"] = WorkerThreadPool.add_task(func() -> void:
+				job["img"] = _load_picture(kept) if FileAccess.file_exists(kept) else null)
 		_thumb_jobs.append(job)
 
 
@@ -773,9 +799,47 @@ func _keep_texture(key: String, tex: Texture2D) -> void:
 		_textures.erase(_texture_order.pop_front())
 
 
+## A picture's small preview from the server, or else the picture on disk made small.
+static func _fetch_preview(job: Dictionary) -> void:
+	var got: bool = await Seafile.preview(job["dav"], job["rel"], PREVIEW_SIZE, job["kept"])
+	if job.has("dead"):
+		return
+	var kept: String = job["kept"]
+	var path: String = job["path"]
+	job["task"] = WorkerThreadPool.add_task(func() -> void:
+		job["img"] = _load_picture(kept) if got else (_thumbnail(path) if FileAccess.file_exists(path) else null))
+
+
+static func _load_picture(file: String) -> Image:
+	var bytes := FileAccess.get_file_as_bytes(file)
+	var img := Image.new()
+	var err := ERR_FILE_UNRECOGNIZED
+	if bytes.size() > 12 and bytes[0] == 0x89:
+		err = img.load_png_from_buffer(bytes)
+	elif bytes.size() > 12 and bytes[0] == 0xFF:
+		err = img.load_jpg_from_buffer(bytes)
+	elif bytes.size() > 12 and bytes.slice(8, 12).get_string_from_ascii() == "WEBP":
+		err = img.load_webp_from_buffer(bytes)
+	return img if err == OK else null
+
+
+## Picture thumbnails used to live in the app's data, where clearing its cache cannot reach.
+static func _drop_old_thumbs() -> void:
+	if not DirAccess.dir_exists_absolute("user://thumbs"):
+		return
+	for file in DirAccess.get_files_at("user://thumbs"):
+		if file.begins_with("pic-"):
+			DirAccess.remove_absolute("user://thumbs".path_join(file))
+
+
 func _exit_tree() -> void:
 	for job: Dictionary in _thumb_jobs + _lists:
-		WorkerThreadPool.wait_for_task_completion(job["task"])
+		if job["task"] >= 0:
+			WorkerThreadPool.wait_for_task_completion(job["task"])
+		job["dead"] = true
+	for task in _chores:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_chores.clear()
 	_thumb_jobs.clear()
 	_lists.clear()
 
@@ -794,7 +858,7 @@ static func _thumbnail(path: String) -> Image:
 	elif ext == "ora":
 		img = Document.embedded_thumbnail(path)
 	elif ext in PICTURES:
-		var kept := "user://thumbs/pic-%08x-%d.webp" % [path.hash(), FileAccess.get_modified_time(path)]
+		var kept := OS.get_cache_dir().path_join("gallery/pic-%08x-%d.webp" % [path.hash(), FileAccess.get_modified_time(path)])
 		if FileAccess.file_exists(kept):
 			img = Image.load_from_file(kept)
 		elif FileAccess.get_size(path) < BIG_PICTURE:

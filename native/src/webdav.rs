@@ -26,6 +26,7 @@ struct Outcome {
     error: String,
     entries: Vec<Entry>,
     etag: String,
+    body: String,
 }
 
 impl Outcome {
@@ -46,15 +47,17 @@ struct WebDav {}
 #[godot_api]
 impl WebDav {
     /// Returns the request id, 0 for an unknown op. Ops and args: check/list/mkcol/delete [path],
-    /// get [path, local], put [local, path], move [from, to].
+    /// get [path, local], put [local, path], move [from, to]; Seafile's API, from the server's
+    /// origin: token [] (the reply in "body"), fetch [path?query, token, local or "" for "body"].
     #[func]
     fn start(op: GString, url: GString, user: GString, password: GString, args: PackedStringArray) -> i64 {
         let op = op.to_string();
-        if !["check", "list", "get", "put", "mkcol", "delete", "move"].contains(&op.as_str()) {
+        if !["check", "list", "get", "put", "mkcol", "delete", "move", "token", "fetch"].contains(&op.as_str()) {
             return 0;
         }
         let base = url.to_string();
-        let auth = basic_auth(&user.to_string(), &password.to_string());
+        let (user, password) = (user.to_string(), password.to_string());
+        let auth = basic_auth(&user, &password);
         let a: Vec<String> = args.as_slice().iter().map(|s| s.to_string()).collect();
         let arg = move |i: usize| a.get(i).cloned().unwrap_or_default();
         let handle = std::thread::spawn(move || {
@@ -66,6 +69,8 @@ impl WebDav {
                 "put" => dav.put(&arg(0), &arg(1)),
                 "mkcol" => dav.simple("MKCOL", &arg(0), None),
                 "delete" => dav.simple("DELETE", &arg(0), None),
+                "token" => dav.token(&user, &password),
+                "fetch" => dav.fetch(&arg(0), &arg(1), &arg(2)),
                 _ => dav.simple("MOVE", &arg(0), Some(&arg(1))),
             }
         });
@@ -92,6 +97,7 @@ impl WebDav {
         d.set("status", &out.status.to_variant());
         d.set("error", &GString::from(out.error.as_str()).to_variant());
         d.set("etag", &GString::from(out.etag.as_str()).to_variant());
+        d.set("body", &GString::from(out.body.as_str()).to_variant());
         let mut list = VarArray::new();
         for e in out.entries {
             let mut item = VarDictionary::new();
@@ -195,11 +201,50 @@ impl Dav {
         p.strip_prefix(&self.base_path).map(|r| r.trim_matches('/').to_string())
     }
 
-    fn get(&self, path: &str, local: &str) -> Outcome {
-        let reply = match self.request("GET", path).call() {
+    fn origin(&self) -> String {
+        let (scheme, rest) = self.base.split_once("://").unwrap_or(("https", &self.base));
+        format!("{scheme}://{}", rest.split('/').next().unwrap_or_default())
+    }
+
+    fn token(&self, user: &str, password: &str) -> Outcome {
+        let url = format!("{}/api2/auth-token/", self.origin());
+        match self.agent.post(&url).set("User-Agent", "Pawlette").send_form(&[("username", user), ("password", password)]) {
+            Ok(r) => {
+                let status = r.status() as i64;
+                let mut body = String::new();
+                let _ = r.into_reader().take(64 * 1024).read_to_string(&mut body);
+                Outcome { ok: true, status, body, ..Default::default() }
+            }
+            Err(e) => failure(e),
+        }
+    }
+
+    fn fetch(&self, path: &str, token: &str, local: &str) -> Outcome {
+        let url = format!("{}/{}", self.origin(), path.trim_start_matches('/'));
+        let req = self.agent.get(&url).set("User-Agent", "Pawlette").set("Authorization", &format!("Token {token}"));
+        let reply = match req.call() {
             Ok(r) => r,
             Err(e) => return failure(e),
         };
+        if local.is_empty() {
+            let status = reply.status() as i64;
+            let mut body = String::new();
+            if let Err(e) = reply.into_reader().take(16 * 1024 * 1024).read_to_string(&mut body) {
+                return Outcome::failed(status, format!("reading the reply: {e}"));
+            }
+            return Outcome { ok: true, status, body, ..Default::default() };
+        }
+        Self::save(reply, local)
+    }
+
+    fn get(&self, path: &str, local: &str) -> Outcome {
+        match self.request("GET", path).call() {
+            Ok(r) => Self::save(r, local),
+            Err(e) => failure(e),
+        }
+    }
+
+    fn save(reply: ureq::Response, local: &str) -> Outcome {
         let status = reply.status() as i64;
         let etag = tidy_etag(reply.header("ETag").unwrap_or_default());
         let part = format!("{local}.part");

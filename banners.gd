@@ -8,7 +8,7 @@ const REMOTE := "https://raw.githubusercontent.com/doctor-utsugi/pawlette/loader
 const SUBMIT_URL := "https://github.com/doctor-utsugi/pawlette/issues/new?template=loader.yml"
 const CACHE := "user://loader_art/"
 const CURRENT := CACHE + "current.json"
-const FALLBACK := {"file": "default.svg"}
+const FALLBACK := {"file": "default.png"}
 
 
 ## The picture the last refresh left, however long ago that was.
@@ -22,7 +22,7 @@ static func picture(entry: Dictionary) -> Texture2D:
 		var img := Image.new()
 		if img.load_png_from_buffer(FileAccess.get_file_as_bytes(_cached(entry))) == OK:
 			return ImageTexture.create_from_image(img)
-	return load("res://banners/default.svg")
+	return load("res://banners/default.png")
 
 
 ## "Title by Artist", or "" for an entry that credits nobody.
