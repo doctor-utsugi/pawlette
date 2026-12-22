@@ -5,10 +5,17 @@ extends RefCounted
 ## a plain folder. Same rules as Sync: changes by size+mtime / ETag, conflicts and .trash.
 
 signal finished(place_id: String)
-signal progress(place_id: String)  # files arrived mid-sync
+signal progress(place_id: String)  # the server's list is known, or files arrived mid-sync
+signal arrived(place_id: String, rel: String)  # one file downloaded
+
+const PARALLEL := 4
 
 static var _running := {}
 static var _cancel := {}  # places taken off the list while syncing
+static var _remote := {}  # id: {rel: {size, etag, mtime}}, the server's files at the last listing
+static var _remote_dirs := {}  # id: {rel: true}
+static var _told_at := 0
+static var _want := {}  # id: rels the gallery shows, downloaded before the rest
 static var _status := {}  # id: {"at": last good sync, "error"}
 static var _events: DavSync = null
 
@@ -33,6 +40,18 @@ static func _state_path(id: String) -> String:
 
 static func running(id: String) -> bool:
 	return _running.has(id)
+
+
+static func remote_of(id: String) -> Dictionary:
+	return _remote.get(id, {})
+
+
+static func remote_dirs_of(id: String) -> Dictionary:
+	return _remote_dirs.get(id, {})
+
+
+static func want(id: String, rels: Array) -> void:
+	_want[id] = rels
 
 
 static func status_line(place: Dictionary) -> String:
@@ -106,12 +125,18 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 	state.load(_state_path(dav["id"]))
 	var remote := {}
 	var remote_dirs := {}
+	_remote[dav["id"]] = remote  # filled folder by folder: the gallery shows it as it comes
+	_remote_dirs[dav["id"]] = remote_dirs
 	var listed: String = await _walk_remote(dav, root, "", remote, remote_dirs)
 	if listed != "":
 		return listed
 	var here := {}
 	var here_dirs := {}
-	_walk_local(local, "", here, here_dirs)
+	var walk := WorkerThreadPool.add_task(func() -> void: _walk_local(local, "", here, here_dirs))
+	var tree := Engine.get_main_loop() as SceneTree
+	while not WorkerThreadPool.is_task_completed(walk):
+		await tree.process_frame
+	WorkerThreadPool.wait_for_task_completion(walk)
 	for d: String in remote_dirs:
 		DirAccess.make_dir_recursive_absolute(local.path_join(d))
 	events().progress.emit(dav["id"])
@@ -129,64 +154,108 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 	for k: String in here:
 		names[k] = true
 	var order := names.keys()
-	order.sort_custom(func(a: String, b: String) -> bool:  # pictures first: the gallery fills sooner
-		var a_png := a.get_extension() == "png"
-		var b_png := b.get_extension() == "png"
-		if a_png != b_png:
-			return a_png
-		return a < b)
+	order.sort_custom(func(a: String, b: String) -> bool:  # newest first, as the gallery shows them
+		return _stamp(remote.get(a, {}), here.get(a, {})) > _stamp(remote.get(b, {}), here.get(b, {})))
+	var ctx := {"dav": dav, "root": root, "local": local, "here": here, "remote": remote, "state": state,
+			"report": report, "active": 0, "error": ""}
+	var queued := {}
 	for rel: String in order:
-		if _cancel.has(dav["id"]):
-			return "cancelled"
+		queued[rel] = true
+	var at := 0
+	while at < order.size() or ctx["active"] > 0:
+		if _cancel.has(dav["id"]) and ctx["error"] == "":
+			ctx["error"] = "cancelled"
+		while ctx["active"] < PARALLEL and ctx["error"] == "":
+			var rel := ""
+			for w: String in _want.get(dav["id"], []):
+				if queued.has(w):
+					rel = w
+					break
+			while rel == "" and at < order.size():
+				if queued.has(order[at]):
+					rel = order[at]
+				at += 1
+			if rel == "":
+				break
+			queued.erase(rel)
+			_start(rel, ctx)
+		if ctx["error"] != "":
+			at = order.size()  # let the ones running finish, start no more
 		if Time.get_ticks_msec() - shown_at > 3000:
 			shown_at = Time.get_ticks_msec()
 			_save_state(state, dav["id"], false)
-			events().progress.emit(dav["id"])
-		var l: Dictionary = here.get(rel, {})
-		var r: Dictionary = remote.get(rel, {})
-		var last: Array = state.get_value("files", rel, [])  # [local size, local mtime, remote etag]
-		var l_changed: bool = last.is_empty() or l.is_empty() or l["size"] != last[0] or l["mtime"] != last[1]
-		var r_changed: bool = last.is_empty() or r.is_empty() or r["etag"] != last[2]
-		var lp := local.path_join(rel)
-		var rp := _join(root, rel)
-		var failed := ""
-		if not l.is_empty() and r.is_empty():
-			if not last.is_empty() and not l_changed:
-				_trash_local(local, rel)
-				state.erase_section_key("files", rel)
-				report["deleted"].append(rel)
-				continue
-			failed = await _up(dav, lp, rp, rel, state, report)
-		elif l.is_empty() and not r.is_empty():
-			if not last.is_empty() and not r_changed:
-				var moved: Dictionary = await _trash_remote(dav, root, rel)
-				if not moved["ok"]:
-					return Dav.say(moved)
-				state.erase_section_key("files", rel)
-				report["deleted"].append(rel)
-				continue
-			failed = await _down(dav, rp, lp, rel, r, state, report)
-		elif not l.is_empty() and not r.is_empty():
-			if last.is_empty() and l["size"] == r["size"]:
-				_remember(state, rel, lp, r["etag"])  # first sync, same size on both sides: same file
-			elif l_changed and r_changed:
-				var copy := _conflict_name(rel)
-				var got: Dictionary = await Dav.run("get", dav, [rp, local.path_join(copy)])
-				if not got["ok"]:
-					return Dav.say(got)
-				report["conflicts"].append(rel)
-				failed = await _up(dav, lp, rp, rel, state, report)
-				if failed == "":
-					failed = await _up(dav, local.path_join(copy), _join(root, copy), copy, state, report)
-			elif l_changed:
-				failed = await _up(dav, lp, rp, rel, state, report)
-			elif r_changed:
-				failed = await _down(dav, rp, lp, rel, r, state, report)
-		if failed != "":
-			_save_state(state, dav["id"], false)
-			return failed
+		await tree.process_frame
+	if ctx["error"] != "":
+		_save_state(state, dav["id"], false)
+		return ctx["error"]
 	_save_state(state, dav["id"], true)
 	return ""
+
+
+static func _stamp(r: Dictionary, l: Dictionary) -> int:
+	return r.get("mtime", l.get("mtime", 0))
+
+
+static func _start(rel: String, ctx: Dictionary) -> void:
+	ctx["active"] += 1
+	var err: String = await _one(rel, ctx)
+	ctx["active"] -= 1
+	if err != "" and ctx["error"] == "":
+		ctx["error"] = err
+
+
+## One file's turn: up, down, both kept or moved to .trash. Returns "" or the error.
+static func _one(rel: String, ctx: Dictionary) -> String:
+	var dav: Dictionary = ctx["dav"]
+	var root: String = ctx["root"]
+	var local: String = ctx["local"]
+	var state: ConfigFile = ctx["state"]
+	var report: Dictionary = ctx["report"]
+	var l: Dictionary = ctx["here"].get(rel, {})
+	var r: Dictionary = ctx["remote"].get(rel, {})
+	var last: Array = state.get_value("files", rel, [])  # [local size, local mtime, remote etag]
+	var l_changed: bool = last.is_empty() or l.is_empty() or l["size"] != last[0] or l["mtime"] != last[1]
+	var r_changed: bool = last.is_empty() or r.is_empty() or r["etag"] != last[2]
+	var lp := local.path_join(rel)
+	var rp := _join(root, rel)
+	var failed := ""
+	if not l.is_empty() and r.is_empty():
+		if not last.is_empty() and not l_changed:
+			_trash_local(local, rel)
+			state.erase_section_key("files", rel)
+			report["deleted"].append(rel)
+			return ""
+		failed = await _up(dav, lp, rp, rel, state, report)
+	elif l.is_empty() and not r.is_empty():
+		if not last.is_empty() and not r_changed:
+			var moved: Dictionary = await _trash_remote(dav, root, rel)
+			if not moved["ok"]:
+				return Dav.say(moved)
+			state.erase_section_key("files", rel)
+			report["deleted"].append(rel)
+			return ""
+		failed = await _down(dav, rp, lp, rel, r, state, report)
+		if failed == "":
+			events().arrived.emit(dav["id"], rel)
+	elif not l.is_empty() and not r.is_empty():
+		if last.is_empty() and l["size"] == r["size"]:
+			_remember(state, rel, lp, r["etag"])  # first sync, same size on both sides: same file
+		elif l_changed and r_changed:
+			var copy := _conflict_name(rel)
+			var got: Dictionary = await Dav.run("get", dav, [rp, local.path_join(copy)])
+			if not got["ok"]:
+				return Dav.say(got)
+			report["conflicts"].append(rel)
+			failed = await _up(dav, lp, rp, rel, state, report)
+			if failed == "":
+				failed = await _up(dav, local.path_join(copy), _join(root, copy), copy, state, report)
+		elif l_changed:
+			failed = await _up(dav, lp, rp, rel, state, report)
+		elif r_changed:
+			failed = await _down(dav, rp, lp, rel, r, state, report)
+			if failed == "":
+				events().arrived.emit(dav["id"], rel)
+	return failed
 
 
 static func _up(dav: Dictionary, lp: String, rp: String, rel: String, state: ConfigFile, report: Dictionary) -> String:
@@ -228,6 +297,7 @@ static func _walk_remote(dav: Dictionary, root: String, rel: String, files: Dict
 	var listed: Dictionary = await Dav.run("list", dav, [_join(root, rel)])
 	if not listed["ok"]:
 		return Dav.say(listed)
+	var deeper_dirs: Array[String] = []
 	for e: Dictionary in listed["entries"]:
 		var path: String = e["path"]
 		var mine := path.trim_prefix(root + "/") if root != "" else path
@@ -237,11 +307,17 @@ static func _walk_remote(dav: Dictionary, root: String, rel: String, files: Dict
 			continue
 		if e["dir"]:
 			dirs[mine] = true
-			var deeper: String = await _walk_remote(dav, root, mine, files, dirs)
-			if deeper != "":
-				return deeper
+			deeper_dirs.append(mine)
 		elif not mine.ends_with(".part"):
-			files[mine] = {"size": e["size"], "etag": e["etag"] if e["etag"] != "" else "%d-%d" % [e["size"], e["mtime"]]}
+			files[mine] = {"size": e["size"], "mtime": e["mtime"],
+					"etag": e["etag"] if e["etag"] != "" else "%d-%d" % [e["size"], e["mtime"]]}
+	if Time.get_ticks_msec() - _told_at > 500:
+		_told_at = Time.get_ticks_msec()
+		events().progress.emit(dav["id"])
+	for d in deeper_dirs:
+		var deeper: String = await _walk_remote(dav, root, d, files, dirs)
+		if deeper != "":
+			return deeper
 	return ""
 
 

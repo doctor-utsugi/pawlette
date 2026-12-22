@@ -26,7 +26,7 @@ var folder := ""  # the folder showing
 var current := ""  # the drawing open, marked
 var ui_scale := 1.0
 var settings: Settings
-var _grid: GridContainer
+var _pane: Control  # the cards, placed by hand: only the rows in view exist
 var _scroll: ScrollContainer
 var _search: LineEdit
 var _count: Label
@@ -34,9 +34,23 @@ var _crumbs: HBoxContainer
 var _places_box: VBoxContainer
 var _note: VBoxContainer
 var _synced_at := {}
-var _thumb_queue: Array = []  # [face, path] waiting for a worker
+var _items: Array[Dictionary] = []  # {path, dir, stamp, pending}: the folder, in order
+var _index := {}  # path: its place in _items
+var _shown := {}  # path: card, for the items in view
+var _gen := 0  # the latest listing; older ones finishing late are dropped
+var _lists: Array[Dictionary] = []  # the listing running on a worker
+var _again := false  # asked again while it ran
+var _spin: Spinner
+var _thumb_queue: Array = []  # [face, path, key]: the last asked loads first
 var _thumb_jobs: Array[Dictionary] = []
-var _card_queue: Array = []  # [path, n]: big folders build a few cards per frame
+var _textures := {}  # key: thumbnail, the last THUMBS_KEPT shown
+var _texture_order: Array[String] = []
+var _wanted: Array = []
+var _pool: Array[Control] = []  # file cards out of view, hidden, for reuse
+var _skins := {}  # marked: card skin, shared by every card
+var _tags := {}  # drawing: badge skin
+
+const THUMBS_KEPT := 240
 
 
 func open(drawings: String, open_now: String, scale: float, s: Settings) -> void:
@@ -48,6 +62,7 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	folder = last if places_on() and last != "" and _root_of(last) != "" and DirAccess.dir_exists_absolute(last) else own
 	DavSync.events().finished.connect(_on_dav_sync)
 	DavSync.events().progress.connect(_on_dav_progress)
+	DavSync.events().arrived.connect(_on_dav_arrived)
 	_sync_if_server.call_deferred(_root_of(folder))
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
@@ -66,6 +81,10 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	_count = Label.new()
 	_count.add_theme_color_override("font_color", UiTheme.DIM)
 	top.add_child(_count)
+	_spin = Spinner.new(ui_scale)
+	_spin.visible = false
+	_spin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(_spin)
 	_search = LineEdit.new()
 	_search.placeholder_text = "Search"
 	_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -113,12 +132,12 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(_scroll)
-	_grid = GridContainer.new()
-	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_grid.add_theme_constant_override("h_separation", roundi(14 * ui_scale))
-	_grid.add_theme_constant_override("v_separation", roundi(14 * ui_scale))
-	_scroll.add_child(_grid)
-	_scroll.resized.connect(_columns)
+	_pane = Control.new()
+	_pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pane.mouse_filter = Control.MOUSE_FILTER_PASS
+	_scroll.add_child(_pane)
+	_scroll.resized.connect(_layout)
+	_scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _layout())
 	UiTheme.place(self, panel, "page")
 	go(folder)
 
@@ -160,8 +179,9 @@ func go(path: String) -> void:
 		_fill_places()
 	_search.text = ""
 	_fill_crumbs()
-	refresh()
+	_set_items([])
 	_scroll.scroll_vertical = 0
+	refresh()
 
 
 ## Entering a WebDAV place syncs it, at most once a minute.
@@ -179,6 +199,7 @@ func _on_dav_sync(_id: String) -> void:
 	if not is_inside_tree():
 		return
 	_fill_places()
+	_busy()
 	var p := _place_named(_root_of(folder))
 	if DavSync.is_dav(p) and not DavSync.running(p["dav"]["id"]):
 		refresh()
@@ -186,8 +207,24 @@ func _on_dav_sync(_id: String) -> void:
 
 func _on_dav_progress(id: String) -> void:
 	var p := _place_named(_root_of(folder))
-	if is_inside_tree() and DavSync.is_dav(p) and p["dav"]["id"] == id and _grid.get_child_count() < 200:
-		refresh()  # a big folder waits for the end of the sync
+	if is_inside_tree() and DavSync.is_dav(p) and p["dav"]["id"] == id:
+		refresh()
+
+
+## A file came down: its card turns from the server's into the real one.
+func _on_dav_arrived(id: String, rel: String) -> void:
+	var p := _place_named(_root_of(folder))
+	if not is_inside_tree() or not DavSync.is_dav(p) or p["dav"]["id"] != id:
+		return
+	var path := String(p["path"]).path_join(rel)
+	var touched := [path]
+	if rel.get_extension().to_lower() == "png":  # a drawing's picture: its card shows it now
+		touched.append_array([path.get_basename() + ".can", path.get_basename() + ".dgc"])
+	for t: String in touched:
+		if _index.has(t):
+			_items[_index[t]]["pending"] = false
+		_drop_card(t)
+	_layout()
 
 
 func _fill_places() -> void:
@@ -314,63 +351,202 @@ func _fill_crumbs() -> void:
 			b.pressed.connect(go.bind(steps[k][0]))
 
 
-func _columns() -> void:
-	var step := (CARD.x + 14.0) * ui_scale
-	_grid.columns = maxi(2, int((_scroll.size.x - 10.0 * ui_scale) / step))
-
-
 func refresh() -> void:
-	_thumb_queue.clear()
-	_card_queue.clear()
-	for c in _grid.get_children():
-		c.get_parent().remove_child(c)  # out now, freed later: the button pressed may be among them, still in its signal
-		c.queue_free()
-	for c in _note.get_children():
-		_note.remove_child(c)
-		c.queue_free()
 	var wanted := _search.text.strip_edges().to_lower()
 	var mine := folder == own
+	var p := _place_named(_root_of(folder))
+	if DavSync.is_dav(p):
+		DirAccess.make_dir_recursive_absolute(folder)  # a server folder not come down yet
 	if not mine and DirAccess.open(folder) == null:
+		_set_items([])
 		_unreadable()
 		_count.text = ""
 		return
-	var dirs: Array[String] = []
+	_gen += 1
+	if not _lists.is_empty():
+		_again = true  # one listing at a time: the newest asked runs when this one ends
+		_busy()
+		return
+	var a := {"folder": folder, "mine": mine, "wanted": wanted, "rel": "", "remote": {}, "remote_dirs": {}}
+	if DavSync.is_dav(p):
+		a["rel"] = folder.trim_prefix(String(p["path"])).trim_prefix("/")
+		a["remote"] = DavSync.remote_of(p["dav"]["id"]).duplicate()
+		a["remote_dirs"] = DavSync.remote_dirs_of(p["dav"]["id"]).duplicate()
+	var job := {"gen": _gen, "out": []}
+	job["task"] = WorkerThreadPool.add_task(func() -> void: job["out"] = _list(a))
+	_lists.append(job)
+	_busy()
+
+
+## The folder's cards in order, on a worker: listing and dating a thousand files
+## takes seconds on Android. A WebDAV place adds the server's files not down yet.
+static func _list(a: Dictionary) -> Array[Dictionary]:
+	var folder: String = a["folder"]
+	var mine: bool = a["mine"]
+	var wanted: String = a["wanted"]
+	var rel: String = a["rel"]
+	var remote: Dictionary = a["remote"]
+	var items: Array[Dictionary] = []
 	if not mine:
+		var dirs := {}
 		for d in DirAccess.get_directories_at(folder):
-			if not d.begins_with(".") and (wanted == "" or wanted in d.to_lower()):
-				dirs.append(folder.path_join(d))
-		dirs.sort_custom(func(a: String, b: String) -> bool: return a.get_file().naturalnocasecmp_to(b.get_file()) < 0)
-	var names := DirAccess.get_files_at(folder)
+			dirs[d] = true
+		for r: String in a["remote_dirs"]:
+			if r.get_base_dir() == rel:
+				dirs[r.get_file()] = true
+		var names: Array = dirs.keys().filter(func(d: String) -> bool:
+			return not d.begins_with(".") and (wanted == "" or wanted in d.to_lower()))
+		names.sort_custom(func(x: String, y: String) -> bool: return x.naturalnocasecmp_to(y) < 0)
+		for d: String in names:
+			var inside := {}
+			for f in DirAccess.get_files_at(folder.path_join(d)) + DirAccess.get_directories_at(folder.path_join(d)):
+				inside[f] = true
+			var sub := d if rel == "" else rel.path_join(d)
+			for r: String in remote:
+				if r.get_base_dir() == sub:
+					inside[r.get_file()] = true
+			for r: String in a["remote_dirs"]:
+				if r.get_base_dir() == sub:
+					inside[r.get_file()] = true
+			items.append({"path": folder.path_join(d), "dir": true, "stamp": 0, "pending": false, "count": inside.size()})
+	var names := Array(DirAccess.get_files_at(folder))
+	var here := {}
+	for f: String in names:
+		here[f] = true
+	for r: String in remote:
+		if r.get_base_dir() == rel and not here.has(r.get_file()):
+			names.append(r.get_file())
 	var stems := {}  # a drawing's picture beside it is not a card of its own
-	for f in names:
+	for f: String in names:
 		if Document.is_drawing(f):
 			stems[f.get_basename()] = true
-	var files: Array[String] = []
-	for f in names:
+	var files: Array[Dictionary] = []
+	for f: String in names:
 		var ext := f.get_extension().to_lower()
 		var shown := Document.is_drawing(f) if mine else (ext in SHOWN and not f.begins_with(".") and not (ext == "png" and stems.has(f.get_basename())))
-		if shown and (wanted == "" or wanted in f.get_basename().to_lower()):
-			files.append(folder.path_join(f))
-	var stamps := {}  # read once: Android's get_modified_time is slow, and the sort asks n·log n times
-	for f in files:
-		stamps[f] = FileAccess.get_modified_time(f)
-	files.sort_custom(func(a: String, b: String) -> bool: return stamps[a] > stamps[b])
-	_count.text = str(files.size()) if dirs.is_empty() else "%d folder%s · %d file%s" % [dirs.size(), "" if dirs.size() == 1 else "s", files.size(), "" if files.size() == 1 else "s"]
-	_columns()
-	for d in dirs:
-		_folder_card(d)
-	for k in files.size():
-		_card_queue.append([files[k], k + 1])
-	if dirs.is_empty() and files.is_empty() and wanted == "" and not mine:
+		if not shown or (wanted != "" and not wanted in f.get_basename().to_lower()):
+			continue
+		var key := f if rel == "" else rel.path_join(f)
+		var stamp: int = remote[key].get("mtime", 0) if remote.has(key) else 0
+		if stamp == 0 and here.has(f):
+			stamp = FileAccess.get_modified_time(folder.path_join(f))
+		files.append({"path": folder.path_join(f), "dir": false, "stamp": stamp, "pending": not here.has(f)})
+	files.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x["stamp"] > y["stamp"])
+	items.append_array(files)
+	return items
+
+
+func _set_items(items: Array[Dictionary]) -> void:
+	_items = items
+	_index.clear()
+	for k in _items.size():
+		_index[_items[k]["path"]] = k
+	for path: String in _shown.keys():
+		var k: int = _index.get(path, -1)
+		if k < 0 or _items[k]["pending"] != _shown[path].get_meta("pending", false):
+			_drop_card(path)
+	var dirs := 0
+	for it in _items:
+		if it["dir"]:
+			dirs += 1
+	var files := _items.size() - dirs
+	_count.text = str(files) if dirs == 0 else "%d folder%s · %d file%s" % [dirs, "" if dirs == 1 else "s", files, "" if files == 1 else "s"]
+	for c in _note.get_children():
+		_note.remove_child(c)
+		c.queue_free()
+	_layout()
+	_busy()
+
+
+## The spinner beside the count while the folder is listed or its server synced;
+## in an empty folder, in the middle instead of "No drawings".
+func _busy() -> void:
+	var p := _place_named(_root_of(folder))
+	var syncing := DavSync.is_dav(p) and DavSync.running(p["dav"]["id"])
+	var working := syncing or not _lists.is_empty()
+	var empty := _items.is_empty() and folder != own and _search.text.strip_edges() == ""
+	_spin.visible = working and not empty
+	var says := "" if not empty else ("busy" if working else "none")
+	var now := ""
+	if _note.get_child_count() > 0:
+		now = _note.get_child(0).get_meta("says", "other")
+	if now == "other" or now == says:
+		return  # "other": a note of its own, like a folder it cannot read
+	for c in _note.get_children():
+		_note.remove_child(c)
+		c.queue_free()
+	if says == "busy":
+		var spin := Spinner.new(ui_scale, "Syncing" if syncing else "Loading")
+		spin.set_meta("says", "busy")
+		_note.add_child(spin)
+	elif says == "none":
 		var none := Label.new()
-		var p := _place_named(_root_of(folder))
-		none.text = "Syncing" if DavSync.is_dav(p) and DavSync.running(p["dav"]["id"]) else "No drawings"
+		none.text = "No drawings"
 		none.add_theme_color_override("font_color", UiTheme.DIM)
+		none.set_meta("says", "none")
 		_note.add_child(none)
+
+
+## Places the cards of the rows in view (and one more above and below) and
+## drops the rest: scrolling a thousand pictures builds a screenful at a time.
+func _layout() -> void:
+	if _pane == null:
+		return
+	var sep := 14.0 * ui_scale
+	var width := _scroll.size.x - 10.0 * ui_scale
+	var cols := maxi(2, int(width / ((CARD.x + 14.0) * ui_scale)))
+	var card_w := (width - sep * (cols - 1)) / cols
+	var card_h := CARD.y * ui_scale
+	var row_h := card_h + sep
+	var rows := ceili(_items.size() / float(cols))
+	_pane.custom_minimum_size = Vector2(0, maxf(0.0, rows * row_h - sep))
+	var top := float(_scroll.scroll_vertical)
+	var first := maxi(0, int(top / row_h) - 1) * cols
+	var last := mini(_items.size(), (int((top + _scroll.size.y) / row_h) + 2) * cols)
+	var keep := {}
+	var seen: Array = []
+	var p := _place_named(_root_of(folder))
+	for k in range(first, last):
+		var it: Dictionary = _items[k]
+		var path: String = it["path"]
+		keep[path] = true
+		var card: Control = _shown.get(path)
+		if card == null:
+			card = _folder_card(path, it["count"]) if it["dir"] else _card(it, k + 1)
+			if card.get_parent() == null:
+				_pane.add_child(card)
+			_shown[path] = card
+		card.position = Vector2((k % cols) * (card_w + sep), (k / cols) * row_h)
+		card.size = Vector2(card_w, card_h)
+		if it["pending"] and DavSync.is_dav(p):
+			seen.append(path.trim_prefix(String(p["path"])).trim_prefix("/"))
+	for path: String in _shown.keys():
+		if not keep.has(path):
+			_drop_card(path)
+	if DavSync.is_dav(p) and seen != _wanted:
+		_wanted = seen
+		DavSync.want(p["dav"]["id"], seen)
+
+
+func _drop_card(path: String) -> void:
+	var card: Control = _shown.get(path)
+	_shown.erase(path)
+	if card == null:
+		return
+	if card.has_meta("file"):
+		card.visible = false  # kept for the next row scrolled to
+		(card.get_meta("face") as Button).set_meta("key", "")
+		_pool.append(card)
+	else:
+		card.get_parent().remove_child(card)  # out now, freed later: the button pressed may be among them, still in its signal
+		card.queue_free()
 
 
 ## A folder that cannot be listed: on Android, Pawlette without access to all files.
 func _unreadable() -> void:
+	for c in _note.get_children():
+		_note.remove_child(c)
+		c.queue_free()
 	var says := Label.new()
 	says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	says.text = "Pawlette cannot read this folder." + (" It needs access to all files." if OS.get_name() == "Android" else " It may have been moved or deleted.")
@@ -411,11 +587,9 @@ func _face() -> Button:
 	return thumb
 
 
-func _folder_card(path: String) -> void:
+func _folder_card(path: String, n: int) -> Control:
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", _skin(false))
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_grid.add_child(card)
 	var box := VBoxContainer.new()
 	card.add_child(box)
 	var face := _face()
@@ -433,51 +607,77 @@ func _folder_card(path: String) -> void:
 	box.add_child(name)
 	var under := Label.new()
 	under.theme_type_variation = "Caption"
-	var n := DirAccess.get_files_at(path).size() + DirAccess.get_directories_at(path).size()
 	under.text = "Folder · %d item%s" % [n, "" if n == 1 else "s"]
 	box.add_child(under)
+	return card
 
 
-func _card(path: String, n: int) -> void:
+## A file's card, from the pool when one is free: scrolling refills cards instead of
+## building them, so a fling stays at the screen's rate.
+func _card(it: Dictionary, n: int) -> Control:
+	var card: PanelContainer = _pool.pop_back() if not _pool.is_empty() else _new_card()
+	var path: String = it["path"]
+	var pending: bool = it["pending"]
 	var drawing := Document.is_drawing(path.get_file())
+	card.visible = true
+	card.set_meta("path", path)
+	card.set_meta("pending", pending)
+	card.set_meta("drawing", drawing)
+	card.add_theme_stylebox_override("panel", _skins[path == current])
+	var face: Button = card.get_meta("face")
+	var key := "%s@%d" % [path, it["stamp"]]
+	face.set_meta("key", key)
+	face.set_meta("ui_name", "Gallery_open_%d" % n)
+	if _textures.has(key):
+		_show_thumb(face, _textures[key])
+	else:
+		face.icon = UiTheme.icon("cloud" if pending else "file-image")
+		face.add_theme_constant_override("icon_max_width", roundi(64 * ui_scale))
+		for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
+			face.add_theme_color_override(state, UiTheme.DIM)
+		if not pending:
+			_thumb_queue.append([face, path, key])
+	print("PENCARD %d %s" % [n, path.get_file()])  # for e2e.py: which drawing each card is
+	var badge: Label = card.get_meta("badge")
+	badge.visible = folder != own
+	badge.text = path.get_extension().to_upper()
+	badge.add_theme_stylebox_override("normal", _tags[drawing])
+	(card.get_meta("name") as Label).text = path.get_file().get_basename()
+	var said := "Open now" if path == current else _when(it["stamp"])
+	(card.get_meta("under") as Label).text = said + (" · unsaved changes" if Drafts.has(path) else "")
+	var more: Button = card.get_meta("more")
+	more.disabled = pending
+	more.set_meta("ui_name", "Gallery_more_%d" % n)
+	return card
+
+
+func _new_card() -> PanelContainer:
+	if _skins.is_empty():
+		_skins = {false: _skin(false), true: _skin(true)}
+		for drawing in [false, true]:
+			var tag := StyleBoxFlat.new()
+			tag.bg_color = UiTheme.ACCENT if drawing else Color("#1d2030")
+			tag.set_corner_radius_all(roundi(6 * ui_scale))
+			tag.content_margin_left = 7 * ui_scale
+			tag.content_margin_right = 7 * ui_scale
+			tag.content_margin_top = 2 * ui_scale
+			tag.content_margin_bottom = 2 * ui_scale
+			_tags[drawing] = tag
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _skin(path == current))
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_grid.add_child(card)
+	card.set_meta("file", true)
 	var box := VBoxContainer.new()
 	card.add_child(box)
-	var thumb := _face()  # the picture is the way in
-	thumb.icon = UiTheme.icon("file-image")
-	thumb.add_theme_constant_override("icon_max_width", roundi(64 * ui_scale))
-	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
-		thumb.add_theme_color_override(state, UiTheme.DIM)
-	_thumb_queue.append([thumb, path])
-	thumb.set_meta("ui_name", "Gallery_open_%d" % n)
-	print("PENCARD %d %s" % [n, path.get_file()])  # for e2e.py: which drawing each card is
-	thumb.pressed.connect(func() -> void:
-		if drawing:
-			open_requested.emit(path)
-			close()
-		else:
-			close()  # first: opening it closes what is open
-			open_path_requested.emit(path))
-	box.add_child(thumb)
-	if folder != own:
-		var badge := Label.new()
-		badge.text = path.get_extension().to_upper()
-		var tag := StyleBoxFlat.new()
-		tag.bg_color = UiTheme.ACCENT if drawing else Color("#1d2030")
-		tag.set_corner_radius_all(roundi(6 * ui_scale))
-		tag.content_margin_left = 7 * ui_scale
-		tag.content_margin_right = 7 * ui_scale
-		tag.content_margin_top = 2 * ui_scale
-		tag.content_margin_bottom = 2 * ui_scale
-		badge.add_theme_stylebox_override("normal", tag)
-		badge.add_theme_color_override("font_color", Color.WHITE)
-		badge.add_theme_font_size_override("font_size", roundi(11 * ui_scale))
-		badge.position = Vector2(8, 8) * ui_scale
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		thumb.add_child(badge)
+	var face := _face()  # the picture is the way in
+	face.pressed.connect(func() -> void: _open_card(card))
+	box.add_child(face)
+	card.set_meta("face", face)
+	var badge := Label.new()
+	badge.add_theme_color_override("font_color", Color.WHITE)
+	badge.add_theme_font_size_override("font_size", roundi(11 * ui_scale))
+	badge.position = Vector2(8, 8) * ui_scale
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.add_child(badge)
+	card.set_meta("badge", badge)
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	var words := VBoxContainer.new()
@@ -485,31 +685,58 @@ func _card(path: String, n: int) -> void:
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(words)
 	var name := Label.new()
-	name.text = path.get_file().get_basename()
 	name.clip_text = true
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	words.add_child(name)
+	card.set_meta("name", name)
 	var under := Label.new()
 	under.theme_type_variation = "Caption"
 	under.clip_text = true
-	var said := "Open now" if path == current else _when(FileAccess.get_modified_time(path))
-	under.text = said + (" · unsaved changes" if Drafts.has(path) else "")
 	words.add_child(under)
-	var more := _button("", "Gallery_more_%d" % n, row)
+	card.set_meta("under", under)
+	var more := _button("", "Gallery_more", row)
 	more.icon = UiTheme.icon("ellipsis")
 	more.theme_type_variation = "DialogButton"
-	more.pressed.connect(func() -> void: _more(path))
+	more.pressed.connect(func() -> void: _more(card.get_meta("path")))
+	card.set_meta("more", more)
+	return card
 
 
-## A card's picture: a drawing's beside it (or inside its .can), a picture made small
-## once and kept in the app's data, an .ora's own; none for PSD and Clip Studio files.
-## Thumbnails decode on worker threads, a few at a time: a folder of a thousand
-## pictures would otherwise freeze the gallery while it opens.
+func _open_card(card: Control) -> void:
+	if card.get_meta("pending"):
+		return  # on its way: the files in view come down first
+	var path: String = card.get_meta("path")
+	if card.get_meta("drawing"):
+		open_requested.emit(path)
+		close()
+	else:
+		close()  # first: opening it closes what is open
+		open_path_requested.emit(path)
+
+
+func _show_thumb(face: Button, tex: Texture2D) -> void:
+	face.icon = tex
+	face.add_theme_constant_override("icon_max_width", 0)
+	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
+		face.add_theme_color_override(state, Color.WHITE)  # the picture's own colours
+
+
+## Listings and thumbnails finish on worker threads; their results land here.
+## Thumbnails decode a few at a time, the last asked first: the rows just scrolled to.
 func _process(_delta: float) -> void:
-	var start := Time.get_ticks_msec()
-	while not _card_queue.is_empty() and Time.get_ticks_msec() - start < 8:
-		var next: Array = _card_queue.pop_front()
-		_card(next[0], next[1])
+	for k in range(_lists.size() - 1, -1, -1):
+		var job: Dictionary = _lists[k]
+		if not WorkerThreadPool.is_task_completed(job["task"]):
+			continue
+		WorkerThreadPool.wait_for_task_completion(job["task"])
+		_lists.remove_at(k)
+		if job["gen"] == _gen:
+			_set_items(job["out"])
+		if _again:
+			_again = false
+			refresh()
+		else:
+			_busy()
 	for k in range(_thumb_jobs.size() - 1, -1, -1):
 		var job: Dictionary = _thumb_jobs[k]
 		if not WorkerThreadPool.is_task_completed(job["task"]):
@@ -517,28 +744,44 @@ func _process(_delta: float) -> void:
 		WorkerThreadPool.wait_for_task_completion(job["task"])
 		_thumb_jobs.remove_at(k)
 		var img: Image = job.get("img")
-		var face: Button = job["face"]
-		if is_instance_valid(face) and img and not img.is_empty():
-			face.icon = ImageTexture.create_from_image(img)
-			face.add_theme_constant_override("icon_max_width", 0)
-			for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
-				face.add_theme_color_override(state, Color.WHITE)  # the picture's own colours
-	while _thumb_jobs.size() < 3 and not _thumb_queue.is_empty():
-		var next: Array = _thumb_queue.pop_front()
-		if not is_instance_valid(next[0]):
+		if img == null or img.is_empty():
 			continue
-		var job := {"face": next[0]}
+		var tex := ImageTexture.create_from_image(img)
+		_keep_texture(job["key"], tex)
+		var face: Object = job["face"]
+		if is_instance_valid(face) and face.get_meta("key", "") == job["key"]:  # not refilled meanwhile
+			_show_thumb(face, tex)
+	while _thumb_jobs.size() < 4 and not _thumb_queue.is_empty():
+		var next: Array = _thumb_queue.pop_back()
+		var face: Object = next[0]
+		if not is_instance_valid(face) or face.get_meta("key", "") != next[2]:
+			continue  # scrolled past before its turn
+		if _textures.has(next[2]):
+			_show_thumb(face, _textures[next[2]])
+			continue
+		var job := {"face": face, "key": next[2]}
 		var path: String = next[1]
 		job["task"] = WorkerThreadPool.add_task(func() -> void: job["img"] = _thumbnail(path))
 		_thumb_jobs.append(job)
 
 
+func _keep_texture(key: String, tex: Texture2D) -> void:
+	if not _textures.has(key):
+		_texture_order.append(key)
+	_textures[key] = tex
+	while _texture_order.size() > THUMBS_KEPT:
+		_textures.erase(_texture_order.pop_front())
+
+
 func _exit_tree() -> void:
-	for job: Dictionary in _thumb_jobs:
+	for job: Dictionary in _thumb_jobs + _lists:
 		WorkerThreadPool.wait_for_task_completion(job["task"])
 	_thumb_jobs.clear()
+	_lists.clear()
 
 
+## A card's picture: a drawing's beside it (or inside its .can), a picture made small
+## once and kept in the app's data, an .ora's own; none for PSD and Clip Studio files.
 static func _thumbnail(path: String) -> Image:
 	var ext := path.get_extension().to_lower()
 	var img: Image = null
@@ -551,7 +794,7 @@ static func _thumbnail(path: String) -> Image:
 	elif ext == "ora":
 		img = Document.embedded_thumbnail(path)
 	elif ext in PICTURES:
-		var kept := "user://thumbs/pic-%08x-%d.png" % [path.hash(), FileAccess.get_modified_time(path)]
+		var kept := "user://thumbs/pic-%08x-%d.webp" % [path.hash(), FileAccess.get_modified_time(path)]
 		if FileAccess.file_exists(kept):
 			img = Image.load_from_file(kept)
 		elif FileAccess.get_size(path) < BIG_PICTURE:
@@ -560,7 +803,7 @@ static func _thumbnail(path: String) -> Image:
 				var h := mini(300, img.get_height())
 				img.resize(maxi(1, int(img.get_width() * h / float(img.get_height()))), h, Image.INTERPOLATE_BILINEAR)
 				DirAccess.make_dir_recursive_absolute(kept.get_base_dir())
-				img.save_png(kept)
+				img.save_webp(kept, true, 0.85)  # far quicker to write and read than PNG
 	return img
 
 
