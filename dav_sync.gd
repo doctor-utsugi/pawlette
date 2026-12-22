@@ -5,8 +5,10 @@ extends RefCounted
 ## a plain folder. Same rules as Sync: changes by size+mtime / ETag, conflicts and .trash.
 
 signal finished(place_id: String)
+signal progress(place_id: String)  # files arrived mid-sync
 
 static var _running := {}
+static var _cancel := {}  # places taken off the list while syncing
 static var _status := {}  # id: {"at": last good sync, "error"}
 static var _events: DavSync = null
 
@@ -79,6 +81,10 @@ static func run(place: Dictionary) -> Dictionary:
 	if err == "":
 		s["at"] = int(Time.get_unix_time_from_system())
 	_status[id] = s
+	if _cancel.has(id):
+		_cancel.erase(id)
+		_remove_tree(Dav.DIR.path_join(id))
+		_status.erase(id)
 	print("PENDAV place=%s up=%d down=%d conflicts=%d deleted=%d error=%s" % [id, report["up"].size(),
 			report["down"].size(), report["conflicts"].size(), report["deleted"].size(), err])
 	events().finished.emit(id)
@@ -108,6 +114,8 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 	_walk_local(local, "", here, here_dirs)
 	for d: String in remote_dirs:
 		DirAccess.make_dir_recursive_absolute(local.path_join(d))
+	events().progress.emit(dav["id"])
+	var shown_at := Time.get_ticks_msec()
 	var dirs := here_dirs.keys()
 	dirs.sort()
 	for d: String in dirs:
@@ -128,6 +136,12 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 			return a_png
 		return a < b)
 	for rel: String in order:
+		if _cancel.has(dav["id"]):
+			return "cancelled"
+		if Time.get_ticks_msec() - shown_at > 3000:
+			shown_at = Time.get_ticks_msec()
+			_save_state(state, dav["id"], false)
+			events().progress.emit(dav["id"])
 		var l: Dictionary = here.get(rel, {})
 		var r: Dictionary = remote.get(rel, {})
 		var last: Array = state.get_value("files", rel, [])  # [local size, local mtime, remote etag]
@@ -274,6 +288,9 @@ static func _trash_remote(dav: Dictionary, root: String, rel: String) -> Diction
 
 
 static func drop_copy(id: String) -> void:
+	if _running.has(id):
+		_cancel[id] = true  # run() deletes the copy once the sync stops
+		return
 	_remove_tree(Dav.DIR.path_join(id))
 	_status.erase(id)
 

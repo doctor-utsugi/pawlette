@@ -34,6 +34,9 @@ var _crumbs: HBoxContainer
 var _places_box: VBoxContainer
 var _note: VBoxContainer
 var _synced_at := {}
+var _thumb_queue: Array = []  # [face, path] waiting for a worker
+var _thumb_jobs: Array[Dictionary] = []
+var _card_queue: Array = []  # [path, n]: big folders build a few cards per frame
 
 
 func open(drawings: String, open_now: String, scale: float, s: Settings) -> void:
@@ -44,6 +47,7 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	var last: String = settings.get_value("files", "gallery_at")
 	folder = last if places_on() and last != "" and _root_of(last) != "" and DirAccess.dir_exists_absolute(last) else own
 	DavSync.events().finished.connect(_on_dav_sync)
+	DavSync.events().progress.connect(_on_dav_progress)
 	_sync_if_server.call_deferred(_root_of(folder))
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
@@ -180,6 +184,12 @@ func _on_dav_sync(_id: String) -> void:
 		refresh()
 
 
+func _on_dav_progress(id: String) -> void:
+	var p := _place_named(_root_of(folder))
+	if is_inside_tree() and DavSync.is_dav(p) and p["dav"]["id"] == id and _grid.get_child_count() < 200:
+		refresh()  # a big folder waits for the end of the sync
+
+
 func _fill_places() -> void:
 	for c in _places_box.get_children():
 		_places_box.remove_child(c)
@@ -310,6 +320,8 @@ func _columns() -> void:
 
 
 func refresh() -> void:
+	_thumb_queue.clear()
+	_card_queue.clear()
 	for c in _grid.get_children():
 		c.get_parent().remove_child(c)  # out now, freed later: the button pressed may be among them, still in its signal
 		c.queue_free()
@@ -339,17 +351,20 @@ func refresh() -> void:
 		var shown := Document.is_drawing(f) if mine else (ext in SHOWN and not f.begins_with(".") and not (ext == "png" and stems.has(f.get_basename())))
 		if shown and (wanted == "" or wanted in f.get_basename().to_lower()):
 			files.append(folder.path_join(f))
-	files.sort_custom(func(a: String, b: String) -> bool:
-		return FileAccess.get_modified_time(a) > FileAccess.get_modified_time(b))
+	var stamps := {}  # read once: Android's get_modified_time is slow, and the sort asks n·log n times
+	for f in files:
+		stamps[f] = FileAccess.get_modified_time(f)
+	files.sort_custom(func(a: String, b: String) -> bool: return stamps[a] > stamps[b])
 	_count.text = str(files.size()) if dirs.is_empty() else "%d folder%s · %d file%s" % [dirs.size(), "" if dirs.size() == 1 else "s", files.size(), "" if files.size() == 1 else "s"]
 	_columns()
 	for d in dirs:
 		_folder_card(d)
 	for k in files.size():
-		_card(files[k], k + 1)
+		_card_queue.append([files[k], k + 1])
 	if dirs.is_empty() and files.is_empty() and wanted == "" and not mine:
 		var none := Label.new()
-		none.text = "No drawings"
+		var p := _place_named(_root_of(folder))
+		none.text = "Syncing" if DavSync.is_dav(p) and DavSync.running(p["dav"]["id"]) else "No drawings"
 		none.add_theme_color_override("font_color", UiTheme.DIM)
 		_note.add_child(none)
 
@@ -432,16 +447,11 @@ func _card(path: String, n: int) -> void:
 	var box := VBoxContainer.new()
 	card.add_child(box)
 	var thumb := _face()  # the picture is the way in
-	var pic := _thumbnail(path)
-	if pic:
-		thumb.icon = pic
-		for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
-			thumb.add_theme_color_override(state, Color.WHITE)  # the picture's own colours
-	else:
-		thumb.icon = UiTheme.icon("file-image")
-		thumb.add_theme_constant_override("icon_max_width", roundi(64 * ui_scale))
-		for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
-			thumb.add_theme_color_override(state, UiTheme.DIM)
+	thumb.icon = UiTheme.icon("file-image")
+	thumb.add_theme_constant_override("icon_max_width", roundi(64 * ui_scale))
+	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
+		thumb.add_theme_color_override(state, UiTheme.DIM)
+	_thumb_queue.append([thumb, path])
 	thumb.set_meta("ui_name", "Gallery_open_%d" % n)
 	print("PENCARD %d %s" % [n, path.get_file()])  # for e2e.py: which drawing each card is
 	thumb.pressed.connect(func() -> void:
@@ -493,7 +503,43 @@ func _card(path: String, n: int) -> void:
 
 ## A card's picture: a drawing's beside it (or inside its .can), a picture made small
 ## once and kept in the app's data, an .ora's own; none for PSD and Clip Studio files.
-func _thumbnail(path: String) -> Texture2D:
+## Thumbnails decode on worker threads, a few at a time: a folder of a thousand
+## pictures would otherwise freeze the gallery while it opens.
+func _process(_delta: float) -> void:
+	var start := Time.get_ticks_msec()
+	while not _card_queue.is_empty() and Time.get_ticks_msec() - start < 8:
+		var next: Array = _card_queue.pop_front()
+		_card(next[0], next[1])
+	for k in range(_thumb_jobs.size() - 1, -1, -1):
+		var job: Dictionary = _thumb_jobs[k]
+		if not WorkerThreadPool.is_task_completed(job["task"]):
+			continue
+		WorkerThreadPool.wait_for_task_completion(job["task"])
+		_thumb_jobs.remove_at(k)
+		var img: Image = job.get("img")
+		var face: Button = job["face"]
+		if is_instance_valid(face) and img and not img.is_empty():
+			face.icon = ImageTexture.create_from_image(img)
+			face.add_theme_constant_override("icon_max_width", 0)
+			for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
+				face.add_theme_color_override(state, Color.WHITE)  # the picture's own colours
+	while _thumb_jobs.size() < 3 and not _thumb_queue.is_empty():
+		var next: Array = _thumb_queue.pop_front()
+		if not is_instance_valid(next[0]):
+			continue
+		var job := {"face": next[0]}
+		var path: String = next[1]
+		job["task"] = WorkerThreadPool.add_task(func() -> void: job["img"] = _thumbnail(path))
+		_thumb_jobs.append(job)
+
+
+func _exit_tree() -> void:
+	for job: Dictionary in _thumb_jobs:
+		WorkerThreadPool.wait_for_task_completion(job["task"])
+	_thumb_jobs.clear()
+
+
+static func _thumbnail(path: String) -> Image:
 	var ext := path.get_extension().to_lower()
 	var img: Image = null
 	if Document.is_drawing(path.get_file()):
@@ -515,7 +561,7 @@ func _thumbnail(path: String) -> Texture2D:
 				img.resize(maxi(1, int(img.get_width() * h / float(img.get_height()))), h, Image.INTERPOLATE_BILINEAR)
 				DirAccess.make_dir_recursive_absolute(kept.get_base_dir())
 				img.save_png(kept)
-	return ImageTexture.create_from_image(img) if img and not img.is_empty() else null
+	return img
 
 
 func _more(path: String) -> void:

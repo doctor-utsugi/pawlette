@@ -36,6 +36,8 @@ impl Outcome {
 
 static DAV_JOBS: Mutex<Option<HashMap<i64, JoinHandle<Outcome>>>> = Mutex::new(None);
 static NEXT_DAV_JOB: AtomicI64 = AtomicI64::new(1);
+/// One agent per server, so its connections are reused across requests.
+static AGENTS: Mutex<Option<HashMap<String, ureq::Agent>>> = Mutex::new(None);
 
 #[derive(GodotClass)]
 #[class(init, base = RefCounted)]
@@ -124,12 +126,20 @@ impl Dav {
         }
         let after_scheme = base.split_once("://").map(|(_, r)| r).unwrap_or(&base);
         let base_path = after_scheme.find('/').map(|i| decode(&after_scheme[i..])).unwrap_or_else(|| "/".into());
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(15))
-            .timeout_read(Duration::from_secs(120))
-            .timeout_write(Duration::from_secs(120))
-            .redirects(0)
-            .build();
+        let agent = AGENTS
+            .lock()
+            .unwrap()
+            .get_or_insert_with(Default::default)
+            .entry(base.clone())
+            .or_insert_with(|| {
+                ureq::AgentBuilder::new()
+                    .timeout_connect(Duration::from_secs(15))
+                    .timeout_read(Duration::from_secs(120))
+                    .timeout_write(Duration::from_secs(120))
+                    .redirects(0)
+                    .build()
+            })
+            .clone();
         Dav { agent, base, base_path, auth: auth.to_string() }
     }
 
