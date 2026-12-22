@@ -29,9 +29,9 @@ const CAN_VERSION := 1
 static var place_roots := PackedStringArray()  # the gallery's added folders (Settings "places")
 
 
-## Whether `path` is one of the app's own drawings, not a file opened from elsewhere.
+## Whether `path` is one of the app's own drawings (in its folders too), not a file opened from elsewhere.
 static func in_gallery(path: String) -> bool:
-	return path.get_base_dir() == "user://drawings"
+	return path.begins_with("user://drawings/")
 
 
 ## Whether `path` is inside one of the folders the user added to the gallery.
@@ -47,6 +47,11 @@ static func in_place(path: String) -> bool:
 ## is written next to files opened from elsewhere.
 static func thumbnail_of(path: String) -> String:
 	return path.get_basename() + ".png" if in_gallery(path) or in_place(path) else "user://thumbs/%08x.png" % path.hash()
+
+
+## The page at screen size, for the slideshow: the thumbnail is too small to fill a screen.
+static func preview_of(path: String) -> String:
+	return OS.get_cache_dir().path_join("previews/%08x.webp" % path.hash())
 
 
 ## The picture a .can carries inside, or null.

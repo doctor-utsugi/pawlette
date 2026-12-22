@@ -50,6 +50,14 @@ static func of(from: Node, heading: String, values: Array, names: Array, now: Va
 	return ask(from, heading, labels, values.find(now), func(k: int) -> void: done.call(values[k]), true)
 
 
+## A row's icon, tinted: call right after ask(), whose rows exist by then.
+func set_row_icon(k: int, icon: Texture2D, tint: Color) -> void:
+	var b := _rows[k]
+	b.icon = icon
+	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color"]:
+		b.add_theme_color_override(state, tint)
+
+
 static func is_open(tree: SceneTree) -> bool:
 	return tree.get_node_count_in_group(GROUP) > 0
 

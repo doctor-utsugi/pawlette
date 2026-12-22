@@ -1649,10 +1649,19 @@ func _save_thumbnail(saving := false) -> void:
 	var img := await _render_page(false)
 	if path != doc_path:
 		return  # another drawing opened meanwhile
+	var big := img.duplicate() as Image
+	WorkerThreadPool.add_task(_save_preview.bind(big, Document.preview_of(path)))
 	var h := 300
 	img.resize(maxi(1, int(img.get_width() * h / float(img.get_height()))), h, Image.INTERPOLATE_BILINEAR)
 	DirAccess.make_dir_recursive_absolute(Document.thumbnail_of(path).get_base_dir())
 	img.save_png(Document.thumbnail_of(path))
+
+
+static func _save_preview(img: Image, to: String) -> void:
+	var h := mini(1600, img.get_height())
+	img.resize(maxi(1, int(img.get_width() * h / float(img.get_height()))), h, Image.INTERPOLATE_BILINEAR)
+	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
+	img.save_webp(to, true, 0.85)
 
 
 ## Empties the canvas: no layers, no history, no selection, no ruler.
@@ -1700,7 +1709,8 @@ func _notification(what: int) -> void:
 		if PickPanel.is_open(get_tree()):
 			PickPanel.close_all(get_tree())
 		elif modal:
-			modal.close()
+			if not (modal.has_method("back") and modal.back()):  # the gallery's slideshow or selection first
+				modal.close()
 		elif menu_panel.visible:
 			_toggle_menu()
 		print("PENBACK modal=%s" % (modal != null))
@@ -17792,6 +17802,8 @@ func _open_gallery() -> void:
 		panel.close()
 		_open_new_page.call_deferred())
 	panel.rename_requested.connect(func(path: String) -> void: _rename_document(path, panel))
+	panel.move_requested.connect(func(paths: Array, dir: String) -> void: _move_documents(paths, dir, panel))
+	panel.move_folder_requested.connect(func(from: String, to: String) -> void: _move_folder(from, to, panel))
 	panel.open_file_requested.connect(_open_file)
 	panel.open_path_requested.connect(_open_file_path)
 	panel.add_place_requested.connect(func() -> void: _add_place(panel.go))
@@ -17975,6 +17987,8 @@ func _rename_document(path: String, gallery: GalleryPanel) -> void:
 		Drafts.move(path, to)
 		if Document.is_drawing(path.get_file()) and FileAccess.file_exists(path.get_basename() + ".png"):
 			DirAccess.rename_absolute(path.get_basename() + ".png", to.get_basename() + ".png")
+		if FileAccess.file_exists(Document.preview_of(path)):
+			DirAccess.rename_absolute(Document.preview_of(path), Document.preview_of(to))
 		if path == doc_path:
 			doc_path = to
 			_point_at(to)
@@ -17986,6 +18000,70 @@ func _rename_document(path: String, gallery: GalleryPanel) -> void:
 		gallery.current = doc_path
 		gallery.refresh())
 	ask.open(path.get_file().get_basename(), ui_scale)
+
+
+## Drawings into another of the gallery's folders, each with its thumbnail and its changes
+## not saved yet; the drawing open and the open tabs follow them. A name taken there gets a number.
+func _move_documents(paths: Array, dir: String, gallery: GalleryPanel) -> void:
+	_finish_background_save()
+	DirAccess.make_dir_recursive_absolute(dir)
+	for path: String in paths:
+		if path.get_base_dir() == dir or not FileAccess.file_exists(path):
+			continue
+		var to := dir.path_join(path.get_file())
+		var k := 2
+		while FileAccess.file_exists(to) or FileAccess.file_exists(to.get_basename() + ".png"):
+			to = dir.path_join("%s %d.%s" % [path.get_file().get_basename(), k, path.get_extension()])
+			k += 1
+		if DirAccess.rename_absolute(path, to) != OK:
+			continue
+		if FileAccess.file_exists(path.get_basename() + ".png"):
+			DirAccess.rename_absolute(path.get_basename() + ".png", to.get_basename() + ".png")
+		_followed(path, to)
+	_save_tabs()
+	_refresh_tabs()
+	gallery.current = doc_path
+	gallery.refresh()
+
+
+## A folder of the gallery renamed or moved, with the drawings inside it.
+func _move_folder(from: String, to: String, gallery: GalleryPanel) -> void:
+	if DirAccess.dir_exists_absolute(to) or FileAccess.file_exists(to):
+		return
+	_finish_background_save()
+	var inside: Array[String] = []
+	_drawings_in(from, inside)
+	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
+	if DirAccess.rename_absolute(from, to) != OK:
+		return
+	for path in inside:
+		_followed(path, to + path.substr(from.length()))
+	_save_tabs()
+	_refresh_tabs()
+	gallery.current = doc_path
+	gallery.refresh()
+
+
+func _drawings_in(dir: String, out: Array[String]) -> void:
+	for f in DirAccess.get_files_at(dir):
+		if Document.is_drawing(f):
+			out.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		_drawings_in(dir.path_join(d), out)
+
+
+## What a drawing moved from `from` to `to` leaves behind: its changes not saved yet, its
+## screen-size picture, and the drawing open or a tab still pointing at the old place.
+func _followed(from: String, to: String) -> void:
+	Drafts.move(from, to)
+	if FileAccess.file_exists(Document.preview_of(from)):
+		DirAccess.rename_absolute(Document.preview_of(from), Document.preview_of(to))
+	if doc_path == from:
+		doc_path = to
+		_point_at(to)
+	for d in tab_docs:
+		if d.path == from:
+			d.path = to
 
 
 # --- Import and export -----------------------------------------------------------------------

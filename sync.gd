@@ -5,7 +5,8 @@ extends RefCounted
 ## to other devices (Syncthing, Nextcloud, Dropbox, Drive's desktop app):
 ## Pawlette needs no account or server of its own.
 ##
-## Each drawing (.can or .dgc, its .png thumbnail beside it) goes the way it changed
+## Each drawing (.can or .dgc, its .png thumbnail beside it), in the gallery's folders too,
+## goes the way it changed
 ## since the last sync, which a state file remembers by modification time,
 ## and by content where the time cannot tell (it has one-second steps, and a
 ## copy can land in the second the last sync was recorded).
@@ -30,11 +31,9 @@ static func run(local_dir: String, remote_dir: String, state_path := STATE) -> D
 	var state := ConfigFile.new()
 	state.load(state_path)
 	var synced_at: int = state.get_value("sync", "at", 0)
-	var names := {}
+	var names := {}  # paths inside the two folders: a drawing moved to a folder moves over there too
 	for dir in [local_dir, remote_dir]:
-		for f in DirAccess.get_files_at(dir):
-			if Document.is_drawing(f):
-				names[f] = true
+		_drawings(dir, "", names)
 	for name: String in names:
 		var lp := local_dir.path_join(name)
 		var rp := remote_dir.path_join(name)
@@ -100,8 +99,19 @@ static func _remember(state: ConfigFile, name: String, local_dir: String, remote
 			FileAccess.get_md5(lp), FileAccess.get_md5(rp)])
 
 
+static func _drawings(dir: String, rel: String, names: Dictionary) -> void:
+	var at := dir.path_join(rel)
+	for f in DirAccess.get_files_at(at):
+		if Document.is_drawing(f):
+			names[rel.path_join(f)] = true
+	for d in DirAccess.get_directories_at(at):
+		if not d.begins_with("."):  # .trash
+			_drawings(dir, rel.path_join(d), names)
+
+
 ## A drawing and its thumbnail.
 static func _copy(from: String, to: String) -> void:
+	DirAccess.make_dir_recursive_absolute(to.get_base_dir())
 	DirAccess.copy_absolute(from, to)
 	var thumb := from.get_basename() + ".png"
 	if FileAccess.file_exists(thumb):

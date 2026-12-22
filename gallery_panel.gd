@@ -15,12 +15,16 @@ signal rename_requested(path: String)
 signal add_place_requested
 signal closed
 signal deleted(path: String)
+signal move_requested(paths: Array, to_dir: String)  # drawings into one of the app's own folders
+signal move_folder_requested(from: String, to: String)
 
 const CARD := Vector2(210, 250)  # dp
 const PICTURES := ["png", "jpg", "jpeg", "webp"]
 const SHOWN := ["can", "dgc", "psd", "clip", "ora", "png", "jpg", "jpeg", "webp"]
 const BIG_PICTURE := 60 * 1024 * 1024  # past this a picture's card shows no preview
 const PREVIEW_SIZE := 320
+const FOLDER_META := ".pawlette-folder.json"  # a folder's colour, and whether it is an archive
+const HOLD_MS := 450  # a finger resting this long on a drawing starts choosing
 
 var own := ""  # the app's own drawings
 var folder := ""  # the folder showing
@@ -34,6 +38,17 @@ var _fling := 0.0  # px/s the list still glides at once the finger is up
 var _fling_y := 0.0
 var _caught_at := -1000  # msec a touch stopped a glide: that touch opens nothing
 var _pressed_at := -1  # the list's scroll when a finger landed on it, -1 for no finger
+var _hold := {}  # a finger resting on the list: {"at", "pos"}
+var _skip_tap := false  # the lift that ends a long press opens nothing
+var _choosing := false
+var _selected := {}  # path: true, the drawings chosen
+var _top: HBoxContainer
+var _selbar: PanelContainer
+var _sel_count: Label
+var _sel_buttons: Array[Button] = []  # nothing to do while nothing is chosen
+var _tools: Array[Button] = []  # New folder, Archive all: in the app's own drawings only
+var _layer: Control  # a slideshow or a dialog over the gallery: back closes it first
+var _marks := {}  # chosen: the round mark's skin
 var _search: LineEdit
 var _count: Label
 var _crumbs: HBoxContainer
@@ -83,6 +98,7 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", roundi(10 * ui_scale))
 	box.add_child(top)
+	_top = top
 	_crumbs = HBoxContainer.new()
 	_crumbs.add_theme_constant_override("separation", roundi(2 * ui_scale))
 	top.add_child(_crumbs)
@@ -99,6 +115,18 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	_search.set_meta("ui_name", "Gallery_search")
 	_search.text_changed.connect(func(_text: String) -> void: refresh())
 	top.add_child(_search)
+	for t in [["New folder", "folder-plus", "Gallery_new_folder", _new_folder],
+			["Archive all", "folder-archive", "Gallery_archive_all", _archive_all],
+			["Slideshow", "play", "Gallery_slideshow", _slideshow.bind("")]]:
+		var b := _button(t[0], t[2], top)
+		b.icon = UiTheme.icon(t[1])
+		b.theme_type_variation = "DialogButton"
+		b.pressed.connect(t[3])
+		if t[0] != "Slideshow":
+			_tools.append(b)
+		if size.x < 1100 * ui_scale:  # a phone: the icons alone
+			b.tooltip_text = b.text
+			b.text = ""
 	var open_b := _button("Open file...", "Gallery_open_file", top)
 	open_b.theme_type_variation = "DialogButton"
 	open_b.pressed.connect(func() -> void: open_file_requested.emit())
@@ -109,6 +137,8 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	cross.icon = UiTheme.icon("x")
 	cross.theme_type_variation = "DialogButton"
 	cross.pressed.connect(close)
+	_selbar = _selection_bar()
+	box.add_child(_selbar)
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", roundi(14 * ui_scale))
@@ -184,6 +214,9 @@ func _place_named(root: String) -> Dictionary:
 ## Shows `path`, a place or a folder inside one.
 func go(path: String) -> void:
 	folder = path if _root_of(path) != "" else own
+	_leave_choosing()
+	for t in _tools:
+		t.visible = _root_of(folder) == own
 	_sync_if_server(_root_of(folder))
 	if places_on():
 		settings.set_value("files", "gallery_at", "" if folder == own else folder)
@@ -365,7 +398,7 @@ func _fill_crumbs() -> void:
 
 func refresh() -> void:
 	var wanted := _search.text.strip_edges().to_lower()
-	var mine := folder == own
+	var mine := _root_of(folder) == own
 	var p := _place_named(_root_of(folder))
 	if DavSync.is_dav(p):
 		DirAccess.make_dir_recursive_absolute(folder)  # a server folder not come down yet
@@ -399,29 +432,46 @@ static func _list(a: Dictionary) -> Array[Dictionary]:
 	var rel: String = a["rel"]
 	var remote: Dictionary = a["remote"]
 	var items: Array[Dictionary] = []
-	if not mine:
-		var dirs := {}
-		for d in DirAccess.get_directories_at(folder):
-			dirs[d] = true
-		for r: String in a["remote_dirs"]:
-			if r.get_base_dir() == rel:
-				dirs[r.get_file()] = true
-		var names: Array = dirs.keys().filter(func(d: String) -> bool:
-			return not d.begins_with(".") and (wanted == "" or wanted in d.to_lower()))
-		names.sort_custom(func(x: String, y: String) -> bool: return x.naturalnocasecmp_to(y) < 0)
-		for d: String in names:
-			var inside := {}
-			if DirAccess.dir_exists_absolute(folder.path_join(d)):  # a server folder may not be down yet
-				for f in DirAccess.get_files_at(folder.path_join(d)) + DirAccess.get_directories_at(folder.path_join(d)):
+	var dirs := {}
+	for d in DirAccess.get_directories_at(folder):
+		dirs[d] = true
+	for r: String in a["remote_dirs"]:
+		if r.get_base_dir() == rel:
+			dirs[r.get_file()] = true
+	var dir_names: Array = dirs.keys().filter(func(d: String) -> bool:
+		return not d.begins_with(".") and (wanted == "" or wanted in d.to_lower()))
+	dir_names.sort_custom(func(x: String, y: String) -> bool: return x.naturalnocasecmp_to(y) < 0)
+	var folders: Array[Dictionary] = []
+	for d: String in dir_names:
+		var at := folder.path_join(d)
+		var inside := {}
+		if DirAccess.dir_exists_absolute(at):  # a server folder may not be down yet
+			for f in DirAccess.get_files_at(at):
+				if not mine or Document.is_drawing(f):  # in the app's own, a drawing's picture is no item
 					inside[f] = true
-			var sub := d if rel == "" else rel.path_join(d)
-			for r: String in remote:
-				if r.get_base_dir() == sub:
-					inside[r.get_file()] = true
-			for r: String in a["remote_dirs"]:
-				if r.get_base_dir() == sub:
-					inside[r.get_file()] = true
-			items.append({"path": folder.path_join(d), "dir": true, "stamp": 0, "pending": false, "count": inside.size()})
+			for f in DirAccess.get_directories_at(at):
+				if not mine or not f.begins_with("."):
+					inside[f] = true
+		var sub := d if rel == "" else rel.path_join(d)
+		for r: String in remote:
+			if r.get_base_dir() == sub:
+				inside[r.get_file()] = true
+		for r: String in a["remote_dirs"]:
+			if r.get_base_dir() == sub:
+				inside[r.get_file()] = true
+		var it := {"path": at, "dir": true, "stamp": 0, "pending": false, "count": inside.size()}
+		if mine:
+			var meta := folder_meta(at)
+			it["color"] = String(meta.get("color", ""))
+			it["archive"] = bool(meta.get("archive", false))
+		folders.append(it)
+	if mine:  # archives after the other folders, the newest first
+		folders.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+			if x["archive"] != y["archive"]:
+				return y["archive"]
+			var order := String(x["path"]).get_file().naturalnocasecmp_to(String(y["path"]).get_file())
+			return order > 0 if x["archive"] else order < 0)
+	items.append_array(folders)
 	var names := Array(DirAccess.get_files_at(folder))
 	var here := {}
 	for f: String in names:
@@ -456,7 +506,7 @@ func _set_items(items: Array[Dictionary]) -> void:
 		_index[_items[k]["path"]] = k
 	for path: String in _shown.keys():
 		var k: int = _index.get(path, -1)
-		if k < 0 or _items[k]["pending"] != _shown[path].get_meta("pending", false):
+		if k < 0 or _items[k]["dir"] or _items[k]["pending"] != _shown[path].get_meta("pending", false):  # a folder's count and colour may have changed
 			_drop_card(path)
 	var dirs := 0
 	for it in _items:
@@ -525,7 +575,7 @@ func _layout() -> void:
 		keep[path] = true
 		var card: Control = _shown.get(path)
 		if card == null:
-			card = _folder_card(path, it["count"]) if it["dir"] else _card(it, k + 1, p)
+			card = _folder_card(it) if it["dir"] else _card(it, k + 1, p)
 			if card.get_parent() == null:
 				_pane.add_child(card)
 			_shown[path] = card
@@ -600,30 +650,53 @@ func _face() -> Button:
 	return thumb
 
 
-func _folder_card(path: String, n: int) -> Control:
+func _folder_card(it: Dictionary) -> Control:
+	var path: String = it["path"]
+	var n: int = it["count"]
+	var archive: bool = it.get("archive", false)
+	var color: String = it.get("color", "")
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", _skin(false))
 	var box := VBoxContainer.new()
 	card.add_child(box)
 	var face := _face()
-	face.icon = UiTheme.icon("folder")
+	face.icon = UiTheme.icon("folder-archive" if archive else "folder")
 	face.add_theme_constant_override("icon_max_width", roundi(72 * ui_scale))
+	var tint := Color(color) if color != "" and not archive else UiTheme.DIM
 	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
-		face.add_theme_color_override(state, UiTheme.DIM)
+		face.add_theme_color_override(state, tint)
+	if tint != UiTheme.DIM:
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(tint, 0.16)
+		back.set_corner_radius_all(roundi(8 * ui_scale))
+		back.set_content_margin_all(roundi(8 * ui_scale))
+		for state in ["normal", "hover", "pressed"]:
+			face.add_theme_stylebox_override(state, back)
 	face.set_meta("ui_name", "Gallery_folder_" + path.get_file().replace(" ", "_"))
 	face.pressed.connect(func() -> void:
 		if _tap_ok():
 			go(path))
 	box.add_child(face)
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 0)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(words)
 	var name := Label.new()
 	name.text = path.get_file()
 	name.clip_text = true
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	box.add_child(name)
+	words.add_child(name)
 	var under := Label.new()
 	under.theme_type_variation = "Caption"
 	under.text = "Folder · %d item%s" % [n, "" if n == 1 else "s"]
-	box.add_child(under)
+	words.add_child(under)
+	if _root_of(path) == own:
+		var more := _button("", "Gallery_folder_more_" + path.get_file().replace(" ", "_"), row)
+		more.icon = UiTheme.icon("ellipsis")
+		more.theme_type_variation = "DialogButton"
+		more.pressed.connect(_folder_menu.bind(path))
 	return card
 
 
@@ -638,7 +711,6 @@ func _card(it: Dictionary, n: int, place: Dictionary) -> Control:
 	card.set_meta("path", path)
 	card.set_meta("pending", pending)
 	card.set_meta("drawing", drawing)
-	card.add_theme_stylebox_override("panel", _skins[path == current])
 	var face: Button = card.get_meta("face")
 	var key := "%s@%d" % [path, it["stamp"]]
 	face.set_meta("key", key)
@@ -658,7 +730,7 @@ func _card(it: Dictionary, n: int, place: Dictionary) -> Control:
 			_thumb_queue.append([face, path, key, dav, rel, it["stamp"]])
 	print("PENCARD %d %s" % [n, path.get_file()])  # for e2e.py: which drawing each card is
 	var badge: Label = card.get_meta("badge")
-	badge.visible = folder != own
+	badge.visible = _root_of(folder) != own
 	badge.text = path.get_extension().to_upper()
 	badge.add_theme_stylebox_override("normal", _tags[drawing])
 	(card.get_meta("name") as Label).text = path.get_file().get_basename()
@@ -667,6 +739,7 @@ func _card(it: Dictionary, n: int, place: Dictionary) -> Control:
 	var more: Button = card.get_meta("more")
 	more.disabled = pending
 	more.set_meta("ui_name", "Gallery_more_%d" % n)
+	_paint_choice(card)
 	return card
 
 
@@ -697,6 +770,19 @@ func _new_card() -> PanelContainer:
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	face.add_child(badge)
 	card.set_meta("badge", badge)
+	var mark := PanelContainer.new()
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.position = Vector2(10, 10) * ui_scale
+	mark.custom_minimum_size = Vector2(30, 30) * ui_scale
+	mark.size = mark.custom_minimum_size
+	var tick := TextureRect.new()
+	tick.texture = UiTheme.icon("check")
+	tick.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tick.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.add_child(tick)
+	face.add_child(mark)
+	card.set_meta("mark", mark)
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	var words := VBoxContainer.new()
@@ -722,12 +808,22 @@ func _new_card() -> PanelContainer:
 
 
 func _open_card(card: Control) -> void:
+	if _skip_tap:
+		_skip_tap = false
+		return
 	if not _tap_ok():
+		return
+	if _choosing:
+		if card.get_meta("drawing") and not card.get_meta("pending"):
+			_toggle(card.get_meta("path"))
 		return
 	if card.get_meta("pending"):
 		return  # on its way: the files in view come down first
-	var path: String = card.get_meta("path")
-	if card.get_meta("drawing"):
+	_open_path(card.get_meta("path"))
+
+
+func _open_path(path: String) -> void:
+	if Document.is_drawing(path.get_file()):
 		open_requested.emit(path)
 		close()
 	else:
@@ -739,22 +835,30 @@ func _open_card(card: Control) -> void:
 ## frame without motion, so the glide is measured here from the touch events, read in _input
 ## before the cards take them.
 func _input(e: InputEvent) -> void:
+	if is_instance_valid(_layer) or PickPanel.is_open(get_tree()):
+		return  # a touch on what is over the list
 	var now := Time.get_ticks_msec()
 	if e is InputEventScreenDrag and e.index == 0:
 		_drag.append(Vector2(now, e.position.y))
 		while _drag.size() > 2 and now - _drag[0].x > 100:
 			_drag.pop_front()
+		if not _hold.is_empty() and e.position.distance_to(_hold["pos"]) > 16 * ui_scale:
+			_hold = {}
 	elif e is InputEventScreenTouch and e.pressed:
-		if absf(_fling) > 100.0 and _scroll.get_global_rect().has_point(e.position):
+		var on_list := _scroll.get_global_rect().has_point(e.position)
+		if absf(_fling) > 100.0 and on_list:
 			_caught_at = now
 		_fling = 0.0
-		_pressed_at = _scroll.scroll_vertical if _scroll.get_global_rect().has_point(e.position) else -1
+		_pressed_at = _scroll.scroll_vertical if on_list else -1
+		_hold = {"at": now, "pos": e.position} if on_list and e.index == 0 else {}
+		_skip_tap = false
 		_drag.clear()
 	elif e is InputEventScreenTouch:
 		if _pressed_at >= 0 and _scroll.scroll_vertical != _pressed_at:  # it moved the list
 			_fling = _lift_speed(now)
 			_fling_y = _scroll.scroll_vertical
 		_pressed_at = -1
+		_hold = {}
 		_drag.clear()
 
 
@@ -796,6 +900,11 @@ func _show_thumb(face: Button, tex: Texture2D) -> void:
 func _process(_delta: float) -> void:
 	if _fling != 0.0:
 		_glide(_delta)
+	if not _hold.is_empty() and Time.get_ticks_msec() - int(_hold["at"]) >= HOLD_MS:
+		var at: Vector2 = _hold["pos"]
+		_hold = {}
+		if _pressed_at >= 0 and _scroll.scroll_vertical == _pressed_at:
+			_held(at)
 	for k in range(_lists.size() - 1, -1, -1):
 		var job: Dictionary = _lists[k]
 		if not WorkerThreadPool.is_task_completed(job["task"]):
@@ -933,27 +1042,46 @@ static func _thumbnail(path: String) -> Image:
 
 
 func _more(path: String) -> void:
-	var choices := ["Duplicate", "Rename..."]
+	var mine := _root_of(path) == own
+	var choices := ["View", "Duplicate", "Rename..."]
+	if mine:
+		choices.append_array(["Move to...", "Select"])
 	if path != current:  # the drawing open is not deleted from under itself
 		choices.append("Delete...")
 	PickPanel.ask(self, path.get_file().get_basename(), choices, -1, func(k: int) -> void:
-		if choices[k] == "Duplicate":
+		if choices[k] == "View":
+			_slideshow.call_deferred(path)
+		elif choices[k] == "Duplicate":
 			_duplicate(path)
 			refresh()
 		elif choices[k] == "Rename...":
 			rename_requested.emit(path)
+		elif choices[k] == "Move to...":
+			_move_one.call_deferred(path)
+		elif choices[k] == "Select":
+			_choose(path)
 		else:
 			_delete.call_deferred(path), true)
 
 
+func _move_one(path: String) -> void:
+	_ask_folder("Move \"%s\" to" % path.get_file().get_basename(), func(dir: String) -> void:
+		move_requested.emit([path], dir))
+
+
 func _delete(path: String) -> void:
 	PickPanel.ask(self, "Delete \"%s\"?\nIt cannot be undone." % path.get_file(), ["Delete"], -1, func(_k: int) -> void:
-		DirAccess.remove_absolute(path)
-		Drafts.drop(path)
-		if Document.is_drawing(path.get_file()):  # its picture goes with it; a PNG beside a PSD is a file of its own
-			DirAccess.remove_absolute(path.get_basename() + ".png")
-		deleted.emit(path)
+		_remove_file(path)
 		refresh())
+
+
+func _remove_file(path: String) -> void:
+	DirAccess.remove_absolute(path)
+	Drafts.drop(path)
+	if Document.is_drawing(path.get_file()):  # its picture goes with it; a PNG beside a PSD is a file of its own
+		DirAccess.remove_absolute(path.get_basename() + ".png")
+		DirAccess.remove_absolute(Document.preview_of(path))
+	deleted.emit(path)
 
 
 ## "Today, 11:04", "Yesterday" or the date, in local time.
@@ -997,6 +1125,335 @@ func _button(text: String, ui_name: String, box: Control) -> Button:
 func close() -> void:
 	closed.emit()
 	queue_free()
+
+
+## Android's back: what is over the gallery first, then the choosing. False: close the gallery.
+func back() -> bool:
+	if is_instance_valid(_layer) and not _layer.is_queued_for_deletion():
+		_layer.close()
+		return true
+	if _choosing:
+		_leave_choosing()
+		return true
+	return false
+
+
+static func folder_meta(dir: String) -> Dictionary:
+	var f := FileAccess.open(dir.path_join(FOLDER_META), FileAccess.READ)
+	if f == null:
+		return {}
+	var got: Variant = JSON.parse_string(f.get_as_text())
+	return got if got is Dictionary else {}
+
+
+static func _write_meta(dir: String, meta: Dictionary) -> void:
+	var f := FileAccess.open(dir.path_join(FOLDER_META), FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(meta))
+
+
+func _name_problem(at: String, title: String, keep: String) -> String:
+	if title.begins_with(".") or title.validate_filename() != title:
+		return "A folder name cannot start with a dot or hold any of / \\ : * ? \" < > | %"
+	if title != keep and (DirAccess.dir_exists_absolute(at.path_join(title)) or FileAccess.file_exists(at.path_join(title))):
+		return "There is already a folder called \"%s\" here" % title
+	return ""
+
+
+func _new_folder() -> void:
+	_new_folder_then(func(_dir: String) -> void: pass)
+
+
+## New folder, inside the one showing; `then` gets it once it is made.
+func _new_folder_then(then: Callable) -> void:
+	var at := folder if _root_of(folder) == own else own
+	var ask := FolderPanel.new()
+	add_child(ask)
+	_layer = ask
+	ask.check = func(title: String) -> String: return _name_problem(at, title, "")
+	ask.chosen.connect(func(title: String, color: String) -> void:
+		var dir := at.path_join(title)
+		DirAccess.make_dir_recursive_absolute(dir)
+		_write_meta(dir, {"color": color})
+		refresh()
+		then.call(dir))
+	ask.open("New folder", "", FolderPanel.COLORS[4], "Create", ui_scale)
+
+
+func _folder_menu(path: String) -> void:
+	var choices := ["Rename...", "Colour...", "Delete folder..."]
+	PickPanel.ask(self, path.get_file(), choices, -1, func(k: int) -> void:
+		if k < 2:
+			_edit_folder.call_deferred(path, k == 0)
+		else:
+			_delete_folder.call_deferred(path), true)
+
+
+func _edit_folder(path: String, renaming: bool) -> void:
+	var meta := folder_meta(path)
+	var at := path.get_base_dir()
+	var ask := FolderPanel.new()
+	add_child(ask)
+	_layer = ask
+	ask.check = func(title: String) -> String: return _name_problem(at, title, path.get_file())
+	ask.chosen.connect(func(title: String, color: String) -> void:
+		meta["color"] = color
+		_write_meta(path, meta)
+		if title != path.get_file():
+			move_folder_requested.emit(path, at.path_join(title))
+		refresh())
+	ask.open("Rename folder" if renaming else "Folder colour", path.get_file(), String(meta.get("color", "")), "Save", ui_scale, renaming)
+
+
+## The folder goes; what it held moves up a level, so nothing in it is lost.
+func _delete_folder(path: String) -> void:
+	var parent := path.get_base_dir()
+	var words := "Delete the folder \"%s\"?\nIts drawings and folders move out to %s; none of them is deleted." % [
+			path.get_file(), _folder_name(parent)]
+	PickPanel.ask(self, words, ["Delete"], -1, func(_k: int) -> void:
+		var docs: Array = []
+		for f in DirAccess.get_files_at(path):
+			if Document.is_drawing(f):
+				docs.append(path.path_join(f))
+		if not docs.is_empty():
+			move_requested.emit(docs, parent)
+		for d in DirAccess.get_directories_at(path):
+			if d.begins_with("."):
+				continue
+			var to := parent.path_join(d)
+			var k := 2
+			while DirAccess.dir_exists_absolute(to) or FileAccess.file_exists(to):
+				to = parent.path_join("%s %d" % [d, k])
+				k += 1
+			move_folder_requested.emit(path.path_join(d), to)
+		DirAccess.remove_absolute(path.path_join(FOLDER_META))
+		DirAccess.remove_absolute(path)  # goes only when nothing else is left in it
+		refresh())
+
+
+func _folder_name(dir: String) -> String:
+	return "In Pawlette" if dir == own else dir.get_file()
+
+
+## Every folder of the app's own drawings, depth first.
+func _folders_in(dir: String, out: Array[String]) -> void:
+	var names := Array(DirAccess.get_directories_at(dir)).filter(func(d: String) -> bool: return not d.begins_with("."))
+	names.sort_custom(func(x: String, y: String) -> bool: return x.naturalnocasecmp_to(y) < 0)
+	for d: String in names:
+		out.append(dir.path_join(d))
+		_folders_in(dir.path_join(d), out)
+
+
+## Where to: In Pawlette or any of its folders but the one showing, or a new folder.
+func _ask_folder(heading: String, then: Callable) -> void:
+	var dirs: Array[String] = [own]
+	_folders_in(own, dirs)
+	dirs.erase(folder)
+	var labels: Array = []
+	for d in dirs:
+		labels.append("In Pawlette" if d == own else " › ".join(d.trim_prefix(own + "/").split("/")))
+	labels.append("New folder...")
+	var pick := PickPanel.ask(self, heading, labels, -1, func(k: int) -> void:
+		if k < dirs.size():
+			then.call(dirs[k])
+		else:
+			_new_folder_then.call_deferred(then))
+	for k in dirs.size():
+		var meta := folder_meta(dirs[k])
+		var color: String = meta.get("color", "")
+		var icon := "smartphone" if dirs[k] == own else "folder-archive" if meta.get("archive", false) else "folder"
+		pick.set_row_icon(k, UiTheme.icon(icon), Color(color) if color != "" and not meta.get("archive", false) else UiTheme.DIM)
+	pick.set_row_icon(dirs.size(), UiTheme.icon("folder-plus"), UiTheme.ACCENT)
+
+
+## Today's archive inside the folder showing, made the first time.
+func _archive_dir() -> String:
+	var dir := folder.path_join("Archive " + Time.get_date_string_from_system())
+	DirAccess.make_dir_recursive_absolute(dir)
+	var meta := folder_meta(dir)
+	meta["archive"] = true
+	_write_meta(dir, meta)
+	return dir
+
+
+func _archive_all() -> void:
+	var docs: Array = []
+	for it in _items:
+		if not it["dir"] and not it["pending"] and it["path"] != current and Document.is_drawing(String(it["path"]).get_file()):
+			docs.append(it["path"])
+	var here := _folder_name(folder)
+	if docs.is_empty():
+		PickPanel.ask(self, "Nothing to archive\nThere are no drawings in %s besides the one open." % here, [], -1, func(_k: int) -> void: pass)
+		return
+	var day := "Archive " + Time.get_date_string_from_system()
+	var into := "its folder %s" % day if DirAccess.dir_exists_absolute(folder.path_join(day)) else "a new folder inside it, %s" % day
+	var words := "Archive this folder's drawings?\nThe %d drawing%s in %s move into %s. Only this folder: the folders inside it and their drawings stay as they are" % [
+			docs.size(), "" if docs.size() == 1 else "s", here, into]
+	words += ", and so does the drawing you have open." if current.get_base_dir() == folder else "."
+	PickPanel.ask(self, words, ["Archive"], -1, func(_k: int) -> void:
+		move_requested.emit(docs, _archive_dir()))
+
+
+func _selection_bar() -> PanelContainer:
+	var bar := PanelContainer.new()
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = UiTheme.ACCENT
+	skin.set_corner_radius_all(roundi(14 * ui_scale))
+	skin.set_content_margin_all(roundi(6 * ui_scale))
+	bar.add_theme_stylebox_override("panel", skin)
+	bar.visible = false
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(8 * ui_scale))
+	bar.add_child(row)
+	var leave := _button("", "Gallery_choose_leave", row)
+	leave.icon = UiTheme.icon("x")
+	leave.flat = true
+	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
+		leave.add_theme_color_override(state, Color.WHITE)
+	leave.pressed.connect(_leave_choosing)
+	_sel_count = Label.new()
+	_sel_count.theme_type_variation = "Heading"
+	_sel_count.add_theme_color_override("font_color", Color.WHITE)
+	_sel_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_sel_count)
+	for t in [["Select all", "square-check", "Gallery_choose_all", _choose_all],
+			["Move to...", "folder-input", "Gallery_choose_move", _move_chosen],
+			["Archive", "folder-archive", "Gallery_choose_archive", _archive_chosen],
+			["Delete...", "trash-2", "Gallery_choose_delete", _delete_chosen]]:
+		var b := _button(t[0], t[2], row)
+		b.icon = UiTheme.icon(t[1])
+		b.theme_type_variation = "DialogButton"
+		b.pressed.connect(t[3])
+		if t[0] != "Select all":
+			_sel_buttons.append(b)
+		if size.x < 1100 * ui_scale:
+			b.tooltip_text = b.text
+			b.text = ""
+	return bar
+
+
+## A long press on a drawing of the app's own starts choosing, or adds it.
+func _held(pos: Vector2) -> void:
+	if _root_of(folder) != own:
+		return
+	for path: String in _shown:
+		var card: Control = _shown[path]
+		if card.has_meta("file") and card.get_global_rect().has_point(pos):
+			if card.get_meta("drawing") and not card.get_meta("pending"):
+				_skip_tap = true
+				if _choosing:
+					_toggle(path)
+				else:
+					_choose(path)
+			return
+
+
+func _choose(path: String) -> void:
+	_choosing = true
+	_selected = {path: true}
+	_top.visible = false
+	_selbar.visible = true
+	_repaint_choice()
+
+
+func _toggle(path: String) -> void:
+	if _selected.has(path):
+		_selected.erase(path)
+	else:
+		_selected[path] = true
+	_repaint_choice()
+
+
+func _choose_all() -> void:
+	for it in _items:
+		if not it["dir"] and not it["pending"] and Document.is_drawing(String(it["path"]).get_file()):
+			_selected[it["path"]] = true
+	_repaint_choice()
+
+
+func _leave_choosing() -> void:
+	_choosing = false
+	_selected.clear()
+	if _selbar:
+		_selbar.visible = false
+		_top.visible = true
+		_repaint_choice()
+
+
+func _chosen() -> Array:
+	return _selected.keys().filter(func(p: String) -> bool: return FileAccess.file_exists(p))
+
+
+func _repaint_choice() -> void:
+	for path: String in _shown:
+		if _shown[path].has_meta("file"):
+			_paint_choice(_shown[path])
+	_sel_count.text = "%d selected" % _selected.size()
+	for b in _sel_buttons:
+		b.disabled = _selected.is_empty()
+
+
+func _paint_choice(card: Control) -> void:
+	var path: String = card.get_meta("path")
+	var on := _selected.has(path)
+	var mark: PanelContainer = card.get_meta("mark")
+	mark.visible = _choosing and card.get_meta("drawing") and not card.get_meta("pending")
+	if not _marks.has(on):
+		var skin := StyleBoxFlat.new()
+		skin.bg_color = UiTheme.ACCENT if on else Color(0, 0, 0, 0.3)
+		skin.set_corner_radius_all(roundi(15 * ui_scale))
+		skin.border_color = Color.WHITE
+		skin.set_border_width_all(maxi(1, roundi(2 * ui_scale)))
+		skin.set_content_margin_all(roundi(5 * ui_scale))
+		_marks[on] = skin
+	mark.add_theme_stylebox_override("panel", _marks[on])
+	(mark.get_child(0) as TextureRect).visible = on
+	card.add_theme_stylebox_override("panel", _skins[path == current or on])
+
+
+func _move_chosen() -> void:
+	var n := _selected.size()
+	_ask_folder("Move %d drawing%s to" % [n, "" if n == 1 else "s"], func(dir: String) -> void:
+		move_requested.emit(_chosen(), dir)
+		_leave_choosing())
+
+
+func _archive_chosen() -> void:
+	move_requested.emit(_chosen(), _archive_dir())
+	_leave_choosing()
+
+
+func _delete_chosen() -> void:
+	var docs := _chosen().filter(func(p: String) -> bool: return p != current)
+	if docs.is_empty():
+		return
+	var words := "Delete %d drawing%s?\nIt cannot be undone." % [docs.size(), "" if docs.size() == 1 else "s"]
+	if _selected.has(current):
+		words += " The one open stays."
+	PickPanel.ask(self, words, ["Delete"], -1, func(_k: int) -> void:
+		for p: String in docs:
+			_remove_file(p)
+		_leave_choosing()
+		refresh())
+
+
+## The folder's drawings and pictures on the whole screen, from `start` (else the first).
+func _slideshow(start: String) -> void:
+	var paths: Array = []
+	for it in _items:
+		if not it["dir"] and not it["pending"]:
+			paths.append(it["path"])
+	if paths.is_empty():
+		return
+	var show := Slideshow.new()
+	add_child(show)
+	_layer = show
+	show.open_requested.connect(func(path: String) -> void:
+		show.close()
+		_open_path(path))
+	var root := _root_of(folder)
+	var here: String = _place_named(root).get("name", "") if folder == root else folder.get_file()
+	show.open(paths, maxi(0, paths.find(start)), here, ui_scale)
 
 
 func _gui_input(_e: InputEvent) -> void:

@@ -10,7 +10,7 @@ const DIR := "user://unsaved"
 ## Where the draft of the drawing at `path` goes; the same extension, so the same format.
 ## A file opened from outside the gallery is told from others of its name by its path.
 static func of(path: String) -> String:
-	var mark := "" if Document.in_gallery(path) else "%08x " % path.hash()
+	var mark := "" if path.get_base_dir() == "user://drawings" else "%08x " % path.hash()  # names repeat across folders
 	return DIR.path_join(mark + path.get_file())
 
 
