@@ -17,6 +17,9 @@ jpeg-encoder = "0.6"
 png = "0.17"
 qrcode = { version = "0.14", default-features = false }
 tract-onnx = "0.23"
+ureq = { version = "2", default-features = false, features = ["tls"] }
+quick-xml = "0.37"
+httpdate = "1"
 
 [profile.release]
 lto = "thin"

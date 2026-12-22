@@ -1594,6 +1594,7 @@ func _save_file() -> bool:
 	unsaved = false
 	_mark_tab()
 	RatePrompt.count_save(settings)
+	_sync_dav_place_of(doc_path)
 	return true
 
 
@@ -1726,6 +1727,8 @@ func _notification(what: int) -> void:
 			_mark_running(false)
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		_mark_running(true)
+		if GalleryPanel.places_on():
+			DavSync.run_all(settings)
 
 
 ## A button in a list that scrolls takes the guard below, whenever it joins the tree.
@@ -17874,32 +17877,50 @@ func _save_dir() -> String:
 	return DRAWINGS
 
 
-## A folder added to the gallery's places, picked in the app on Android (the system's
-## picker hands over a content:// tree plain file access cannot walk), else the system's
-## own folder dialog; `then` gets its path.
+## Adds a device or WebDAV folder to the gallery's places; `then` gets its path.
 func _add_place(then: Callable) -> void:
-	var put := func(path: String, title: String, make_default: bool) -> void:
+	var put := func(place: Dictionary, make_default: bool) -> void:
+		var path: String = place["path"]
 		var list: Array = settings.get_value("files", "places").duplicate(true)
 		if not list.any(func(p: Dictionary) -> bool: return p["path"] == path):
-			list.append({"path": path, "name": title})
+			list.append(place)
 			settings.set_value("files", "places", list)
 		if make_default:
 			settings.set_value("files", "save_place", path)
 		print("PENPLACE added=%s" % path)
 		then.call(path)
-	if OS.get_name() == "Android":
-		if not "android.permission.MANAGE_EXTERNAL_STORAGE" in OS.get_granted_permissions():
-			OS.request_permission("android.permission.MANAGE_EXTERNAL_STORAGE")  # the system's page, once
-		var picker := FolderPicker.new()
-		add_child(picker)
-		picker.chosen.connect(func(path: String) -> void: put.call(path, picker.place_name, picker.make_default))
-		picker.open(OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).get_base_dir(), ui_scale, "Add a folder", true)
-	else:
-		DisplayServer.file_dialog_show("Add a folder to the gallery", OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS), "", false,
-				DisplayServer.FILE_DIALOG_MODE_OPEN_DIR, PackedStringArray(),
-				func(ok: bool, paths: PackedStringArray, _f: int) -> void:
-					if ok and not paths.is_empty():
-						put.call(paths[0], paths[0].get_file(), false))
+	if OS.get_name() == "Android" and not "android.permission.MANAGE_EXTERNAL_STORAGE" in OS.get_granted_permissions():
+		OS.request_permission("android.permission.MANAGE_EXTERNAL_STORAGE")  # the system's page, once
+	var picker := FolderPicker.new()
+	add_child(picker)
+	picker.servers = settings.get_value("files", "dav_servers")
+	picker.chosen.connect(func(path: String) -> void:
+		put.call({"path": path, "name": picker.place_name}, picker.make_default))
+	picker.chosen_dav.connect(func(got: Dictionary) -> void:
+		var dav: Dictionary = got["dav"]
+		var servers: Array = settings.get_value("files", "dav_servers").duplicate(true)
+		var known := servers.filter(func(s: Dictionary) -> bool: return s["url"] == dav["url"] and s["user"] == dav["user"])
+		var server_id: String = known[0]["id"] if not known.is_empty() else Dav.new_id()
+		if known.is_empty():
+			servers.append({"url": dav["url"], "user": dav["user"], "id": server_id})
+			settings.set_value("files", "dav_servers", servers)
+		Dav.keep_password(server_id, got["password"])
+		var id := Dav.new_id()
+		var place := {"path": DavSync.copy_dir(id), "name": got["name"],
+				"dav": {"id": id, "server": server_id, "url": dav["url"], "user": dav["user"], "root": dav["root"]}}
+		DirAccess.make_dir_recursive_absolute(place["path"])
+		put.call(place, got["default"])
+		DavSync.run(place))
+	picker.open(OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).get_base_dir(), ui_scale, "Add a folder", true)
+
+
+func _sync_dav_place_of(path: String) -> void:
+	if not GalleryPanel.places_on():
+		return
+	for p: Dictionary in settings.get_value("files", "places"):
+		if DavSync.is_dav(p) and path.begins_with(String(p["path"]).trim_suffix("/") + "/"):
+			DavSync.run(p)
+			return
 
 
 ## Save in...: a name and a place for the drawing, which goes on from there.

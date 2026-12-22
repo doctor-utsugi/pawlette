@@ -33,6 +33,7 @@ var _count: Label
 var _crumbs: HBoxContainer
 var _places_box: VBoxContainer
 var _note: VBoxContainer
+var _synced_at := {}
 
 
 func open(drawings: String, open_now: String, scale: float, s: Settings) -> void:
@@ -42,6 +43,8 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	settings = s
 	var last: String = settings.get_value("files", "gallery_at")
 	folder = last if places_on() and last != "" and _root_of(last) != "" and DirAccess.dir_exists_absolute(last) else own
+	DavSync.events().finished.connect(_on_dav_sync)
+	_sync_if_server.call_deferred(_root_of(folder))
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -147,6 +150,7 @@ func _place_named(root: String) -> Dictionary:
 ## Shows `path`, a place or a folder inside one.
 func go(path: String) -> void:
 	folder = path if _root_of(path) != "" else own
+	_sync_if_server(_root_of(folder))
 	if places_on():
 		settings.set_value("files", "gallery_at", "" if folder == own else folder)
 		_fill_places()
@@ -154,6 +158,26 @@ func go(path: String) -> void:
 	_fill_crumbs()
 	refresh()
 	_scroll.scroll_vertical = 0
+
+
+## Entering a WebDAV place syncs it, at most once a minute.
+func _sync_if_server(root: String) -> void:
+	var p := _place_named(root)
+	if not DavSync.is_dav(p) or DavSync.running(p["dav"]["id"]):
+		return
+	if int(Time.get_unix_time_from_system()) - int(_synced_at.get(root, 0)) < 60:
+		return
+	_synced_at[root] = int(Time.get_unix_time_from_system())
+	DavSync.run(p)
+
+
+func _on_dav_sync(_id: String) -> void:
+	if not is_inside_tree():
+		return
+	_fill_places()
+	var p := _place_named(_root_of(folder))
+	if DavSync.is_dav(p) and not DavSync.running(p["dav"]["id"]):
+		refresh()
 
 
 func _fill_places() -> void:
@@ -165,7 +189,6 @@ func _fill_places() -> void:
 	head.theme_type_variation = "Caption"
 	_places_box.add_child(head)
 	var root := _root_of(folder)
-	var save_to: String = settings.get_value("files", "save_place")
 	for p: Dictionary in places():
 		var path: String = p["path"]
 		var is_own: bool = p.get("own", false)
@@ -173,10 +196,9 @@ func _fill_places() -> void:
 		row.add_theme_constant_override("separation", roundi(4 * ui_scale))
 		_places_box.add_child(row)
 		var b := Button.new()
-		b.text = "%s\n%s" % [p["name"], "On this device only" if is_own else _short(path)]
-		if path == save_to or is_own and save_to == "":
-			b.text += "  ·  new drawings go here"
-		b.icon = UiTheme.icon("smartphone" if is_own else "folder")
+		var is_dav := DavSync.is_dav(p)
+		b.text = "%s\n%s" % [p["name"], "This device" if is_own else DavSync.status_line(p) if is_dav else _short(path)]
+		b.icon = UiTheme.icon("smartphone" if is_own else "cloud" if is_dav else "folder")
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.clip_text = true
@@ -201,11 +223,6 @@ func _fill_places() -> void:
 	add.theme_type_variation = "DialogButton"
 	add.custom_minimum_size.y = 48 * ui_scale
 	add.pressed.connect(func() -> void: add_place_requested.emit())
-	var foot := Label.new()
-	foot.theme_type_variation = "Caption"
-	foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	foot.text = "New drawings save to %s. A place's \"...\" changes that, renames it or takes it off the list." % _place_named(save_to if _root_of(save_to) == save_to and save_to != "" else own).get("name", "In Pawlette")
-	_places_box.add_child(foot)
 
 
 ## The last two folders of a path: enough to tell places apart.
@@ -217,13 +234,18 @@ static func _short(path: String) -> String:
 func _place_menu(p: Dictionary) -> void:
 	var path: String = p["path"]
 	var is_own: bool = p.get("own", false)
+	var is_dav := DavSync.is_dav(p)
 	var choices := ["Save new drawings here"]
+	if is_dav:
+		choices.append("Sync now")
 	if not is_own:
 		choices.append_array(["Rename...", "Remove from Places"])
 	PickPanel.ask(self, p["name"], choices, -1, func(k: int) -> void:
 		if choices[k] == "Save new drawings here":
 			settings.set_value("files", "save_place", "" if is_own else path)
 			_fill_places()
+		elif choices[k] == "Sync now":
+			DavSync.run(p)
 		elif choices[k] == "Rename...":
 			var ask := RenamePanel.new()
 			add_child(ask)
@@ -235,11 +257,14 @@ func _place_menu(p: Dictionary) -> void:
 				go(folder))
 			ask.open(p["name"], ui_scale, "Name in Places")
 		else:
-			PickPanel.ask(self, "Take \"%s\" off Places?\nIts files stay where they are." % p["name"], ["Remove"], -1, func(_k: int) -> void:
+			var words := "Take \"%s\" off Places?\nIts files stay where they are." % p["name"]
+			PickPanel.ask(self, words, ["Remove"], -1, func(_k: int) -> void:
 				_edit_places(func(list: Array) -> void:
 					for i in range(list.size() - 1, -1, -1):
 						if list[i]["path"] == path:
 							list.remove_at(i))
+				if is_dav:
+					DavSync.drop_copy(p["dav"]["id"])
 				if settings.get_value("files", "save_place") == path:
 					settings.set_value("files", "save_place", "")
 				go(folder if _root_of(folder) != "" else own), true), true)
@@ -324,7 +349,7 @@ func refresh() -> void:
 		_card(files[k], k + 1)
 	if dirs.is_empty() and files.is_empty() and wanted == "" and not mine:
 		var none := Label.new()
-		none.text = "Nothing Pawlette opens in here yet. Drawings saved here show up as cards."
+		none.text = "No drawings"
 		none.add_theme_color_override("font_color", UiTheme.DIM)
 		_note.add_child(none)
 

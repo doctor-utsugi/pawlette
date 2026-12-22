@@ -22,6 +22,7 @@ mod flats;
 mod inpaint;
 mod matte;
 mod lineart;
+mod webdav;
 
 use godot::prelude::*;
 
