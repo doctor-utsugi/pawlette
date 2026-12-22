@@ -168,6 +168,7 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 	while not WorkerThreadPool.is_task_completed(walk):
 		await tree.process_frame
 	WorkerThreadPool.wait_for_task_completion(walk)
+	_real_times(state, here)
 	for d: String in remote_dirs:
 		DirAccess.make_dir_recursive_absolute(local.path_join(d))
 	events().progress.emit(dav["id"])
@@ -232,6 +233,18 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 	state.set_value("dirs", "all", remote_dirs.keys() + made_dirs)
 	_save_state(state, dav["id"], true)
 	return ""
+
+
+## Once: states written with Godot's file times, which on Android a move resets,
+## take the real ones where the size still matches, so no file looks changed.
+static func _real_times(state: ConfigFile, here: Dictionary) -> void:
+	if state.get_value("sync", "real_times", false):
+		return
+	for rel: String in here:
+		var last: Array = state.get_value("files", rel, [])
+		if last.size() >= 3 and here[rel]["size"] == last[0]:
+			state.set_value("files", rel, [last[0], here[rel]["mtime"], last[2]])
+	state.set_value("sync", "real_times", true)
 
 
 ## Whether `dir` holds a file made or changed here since the last sync.
@@ -334,7 +347,7 @@ static func _down(dav: Dictionary, rp: String, lp: String, rel: String, r: Dicti
 
 
 static func _remember(state: ConfigFile, rel: String, lp: String, etag: String) -> void:
-	state.set_value("files", rel, [FileAccess.get_size(lp), FileAccess.get_modified_time(lp), etag])
+	state.set_value("files", rel, [FileAccess.get_size(lp), Document.modified(lp), etag])
 
 
 static func _save_state(state: ConfigFile, id: String, whole: bool) -> void:
@@ -386,7 +399,7 @@ static func _walk_local(local: String, rel: String, files: Dictionary, dirs: Dic
 			continue
 		var path := f if rel == "" else rel.path_join(f)
 		var full := local.path_join(path)
-		files[path] = {"size": FileAccess.get_size(full), "mtime": FileAccess.get_modified_time(full)}
+		files[path] = {"size": FileAccess.get_size(full), "mtime": Document.modified(full)}
 
 
 static func _join(root: String, rel: String) -> String:

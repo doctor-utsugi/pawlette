@@ -37,8 +37,8 @@ static func run(local_dir: String, remote_dir: String, state_path := STATE) -> D
 	for name: String in names:
 		var lp := local_dir.path_join(name)
 		var rp := remote_dir.path_join(name)
-		var l := FileAccess.get_modified_time(lp) if FileAccess.file_exists(lp) else 0
-		var r := FileAccess.get_modified_time(rp) if FileAccess.file_exists(rp) else 0
+		var l := Document.modified(lp) if FileAccess.file_exists(lp) else 0
+		var r := Document.modified(rp) if FileAccess.file_exists(rp) else 0
 		var last: Array = state.get_value("files", name, [])
 		if last.size() < 4:
 			last = []  # from before content was remembered: as never synced
@@ -75,27 +75,29 @@ static func run(local_dir: String, remote_dir: String, state_path := STATE) -> D
 			_copy(rp, lp)
 			report["down"].append(name)
 		else:
-			continue  # as it was: nothing to remember anew
+			if l != last[0] or r != last[1]:  # same content, another time: remember it, no hashing next time
+				state.set_value("files", name, [l, r, last[2], last[3]])
+			continue
 		_remember(state, name, local_dir, remote_dir)
 	state.set_value("sync", "at", int(Time.get_unix_time_from_system()))
 	state.save(state_path)
 	return report
 
 
-## Whether a file differs from what the last sync left: by its time, or,
-## when that is too close to the sync to tell, by its content.
+## Whether a file differs from what the last sync left: by its time, and by its
+## content when the time moved (a copy keeps it) or is too close to the sync to tell.
 static func _changed(path: String, mtime: int, was_mtime: int, was_md5: String, synced_at: int) -> bool:
 	if mtime == 0:
 		return true
 	if mtime != was_mtime:
-		return true
+		return FileAccess.get_md5(path) != was_md5
 	return mtime >= synced_at - 1 and FileAccess.get_md5(path) != was_md5
 
 
 static func _remember(state: ConfigFile, name: String, local_dir: String, remote_dir: String) -> void:
 	var lp := local_dir.path_join(name)
 	var rp := remote_dir.path_join(name)
-	state.set_value("files", name, [FileAccess.get_modified_time(lp), FileAccess.get_modified_time(rp),
+	state.set_value("files", name, [Document.modified(lp), Document.modified(rp),
 			FileAccess.get_md5(lp), FileAccess.get_md5(rp)])
 
 
