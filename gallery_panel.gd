@@ -29,6 +29,11 @@ var ui_scale := 1.0
 var settings: Settings
 var _pane: Control  # the cards, placed by hand: only the rows in view exist
 var _scroll: ScrollContainer
+var _drag: Array[Vector2] = []  # the finger's last moves: (msec, y)
+var _fling := 0.0  # px/s the list still glides at once the finger is up
+var _fling_y := 0.0
+var _caught_at := -1000  # msec a touch stopped a glide: that touch opens nothing
+var _pressed_at := -1  # the list's scroll when a finger landed on it, -1 for no finger
 var _search: LineEdit
 var _count: Label
 var _crumbs: HBoxContainer
@@ -186,6 +191,7 @@ func go(path: String) -> void:
 	_search.text = ""
 	_fill_crumbs()
 	_set_items([])
+	_fling = 0.0
 	_scroll.scroll_vertical = 0
 	refresh()
 
@@ -605,7 +611,9 @@ func _folder_card(path: String, n: int) -> Control:
 	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
 		face.add_theme_color_override(state, UiTheme.DIM)
 	face.set_meta("ui_name", "Gallery_folder_" + path.get_file().replace(" ", "_"))
-	face.pressed.connect(go.bind(path))
+	face.pressed.connect(func() -> void:
+		if _tap_ok():
+			go(path))
 	box.add_child(face)
 	var name := Label.new()
 	name.text = path.get_file()
@@ -714,6 +722,8 @@ func _new_card() -> PanelContainer:
 
 
 func _open_card(card: Control) -> void:
+	if not _tap_ok():
+		return
 	if card.get_meta("pending"):
 		return  # on its way: the files in view come down first
 	var path: String = card.get_meta("path")
@@ -723,6 +733,55 @@ func _open_card(card: Control) -> void:
 	else:
 		close()  # first: opening it closes what is open
 		open_path_requested.emit(path)
+
+
+## Godot's own glide samples the speed once a frame and stops dead when the finger lifts in a
+## frame without motion, so the glide is measured here from the touch events, read in _input
+## before the cards take them.
+func _input(e: InputEvent) -> void:
+	var now := Time.get_ticks_msec()
+	if e is InputEventScreenDrag and e.index == 0:
+		_drag.append(Vector2(now, e.position.y))
+		while _drag.size() > 2 and now - _drag[0].x > 100:
+			_drag.pop_front()
+	elif e is InputEventScreenTouch and e.pressed:
+		if absf(_fling) > 100.0 and _scroll.get_global_rect().has_point(e.position):
+			_caught_at = now
+		_fling = 0.0
+		_pressed_at = _scroll.scroll_vertical if _scroll.get_global_rect().has_point(e.position) else -1
+		_drag.clear()
+	elif e is InputEventScreenTouch:
+		if _pressed_at >= 0 and _scroll.scroll_vertical != _pressed_at:  # it moved the list
+			_fling = _lift_speed(now)
+			_fling_y = _scroll.scroll_vertical
+		_pressed_at = -1
+		_drag.clear()
+
+
+func _lift_speed(now: int) -> float:
+	if _drag.size() < 2 or now - _drag[-1].x > 60:
+		return 0.0  # the finger had stopped before lifting
+	var span := _drag[-1].x - _drag[0].x
+	if span < 10.0:
+		return 0.0
+	var speed := (_drag[0].y - _drag[-1].y) / span * 1000.0
+	if absf(speed) < 150.0:
+		return 0.0
+	return clampf(speed, -9000.0 * ui_scale, 9000.0 * ui_scale)
+
+
+func _glide(delta: float) -> void:
+	var bar := _scroll.get_v_scroll_bar()
+	var end := maxf(bar.max_value - bar.page, 0.0)
+	_fling_y = clampf(_fling_y + _fling * delta, 0.0, end)
+	_scroll.scroll_vertical = roundi(_fling_y)  # also cancels Godot's own glide
+	_fling *= exp(-delta / 0.45)
+	if absf(_fling) < 20.0 or _fling_y <= 0.0 or _fling_y >= end:
+		_fling = 0.0
+
+
+func _tap_ok() -> bool:
+	return Time.get_ticks_msec() - _caught_at > 500
 
 
 func _show_thumb(face: Button, tex: Texture2D) -> void:
@@ -735,6 +794,8 @@ func _show_thumb(face: Button, tex: Texture2D) -> void:
 ## Listings and thumbnails finish on worker threads; their results land here.
 ## Thumbnails decode a few at a time, the last asked first: the rows just scrolled to.
 func _process(_delta: float) -> void:
+	if _fling != 0.0:
+		_glide(_delta)
 	for k in range(_lists.size() - 1, -1, -1):
 		var job: Dictionary = _lists[k]
 		if not WorkerThreadPool.is_task_completed(job["task"]):
