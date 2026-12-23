@@ -1,8 +1,8 @@
 class_name LocalAi
 extends Node
 
-## `local_ai` engine, "redraw": the selection redrawn by a ComfyUI server the user runs, at
-## an address only they set. An inpaint graph of the server's own stock nodes.
+## `local_ai` engine: work done by a ComfyUI server the user runs, at an address only they set.
+## "redraw" inpaints the selection with stock nodes; "graph" runs a graph the plugin brings.
 
 signal done(image: Image, error: String)
 
@@ -66,30 +66,67 @@ func redraw(server: String, model: String, prompt: String, strength: float, pict
 	for i in m.size():
 		rgba[i * 4 + 3] = 255 - m[i]  # LoadImage reads clear pixels as the area to redo
 	var png := Image.create_from_data(to.x, to.y, false, Image.FORMAT_RGBA8, rgba).save_png_to_buffer()
+	var name := await _upload(png)
+	if name != "":
+		await _queue(_graph(name, model, prompt, strength), "8")
 
+
+## A plugin's own `graph` (ComfyUI's API format) run on `picture`. Its inputs written "$image",
+## "$prompt", "$negative", "$seed" or "$denoise" get the picture sent and `values`.
+func run_graph(server: String, graph: Dictionary, picture: Image, values: Dictionary) -> void:
+	_server = address(server)
+	var flat := Image.create(picture.get_width(), picture.get_height(), false, Image.FORMAT_RGBA8)
+	flat.fill(Color.WHITE)  # clear paper would reach the model as black
+	flat.blend_rect(picture, Rect2i(Vector2i.ZERO, picture.get_size()), Vector2i.ZERO)
+	var long := maxi(flat.get_width(), flat.get_height())
+	if long > 2048:
+		flat.resize(maxi(1, flat.get_width() * 2048 / long), maxi(1, flat.get_height() * 2048 / long), Image.INTERPOLATE_LANCZOS)
+	var name := await _upload(flat.save_png_to_buffer())
+	if name == "":
+		return
+	var fill := values.duplicate()
+	fill["$image"] = name
+	fill["$seed"] = randi()
+	var filled := {}
+	for id: String in graph:
+		var node: Dictionary = graph[id].duplicate(true)
+		var inputs: Dictionary = node.get("inputs", {})
+		for k: String in inputs:
+			if inputs[k] is String and fill.has(inputs[k]):
+				inputs[k] = fill[inputs[k]]
+		filled[id] = node
+	await _queue(filled, "")
+
+
+## The uploaded file's name on the server, "" (and `done` told) if it did not take it.
+func _upload(png: PackedByteArray) -> String:
 	var edge := "pawlette-%d" % Time.get_ticks_usec()
 	var form := ("--%s\r\nContent-Disposition: form-data; name=\"image\"; filename=\"pawlette.png\"\r\nContent-Type: image/png\r\n\r\n" % edge).to_utf8_buffer()
 	form.append_array(png)
 	form.append_array(("\r\n--%s\r\nContent-Disposition: form-data; name=\"overwrite\"\r\n\r\ntrue\r\n--%s--\r\n" % [edge, edge]).to_utf8_buffer())
 	var reply: Array = await _ask(_server + "/upload/image", ["Content-Type: multipart/form-data; boundary=" + edge], HTTPClient.METHOD_POST, form)
 	if _stopped:
-		return
+		return ""
 	var up: Variant = JSON.parse_string(reply[1].get_string_from_utf8()) if reply[0] == 200 else null
 	if not up is Dictionary:
 		done.emit(null, "ComfyUI is not answering at " + _server)
-		return
-	var graph := _graph(str(up.get("name", "")), model, prompt, strength)
-	reply = await _ask(_server + "/prompt", ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify({"prompt": graph}).to_utf8_buffer())
+		return ""
+	return str(up.get("name", ""))
+
+
+func _queue(graph: Dictionary, out: String) -> void:
+	var reply: Array = await _ask(_server + "/prompt", ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify({"prompt": graph}).to_utf8_buffer())
 	if _stopped:
 		return
 	var queued: Variant = JSON.parse_string(reply[1].get_string_from_utf8())
 	if reply[0] != 200 or not queued is Dictionary:
 		done.emit(null, "ComfyUI refused the job: " + reply[1].get_string_from_utf8().left(200))
 		return
-	await _collect(str(queued.get("prompt_id", "")))
+	await _collect(str(queued.get("prompt_id", "")), out)
 
 
-func _collect(id: String) -> void:
+## The picture of node `out`, or of the first node that made one when `out` is "".
+func _collect(id: String, out: String) -> void:
 	var lost := 0
 	while not _stopped:
 		await get_tree().create_timer(1.0).timeout
@@ -108,7 +145,11 @@ func _collect(id: String) -> void:
 		lost = 0
 		if not v.has(id):
 			continue  # still queued or running
-		var images: Array = v[id].get("outputs", {}).get("8", {}).get("images", [])
+		var outputs: Dictionary = v[id].get("outputs", {})
+		var images: Array = outputs.get(out, {}).get("images", [])
+		for node: String in ([] if out != "" else outputs.keys()):
+			if images.is_empty():
+				images = outputs[node].get("images", [])
 		if images.is_empty():
 			done.emit(null, "ComfyUI could not make the picture: see its log")
 			return
@@ -118,7 +159,7 @@ func _collect(id: String) -> void:
 		if _stopped:
 			return
 		var image := Image.new()
-		if got[0] != 200 or image.load_png_from_buffer(got[1]) != OK:
+		if got[0] != 200 or (image.load_png_from_buffer(got[1]) != OK and image.load_jpg_from_buffer(got[1]) != OK):
 			done.emit(null, "ComfyUI sent no picture back")
 			return
 		image.convert(Image.FORMAT_RGBA8)

@@ -49,13 +49,16 @@ static func _engine_ok(m: Dictionary) -> bool:
 		return ["models.json", "hair.json", "props.json"].any(func(f: String) -> bool: return f in m["files"]) and m["actions"].is_empty()
 	if m["engine"] == "brush_pack":  # more brushes, listed under their own tab
 		return "brushes.json" in m["files"] and m["actions"].is_empty()
-	if m["engine"] == "local_ai":  # on the selection: the user's own server, or the plugin's eraser model
+	if m["engine"] == "local_ai":  # the user's own ComfyUI, or the plugin's eraser model
 		var weights: Variant = m.get("model")
 		var has_model: bool = weights is Dictionary and weights.get("file") in m["files"]
 		return not m["actions"].is_empty() and m["actions"].all(func(x: Variant) -> bool:
-				return x is Dictionary and safe_id(str(x.get("id", ""))) and x.get("name") is String \
-						and x.get("input") == "selection" \
-						and (x.get("kind") == "redraw" or (x.get("kind") == "erase" and has_model)))
+				if not (x is Dictionary and safe_id(str(x.get("id", ""))) and x.get("name") is String):
+					return false
+				if x.get("kind") == "graph":  # a ComfyUI graph the plugin brings, run on a layer or the page
+					var graph := str(x.get("params", {}).get("graph", ""))
+					return x.get("input") in ["layer", "page"] and graph.ends_with(".json") and graph in m["files"]
+				return x.get("input") == "selection" and (x.get("kind") == "redraw" or (x.get("kind") == "erase" and has_model)))
 	if m["engine"] == "line_art":  # takes over Extract line art's reading of the picture
 		var lines: Variant = m.get("model")
 		return lines is Dictionary and lines.get("file") in m["files"] and int(lines.get("side", 0)) >= 256 \

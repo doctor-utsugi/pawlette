@@ -11882,7 +11882,9 @@ func _run_plugin(key: String) -> void:
 		_ask_cloud(plugin, action)
 		return
 	if plugin["engine"] == "local_ai":
-		if action["kind"] == "erase":
+		if action["kind"] == "graph":
+			_run_graph(plugin, action)
+		elif action["kind"] == "erase":
 			_erase_selected(plugin, action)
 		else:
 			_ask_local(action)
@@ -12218,6 +12220,62 @@ func _send_local(server: String, model: String, prompt: String, strength: float,
 	_hint("ComfyUI is drawing...", false)
 	print("PENPLUGIN local redraw box=%s" % box)
 	service.redraw(server, model, prompt, strength, whole.get_region(box), cut)
+
+
+## A plugin's ComfyUI graph on the current layer or the page, the canvas blocked while it works.
+func _run_graph(plugin: Dictionary, action: Dictionary) -> void:
+	var params: Dictionary = action.get("params", {})
+	var graph: Variant = JSON.parse_string(FileAccess.get_file_as_string(str(plugin["dir"]).path_join(str(params["graph"]))))
+	if not graph is Dictionary:
+		_warn("The plugin's graph could not be read")
+		return
+	var source := current
+	var at := Vector2i.ZERO
+	var input: Image
+	if action["input"] == "page":
+		input = await _render_page(true, view.paper_shown)
+		input.convert(Image.FORMAT_RGBA8)
+	else:
+		var drawn := source.area().intersection(Rect2i(Vector2i.ZERO, source.page_px()))
+		if source.kind in ["adjust", "folder", "frames", "pose"] or not drawn.has_area():
+			_warn("Pick a layer with a picture on it")
+			return
+		input = _layer_image(source).get_region(drawn)
+		at = drawn.position
+	var server := str(params.get("server", AiImage.kept("comfy_server", "")))
+	var service := LocalAi.new()
+	add_child(service)
+	var size := input.get_size()
+	var asked_in := doc_path
+	var stop := func() -> void:
+		_plugin_job = {}
+		_free_canvas()
+		if is_instance_valid(_plugin_cancel):
+			_plugin_cancel.queue_free()
+		_plugin_cancel = null
+		service.queue_free()
+	service.done.connect(func(result: Image, error: String) -> void:
+		stop.call()
+		if result == null:
+			_warn("%s failed" % action["name"], error)
+			return
+		result.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
+		if doc_path != asked_in:
+			_hint("The drawing it was for is no longer open: the picture was dropped")
+		elif action["input"] == "page":
+			_lay_cloud_page(result)
+		else:
+			_lay_plugin_layer(result, source, at, str(action["name"]), " (AI)"))
+	_plugin_job = {"cloud": true}
+	var cancel := func() -> void:
+		service.cancel()
+		stop.call()
+	_plugin_cancel = _cancel_button("Cancel " + str(action["name"]).to_lower(), cancel)
+	_plugin_cancel.position = Vector2((get_viewport_rect().size.x - _plugin_cancel.get_combined_minimum_size().x) * 0.5, top_panel.get_global_rect().end.y + 8 * ui_scale)
+	_busy_canvas("%s: ComfyUI is drawing..." % action["name"], _plugin_cancel, cancel)
+	print("PENPLUGIN graph %s size=%dx%d" % [action["id"], size.x, size.y])
+	service.run_graph(server, graph, input, {"$prompt": str(params.get("prompt", "")), "$negative": str(params.get("negative", "")),
+			"$denoise": float(params.get("denoise", 0.6))})
 
 
 ## Only the selected pixels, on a layer above the one that was current.

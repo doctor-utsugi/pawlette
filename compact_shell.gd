@@ -863,6 +863,17 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 		shut.size = Vector2(18, 18) * ui_scale
 		shut.position = Vector2(side - 22 * ui_scale, 4 * ui_scale)
 		holder.add_child(shut)
+	if layer.clipped:  # clipped to the layer below: the full panel's mark, in the top corner
+		var clip := TextureRect.new()
+		clip.texture = UiTheme.icon("corner-down-right")
+		clip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		clip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		clip.modulate = UiTheme.ACCENT
+		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip.size = Vector2(18, 18) * ui_scale
+		clip.position = Vector2(4, 4) * ui_scale
+		clip.tooltip_text = "Clipped to the layer below"
+		holder.add_child(clip)
 	var kind_icon: String = KIND_ICONS.get(layer.kind, "")
 	if kind_icon != "":  # what kind of layer, in the corner: lines that stay lines, or pixels
 		var badge := Panel.new()
