@@ -17808,6 +17808,11 @@ func _open_gallery() -> void:
 	panel.open_file_requested.connect(_open_file)
 	panel.open_path_requested.connect(_open_file_path)
 	panel.add_place_requested.connect(func() -> void: _add_place(panel.go))
+	panel.add_to_drawing_requested.connect(func(path: String) -> void:
+		panel.close()
+		_image_layer_from(path)
+		_toast("\"%s\" added as a layer" % path.get_file().get_basename(), "image-plus"))
+	panel.can_add = not no_drawing and not layers.is_empty()
 	panel.open(DRAWINGS, doc_path, ui_scale, settings)
 	panel.size = get_viewport_rect().size
 	_report_buttons.call_deferred()

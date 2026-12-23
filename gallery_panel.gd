@@ -17,6 +17,7 @@ signal closed
 signal deleted(path: String)
 signal move_requested(paths: Array, to_dir: String)  # drawings into one of the app's own folders
 signal move_folder_requested(from: String, to: String)
+signal add_to_drawing_requested(path: String)  # a picture as a layer of the drawing open
 
 const CARD := Vector2(210, 250)  # dp
 const PICTURES := ["png", "jpg", "jpeg", "webp"]
@@ -29,6 +30,7 @@ const HOLD_MS := 450  # a finger resting this long on a drawing starts choosing
 var own := ""  # the app's own drawings
 var folder := ""  # the folder showing
 var current := ""  # the drawing open, marked
+var can_add := false  # a drawing is open to take pictures as layers
 var ui_scale := 1.0
 var settings: Settings
 var _pane: Control  # the cards, placed by hand: only the rows in view exist
@@ -1064,7 +1066,10 @@ static func _thumbnail(path: String) -> Image:
 
 func _more(path: String) -> void:
 	var mine := _root_of(path) == own
-	var choices := ["View", "Duplicate", "Rename..."]
+	var choices := ["View"]
+	if can_add and path.get_extension().to_lower() in PICTURES:
+		choices.append("Add to current drawing")
+	choices.append_array(["Duplicate", "Rename..."])
 	if mine:
 		choices.append_array(["Move to...", "Select"])
 	if path != current:  # the drawing open is not deleted from under itself
@@ -1072,6 +1077,8 @@ func _more(path: String) -> void:
 	PickPanel.ask(self, path.get_file().get_basename(), choices, -1, func(k: int) -> void:
 		if choices[k] == "View":
 			_slideshow.call_deferred(path)
+		elif choices[k] == "Add to current drawing":
+			add_to_drawing_requested.emit.call_deferred(path)
 		elif choices[k] == "Duplicate":
 			_duplicate(path)
 			refresh()

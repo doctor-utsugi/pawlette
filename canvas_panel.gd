@@ -19,6 +19,7 @@ var _anchor_buttons := {}
 
 
 var _dpi: SpinBox
+var _pct: SpinBox
 var _scale_button: Button
 
 
@@ -54,6 +55,20 @@ func open(page: Vector2, ui_scale: float, dpi := 300.0) -> void:
 			_w = sp
 		else:
 			_h = sp
+	var prow := HBoxContainer.new()  # both sides at once, by a percentage of the page as it is
+	box.add_child(prow)
+	var pl := Label.new()
+	pl.text = "Size (%)"
+	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prow.add_child(pl)
+	_pct = SpinBox.new()
+	_pct.min_value = 1
+	_pct.max_value = 1000
+	_pct.step = 1
+	_pct.value = 100
+	_pct.custom_minimum_size.x = 150 * ui_scale
+	_pct.set_meta("ui_name", "Canvas_percent")
+	prow.add_child(_pct)
 	# CSP's resolution change: a new dpi scales the page and the drawing on it to match.
 	var drow := HBoxContainer.new()
 	box.add_child(drow)
@@ -102,6 +117,22 @@ func open(page: Vector2, ui_scale: float, dpi := 300.0) -> void:
 			smoothing = v
 			smooth_label.call()))
 	box.add_child(smooth)
+	var busy := [false]  # each side set by the other, not back again
+	_pct.value_changed.connect(func(v: float) -> void:
+		if busy[0]:
+			return
+		busy[0] = true
+		_w.value = roundf(page.x * v / 100.0)
+		_h.value = roundf(page.y * v / 100.0)
+		busy[0] = false
+		_scale_button.button_pressed = true
+		_scale_button.pressed.emit())
+	_w.value_changed.connect(func(v: float) -> void:
+		if busy[0]:
+			return
+		busy[0] = true
+		_pct.value = roundf(v / page.x * 100.0)
+		busy[0] = false)
 	var was := dpi
 	_dpi.value_changed.connect(func(v: float) -> void:
 		_w.value = roundf(page.x * v / was)

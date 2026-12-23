@@ -314,6 +314,17 @@ func _connect(server: Dictionary) -> void:
 	_busy = true
 	_sync_use()
 	var r: Dictionary = await Dav.run("check", server, [""])
+	var bare: String = server["url"]
+	if not r["ok"] and r["status"] != 401 and bare.trim_suffix("/").count("/") == 2:  # only a host: where Seafile and Nextcloud keep theirs
+		for tail in ["seafdav", "remote.php/webdav"]:
+			var tried := server.duplicate()
+			tried["url"] = Dav.tidy_url(bare.trim_suffix("/") + "/" + tail)
+			var again: Dictionary = await Dav.run("check", tried, [""])
+			if again["ok"] and is_inside_tree():
+				server["url"] = tried["url"]
+				_url.text = server["url"]
+				r = again
+				break
 	_busy = false
 	if not is_inside_tree():
 		return
