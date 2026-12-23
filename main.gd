@@ -1747,7 +1747,43 @@ func _notification(what: int) -> void:
 
 
 ## A button in a list that scrolls takes the guard below, whenever it joins the tree.
+## A number field with a wide range (a canvas size, a DPI) changes by sliding the pen or
+## finger across it: slow moves go one step at a time, fast ones cover the range.
+func _scrubbable(sp: SpinBox) -> void:
+	if not is_instance_valid(sp) or (sp.max_value - sp.min_value) / maxf(sp.step, 0.001) < 50.0:
+		return
+	var field := sp.get_line_edit()
+	var from := [Vector2.INF, 0.0, false]  # where it went down, the value then, scrubbing yet
+	field.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				from[0] = e.global_position
+				from[1] = sp.value
+				from[2] = false
+			else:
+				from[0] = Vector2.INF
+				if from[2]:
+					field.accept_event()
+					field.release_focus()
+					DisplayServer.virtual_keyboard_hide()
+		elif e is InputEventMouseMotion and from[0] != Vector2.INF:
+			var d: Vector2 = e.global_position - from[0]
+			if not from[2]:
+				if absf(d.x) < 12.0 * ui_scale or absf(d.y) > absf(d.x):
+					return
+				from[2] = true
+				from[0] = e.global_position  # counted from here: no jump when it starts
+			field.accept_event()
+			var span := sp.max_value - sp.min_value
+			var fast := clampf(pow(absf(e.velocity.x) / (1500.0 * ui_scale), 2.0), 0.0, 1.0)
+			var per_px := lerpf(sp.step / (6.0 * ui_scale), span / (800.0 * ui_scale), fast)
+			from[1] = clampf(from[1] + e.relative.x * per_px, sp.min_value, sp.max_value)
+			sp.value = from[1])
+
+
 func _guard_new_button(n: Node) -> void:
+	if n is SpinBox:
+		_scrubbable.call_deferred(n)
 	if n is ScrollContainer:
 		_add_scroll_thumb.call_deferred(n)  # once whoever made it has set its modes
 	if e2e_mode and n is ScrollContainer and not n.has_meta("scroll_report"):
