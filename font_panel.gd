@@ -43,6 +43,7 @@ func open(current: String, settings: Settings, ui_scale: float, sample := "", he
 	_search.text_changed.connect(func(_t: String) -> void: _fill())
 	box.add_child(_search)
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(420, 460) * ui_scale
 	box.add_child(scroll)

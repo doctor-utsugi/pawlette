@@ -120,6 +120,7 @@ func build(current_model: String, ui_scale: float, start_tab := "body", thumb_si
 	Dropdown.mark(_cat_button)
 	filters.add_child(_cat_button)
 	_scroll = ScrollContainer.new()
+	_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.set_meta("scroll_list", true)

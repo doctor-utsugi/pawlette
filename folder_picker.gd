@@ -243,6 +243,7 @@ static func _count_in(path: String) -> String:
 
 func _dav_form() -> void:
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.set_meta("scroll_list", true)
@@ -401,6 +402,7 @@ func _path_bar(crumbs: Array, go: Callable, can_go_up: bool, cloud := false) -> 
 	var steps := HBoxContainer.new()
 	steps.add_theme_constant_override("separation", 0)
 	var steps_scroll := ScrollContainer.new()
+	steps_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	steps_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	steps_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	steps_scroll.add_child(steps)
@@ -438,6 +440,7 @@ func _path_bar(crumbs: Array, go: Callable, can_go_up: bool, cloud := false) -> 
 
 func _folder_list(rows: Array, empty: String, go: Callable, make: Callable) -> void:
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.set_meta("scroll_list", true)

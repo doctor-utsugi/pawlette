@@ -38,6 +38,7 @@ func open(canvas: Node, scale: float) -> void:
 	outer.add_theme_constant_override("separation", roundi(8 * scale))
 	panel.add_child(outer)
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	_scroll = scroll
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(minf(400.0, size.x / scale - 40.0), 140) * scale

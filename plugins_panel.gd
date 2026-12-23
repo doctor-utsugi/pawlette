@@ -165,6 +165,7 @@ func _frame(view: Vector2) -> void:
 	_search.text_changed.connect(func(_text: String) -> void: _fill())
 	page.add_child(_search)
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.set_meta("scroll_list", true)

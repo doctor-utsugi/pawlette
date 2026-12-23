@@ -36,6 +36,7 @@ func open(of: Dictionary, cat: String, ui_scale: float) -> void:
 	var panel := PanelContainer.new()
 	add_child(panel)
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(minf(560 * ui_scale, size.x - 32), minf(size.y - 64, 760 * ui_scale))
 	panel.add_child(scroll)

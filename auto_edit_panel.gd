@@ -29,6 +29,7 @@ func open(scale: float, title: String, steps: Array, all_actions: Dictionary) ->
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(scroll)
 	var box := VBoxContainer.new()

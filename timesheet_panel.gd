@@ -33,6 +33,7 @@ func open(m: Node, ui_scale: float) -> void:
 	title.theme_type_variation = "Heading"
 	box.add_child(title)
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.set_meta("scroll_list", true)
 	box.add_child(scroll)

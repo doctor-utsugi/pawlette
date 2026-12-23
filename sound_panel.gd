@@ -22,6 +22,7 @@ func open(of: Node, ui_scale: float) -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(minf(500 * ui_scale, size.x - 32), minf(size.y - 64, 640 * ui_scale))
 	panel.add_child(scroll)

@@ -92,6 +92,7 @@ func hold(node: Control, scrolls := false) -> void:
 	var into: Control = _box
 	if scrolls:
 		_scroll = ScrollContainer.new()
+		_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_scroll.set_meta("scroll_list", true)

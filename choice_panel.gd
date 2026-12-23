@@ -39,6 +39,7 @@ func open(heading: String, text: String, answers: Array, ui_scale: float, cancel
 	words.custom_minimum_size.x = 420 * ui_scale
 	if scroll_height > 0.0:
 		var scroll := ScrollContainer.new()
+		scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		scroll.custom_minimum_size = Vector2(560, scroll_height) * ui_scale
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL

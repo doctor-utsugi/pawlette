@@ -44,6 +44,7 @@ func open(history: Callable, ui_scale: float, beside := Rect2()) -> void:
 	close_b.pressed.connect(close)
 	head.add_child(close_b)
 	_scroll = ScrollContainer.new()
+	_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(_scroll)
 	_list = VBoxContainer.new()

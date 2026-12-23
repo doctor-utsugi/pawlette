@@ -159,6 +159,7 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 		side.custom_minimum_size.x = minf(270.0 * ui_scale, size.x * 0.34)
 		body.add_child(side)
 		var side_scroll := ScrollContainer.new()
+		side_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 		side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		side.add_child(side_scroll)
 		_places_box = VBoxContainer.new()
@@ -171,6 +172,7 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	_note = VBoxContainer.new()
 	column.add_child(_note)
 	_scroll = ScrollContainer.new()
+	_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(_scroll)

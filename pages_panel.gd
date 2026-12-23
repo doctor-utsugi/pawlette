@@ -35,6 +35,7 @@ func open(thumbs: Array, current: int, scale: float) -> void:
 	title.theme_type_variation = "Heading"
 	box.add_child(title)
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.custom_minimum_size.y = minf(420, size.y / ui_scale - 260) * ui_scale
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(scroll)

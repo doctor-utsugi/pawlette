@@ -116,6 +116,7 @@ func _build(labels: Array, current: int, scale: float) -> void:
 			text.custom_minimum_size.x = WIDTH * scale
 			box.add_child(text)
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	_scroll = scroll
 	_first = current
 	_at = current

@@ -49,6 +49,7 @@ func open(texts: Array, ui_scale: float) -> void:
 		title.text = "Story editor: %d replaced" % n)
 	find_row.add_child(go)
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size.y = minf(560.0 * ui_scale, size.y - 220.0 * ui_scale)
 	scroll.set_meta("scroll_list", true)

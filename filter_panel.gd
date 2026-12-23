@@ -209,6 +209,7 @@ func open(ui_scale: float, of_layer: Layer, whole: Image, selection_mask: Packed
 			chosen.emit(q[0], defaults)
 			close())
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.set_meta("scroll_list", true)

@@ -185,6 +185,7 @@ func _frame(view: Vector2) -> void:
 ## A list that scrolls, filling `box`: [the ScrollContainer, its column].
 func _scrolled(box: Control) -> Array:
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.set_meta("scroll_list", true)

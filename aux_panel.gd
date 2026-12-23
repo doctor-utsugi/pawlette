@@ -19,6 +19,7 @@ func setup(scale: float, row_height: float) -> void:
 	theme_type_variation = "Dock"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.set_meta("scroll_list", true)
 	add_child(scroll)

@@ -2206,6 +2206,7 @@ func _build_top_bar() -> void:
 	_fill_menu_quick()
 	# CSP's menu bar, by section, two to a row; it scrolls when it is long.
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	menu_outer.add_child(scroll)
@@ -2497,6 +2498,7 @@ func _build_rail() -> void:
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(holder)
 	rail_scroll = ScrollContainer.new()
+	rail_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	rail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rail_scroll.set_meta("scroll_list", true)
 	rail_scroll.set_meta("scroll_thumb", true)  # keeps its own bar, seen while there is more, not the fading pill
@@ -2537,6 +2539,7 @@ func _build_rail() -> void:
 	tool_column.add_child(strip)
 	# Scrolls when larger controls make the tools taller than the screen; the switch stays at the foot.
 	var tool_scroll := ScrollContainer.new()
+	tool_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	tool_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	tool_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	tool_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2892,6 +2895,7 @@ func _build_rail() -> void:
 	# Only the list scrolls, down to three rows: the pressure controls under
 	# it stay in sight on a short screen (they fell off the bottom).
 	eraser_scroll = ScrollContainer.new()
+	eraser_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	eraser_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	eraser_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	eraser_scroll.custom_minimum_size.y = 3 * 32 * ui_scale
@@ -3503,6 +3507,7 @@ func _build_rail() -> void:
 	_button("Colours from a picture", _run_action.bind("palette_from_picture"), set_row, "Palette_from_picture")
 	_button("Delete this colour set", _run_action.bind("delete_color_set"), set_row, "Delete_color_set")
 	own_scroll = ScrollContainer.new()
+	own_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	own_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	own_scroll.set_meta("scroll_list", true)
 	own_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -9229,6 +9234,7 @@ func _build_layer_menu() -> VBoxContainer:
 	close.pressed.connect(_close_layer_menu)
 	head.add_child(close)
 	layer_menu_scroll = ScrollContainer.new()
+	layer_menu_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	layer_menu_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	layer_menu_scroll.set_meta("scroll_list", true)
 	outer.add_child(layer_menu_scroll)
@@ -15653,6 +15659,7 @@ func _build_tab_bar() -> void:
 	tab_bar.add_theme_stylebox_override("panel", flat)
 	add_child(tab_bar)
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	tab_bar.add_child(scroll)
@@ -21452,6 +21459,7 @@ func _build_timeline() -> void:
 				b.tooltip_text = b.text
 			b.text = ""
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size.y = 40 * ui_scale
 	box.add_child(scroll)
@@ -28050,6 +28058,7 @@ func _fill_brush_grids() -> void:
 	# what comes under it (settings, pressure, tapers, paint) stays in sight.
 	# (The whole panel scrolled, and those fell off the bottom unseen.)
 	var list_scroll := ScrollContainer.new()
+	list_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list_scroll.custom_minimum_size.y = 3 * 32 * ui_scale  # three rows at the least

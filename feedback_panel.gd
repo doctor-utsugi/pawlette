@@ -81,6 +81,7 @@ func open(names: PackedStringArray, shot: Image, drawing_name: String, drawing: 
 	root.custom_minimum_size.x = width - 32 * ui_scale
 	_header(root)
 	var scroll := ScrollContainer.new()
+	scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root.add_child(scroll)
 	var body: BoxContainer = HBoxContainer.new() if wide else VBoxContainer.new()
