@@ -159,6 +159,7 @@ const DEFAULTS := {
 		"embed_icc": true,  # PNG and JPG exports carry an sRGB profile (CSP's embed colour profile)
 		"watermark": "",
 		"export_presets": [],  # CSP's export presets: {name, format, scale, area, watermark}
+		"export_dir": "",  # the folder the last export went to (Android's in-app place picker)
 		"last_export": "png",  # the format a new preset keeps  # text stamped in a corner of exported pictures; "" for none
 		"sync": false,  # two-way with sync_folder, see Sync
 		"sync_folder": "",  # "" is Documents/Pawlette

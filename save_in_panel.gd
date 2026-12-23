@@ -2,16 +2,23 @@ class_name SaveInPanel
 extends Control
 
 ## Save in...: the drawing's name and the gallery place (or a folder just inside one)
-## it is written to, as a .can; the drawing open goes on from there.
+## it is written to, as a .can; the drawing open goes on from there. Export uses it too
+## (`ext` its format, `anywhere`: a folder outside the gallery may be picked).
 
 signal chosen(dir: String, title: String)
 signal add_place_requested
+signal other_requested
 signal closed
 
 var current := ""  # the drawing's file now: saving over it is no clash
+var ext := "can"
+var heading := "Save in..."
+var action := "Save"
+var anywhere := false
 var _field: LineEdit
 var _note: Label
 var _dir := ""
+var _names := {}  # folder -> the name its row shows
 
 
 ## places: [{"path", "name"}], the gallery's; `at`: the folder picked to begin with.
@@ -31,7 +38,7 @@ func open(title: String, places: Array, at: String, ui_scale: float, can_add: bo
 	box.add_theme_constant_override("separation", roundi(10 * ui_scale))
 	panel.add_child(box)
 	var head := Label.new()
-	head.text = "Save in..."
+	head.text = heading
 	head.theme_type_variation = "Heading"
 	box.add_child(head)
 	var name_label := Label.new()
@@ -65,8 +72,12 @@ func open(title: String, places: Array, at: String, ui_scale: float, can_add: bo
 			for d: String in subs:
 				rows.append([String(p["path"]).path_join(d), d, 1])
 	var known := rows.any(func(r: Array) -> bool: return r[0] == at)
+	if not known and anywhere and at != "" and DirAccess.dir_exists_absolute(at):
+		rows.push_front([at, at.get_file(), 0])  # a folder picked outside the gallery
+		known = true
 	_dir = at if known else String(places[0]["path"])
 	for r: Array in rows:
+		_names[r[0]] = r[1]
 		var b := Button.new()
 		b.text = ("      " if r[2] == 1 else "") + String(r[1])
 		b.icon = UiTheme.icon("smartphone" if r[0] == places[0]["path"] else "folder")
@@ -82,7 +93,17 @@ func open(title: String, places: Array, at: String, ui_scale: float, can_add: bo
 			_dir = r[0]
 			_say(""))
 		list.add_child(b)
-	if can_add:
+	if anywhere:
+		var other := Button.new()
+		other.text = "Other folder..."
+		other.icon = UiTheme.icon("folder-open")
+		other.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		other.focus_mode = Control.FOCUS_NONE
+		other.theme_type_variation = "DialogButton"
+		other.set_meta("ui_name", "Save_in_other")
+		other.pressed.connect(func() -> void: other_requested.emit())
+		box.add_child(other)
+	elif can_add:
 		var add := Button.new()
 		add.text = "Add folder..."
 		add.icon = UiTheme.icon("folder-plus")
@@ -99,14 +120,14 @@ func open(title: String, places: Array, at: String, ui_scale: float, can_add: bo
 	_say("")
 	var row := HBoxContainer.new()
 	box.add_child(row)
-	for pair in [["Cancel", close, "Save_in_cancel", "x"], ["Save", _ok, "Save_in_ok", "save"]]:
+	for pair in [["Cancel", close, "Save_in_cancel", "x"], [action, _ok, "Save_in_ok", "save" if ext == "can" else "share"]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.icon = UiTheme.icon(pair[3])
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.set_meta("ui_name", pair[2])
-		if pair[0] == "Save":
+		if pair[0] == action:
 			b.theme_type_variation = "PrimaryButton"
 		b.pressed.connect(pair[1])
 		row.add_child(b)
@@ -118,7 +139,7 @@ func open(title: String, places: Array, at: String, ui_scale: float, can_add: bo
 
 
 func _target() -> String:
-	return _dir.path_join(_field.text.strip_edges().validate_filename() + ".can")
+	return _dir.path_join(_field.text.strip_edges().validate_filename() + "." + ext)
 
 
 func _ok() -> void:
@@ -127,7 +148,7 @@ func _ok() -> void:
 		return
 	var to := _target()
 	if to != current and FileAccess.file_exists(to):
-		_say("There is already a drawing called \"%s\" there." % title, UiTheme.DANGER)
+		_say("There is already a %s called \"%s\" there." % ["drawing" if ext == "can" else "file", _target().get_file()], UiTheme.DANGER)
 		return
 	chosen.emit(_dir, title)
 	close()
@@ -135,7 +156,9 @@ func _ok() -> void:
 
 ## Says what will be written, or why it cannot be.
 func _say(words: String, color := Color.TRANSPARENT) -> void:
-	if words == "" and _field:
+	if words == "" and _field and ext != "can":
+		words = "Exported as %s, in %s." % [_target().get_file(), _names.get(_dir, _dir)]
+	elif words == "" and _field:
 		words = "Saved as %s, Pawlette's own file, with its picture beside it. To hand it to another app, use Export." % _target().get_file()
 	_note.text = words
 	if color.a > 0.0:

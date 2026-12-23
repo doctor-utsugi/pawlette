@@ -18641,16 +18641,48 @@ func _export_as(format: String, opts := {}) -> void:
 	var suffix: String = {"gif_clear": "-clear", "csv": "-exposure", "txt": "-text", "png_mono": "-mono", "frames_jpg": "-frames", "frames_webp": "-frames", "frames": "-frames", "sheet": "-sheet", "layers": "-layers", "xdts": "-xdts", "apng": "-animated", "webp_anim": "-animated", "comps": "-comps", "pages_png": "-pages", "pages_jpg": "-pages", "slices": "-slices", "psd_cmyk": "-cmyk", "jpg_cmyk": "-cmyk", "panorama": "-panorama", "booklet": "-booklet"}.get(format, "")
 	format = {"png_mono": "png", "panorama": "png", "jpg_cmyk": "jpg", "booklet": "pdf", "psd_cmyk": "psd", "timelapse_mp4": "mp4", "anim": "avi", "frames": "zip", "frames_jpg": "zip", "frames_webp": "zip", "gif_clear": "gif", "sheet": "zip", "layers": "zip", "xdts": "zip", "apng": "png", "webp_anim": "webp", "comps": "zip", "pages_png": "zip", "pages_jpg": "zip", "slices": "zip"}.get(format, format)  # mp4 is mp4
 	var name := stem + suffix + "." + format
-	if not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
-		if _write_file(DRAWINGS + "/" + name, data, format):
-			_hint("Exported as %s, in Pawlette's drawings folder" % name)
-		else:
-			_warn("The export could not be saved")
+	if OS.get_name() == "Android" or not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		_ask_export_place(stem + suffix, data, format, settings.get_value("files", "export_dir"))
 		return
 	DisplayServer.file_dialog_show("Export " + format.to_upper(), "", name, false, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE,
 			PackedStringArray(["*." + format]), func(ok: bool, paths: PackedStringArray, _filter: int) -> void:
 				if ok and not paths.is_empty():
 					_write_file(paths[0], data, format))
+
+
+## Where an export goes, picked in-app: the gallery's places and their folders, or any other
+## folder of the device (Android's own picker hands back content:// paths files can't open).
+func _ask_export_place(title: String, data: PackedByteArray, format: String, at: String) -> void:
+	if modal:
+		modal.close()
+	var panel := SaveInPanel.new()
+	panel.ext = format
+	panel.heading = "Export " + format.to_upper()
+	panel.action = "Export"
+	panel.anywhere = true
+	modal = panel
+	add_child(panel)
+	panel.closed.connect(_on_modal_closed)
+	panel.chosen.connect(func(dir: String, name: String) -> void:
+		var path := dir.path_join(name.validate_filename() + "." + format)
+		DirAccess.make_dir_recursive_absolute(dir)
+		if _write_file(path, data, format):
+			settings.set_value("files", "export_dir", dir)
+			_toast("Exported to %s" % dir.get_file(), "check")
+			_sync_dav_place_of(path)
+		else:
+			_warn("The export could not be saved"), CONNECT_DEFERRED)
+	panel.other_requested.connect(func() -> void:
+		panel.close()
+		if not "android.permission.MANAGE_EXTERNAL_STORAGE" in OS.get_granted_permissions() and OS.get_name() == "Android":
+			OS.request_permission("android.permission.MANAGE_EXTERNAL_STORAGE")
+		var picker := FolderPicker.new()
+		add_child(picker)
+		picker.chosen.connect(func(path: String) -> void: _ask_export_place.call_deferred(title, data, format, path))
+		picker.open(at if at != "" else OS.get_system_dir(OS.SYSTEM_DIR_PICTURES), ui_scale, "Export to a folder"))
+	panel.open(title, _gallery_places(), at if at != "" else _save_dir(), ui_scale, false)
+	print("PENEXPORT place format=%s at=%s" % [format, at])
+	_report_buttons.call_deferred()
 
 
 ## CSP's print preview, then its direct printing (_print_image).
