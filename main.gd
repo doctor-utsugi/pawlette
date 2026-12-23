@@ -1613,6 +1613,11 @@ func _point_at(path: String) -> void:
 	if f:
 		f.store_string(path)
 	_retitle(path)
+	var recent: Array = settings.get_value("files", "recent")
+	if path != "" and (recent.is_empty() or recent[0] != path):  # the gallery's Recents
+		recent.erase(path)
+		recent.push_front(path)
+		settings.set_value("files", "recent", recent.slice(0, GalleryPanel.RECENT_MAX))
 
 
 ## The desktop window's name, with a dot while the drawing has changes not saved.
@@ -11549,7 +11554,7 @@ func _run_action(action: String) -> void:
 				_hold_erase_slot = color_slot
 				_choose_slot("clear")
 		"save":
-			_save_thumbnail(true)  # first: a .can carries it inside
+			await _save_thumbnail(true)  # first: a .can carries it inside
 			if _save_file():
 				_toast("Saved", "check")
 		"sync":
@@ -15489,7 +15494,7 @@ func _asks_before_leaving(then: Callable) -> bool:
 	ask.chosen.connect(func(answer: String) -> void:
 		modal = null
 		if answer == "save":
-			_save_thumbnail(true)
+			await _save_thumbnail(true)
 			if not _save_file():
 				return
 		elif answer == "discard":
@@ -15570,7 +15575,7 @@ func _close_tab(k: int) -> void:
 			save_in = float(settings.get_value("files", "autosave_delay"))
 		if answer == "save":
 			if k == tab_index:
-				_save_thumbnail(true)
+				await _save_thumbnail(true)
 				if not _save_file():
 					return
 			else:
@@ -17788,7 +17793,9 @@ func _open_gallery() -> void:
 	if modal:
 		modal.close()
 	_autosave()
-	_save_thumbnail()  # the drawing open shows as it is now
+	await _save_thumbnail(true)  # the drawing open shows as it is now, saved or not
+	if modal is GalleryPanel:
+		return  # opened twice while the picture was drawn
 	_sync_now()
 	var panel := GalleryPanel.new()
 	modal = panel

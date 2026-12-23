@@ -21,6 +21,8 @@ signal add_to_drawing_requested(path: String)  # a picture as a layer of the dra
 
 const CARD := Vector2(210, 250)  # dp
 const PICTURES := ["png", "jpg", "jpeg", "webp"]
+const RECENTS := "recents:"  # not a folder: the drawings last opened or saved, from any place
+const RECENT_MAX := 60
 const SHOWN := ["can", "dgc", "psd", "clip", "ora", "png", "jpg", "jpeg", "webp"]
 const BIG_PICTURE := 60 * 1024 * 1024  # past this a picture's card shows no preview
 const PREVIEW_SIZE := 320
@@ -84,7 +86,7 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	ui_scale = scale
 	settings = s
 	var last: String = settings.get_value("files", "gallery_at")
-	folder = last if places_on() and last != "" and _root_of(last) != "" and DirAccess.dir_exists_absolute(last) else own
+	folder = last if places_on() and last != "" and (last == RECENTS or _root_of(last) != "" and DirAccess.dir_exists_absolute(last)) else own
 	DavSync.events().finished.connect(_on_dav_sync)
 	DavSync.events().progress.connect(_on_dav_progress)
 	DavSync.events().arrived.connect(_on_dav_arrived)
@@ -215,7 +217,7 @@ func _place_named(root: String) -> Dictionary:
 
 ## Shows `path`, a place or a folder inside one.
 func go(path: String) -> void:
-	folder = path if _root_of(path) != "" else own
+	folder = path if path == RECENTS or _root_of(path) != "" else own
 	_leave_choosing()
 	for t in _tools:
 		t.visible = _root_of(folder) == own
@@ -283,6 +285,14 @@ func _fill_places() -> void:
 	head.theme_type_variation = "Caption"
 	_places_box.add_child(head)
 	var root := _root_of(folder)
+	var latest := _button("Recents\nOpened or saved lately", "Gallery_place_recents", _places_box)
+	latest.icon = UiTheme.icon("history")
+	latest.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	latest.toggle_mode = true
+	latest.set_pressed_no_signal(folder == RECENTS)
+	latest.theme_type_variation = "PrimaryButton" if folder == RECENTS else "DialogButton"
+	latest.custom_minimum_size.y = 56 * ui_scale
+	latest.pressed.connect(go.bind(RECENTS))
 	for p: Dictionary in places():
 		var path: String = p["path"]
 		var is_own: bool = p.get("own", false)
@@ -377,8 +387,10 @@ func _fill_crumbs() -> void:
 		c.queue_free()
 	var root := _root_of(folder)
 	var steps := [[root, "Drawings" if not places_on() else _place_named(root).get("name", "")]]
+	if folder == RECENTS:
+		steps = [[RECENTS, "Recents"]]
 	var at := root
-	for part in folder.trim_prefix(root).split("/", false):
+	for part in ([] if folder == RECENTS else folder.trim_prefix(root).split("/", false)):
 		at = at.path_join(part)
 		steps.append([at, part])
 	for k in steps.size():
@@ -400,6 +412,14 @@ func _fill_crumbs() -> void:
 
 func refresh() -> void:
 	var wanted := _search.text.strip_edges().to_lower()
+	if folder == RECENTS:
+		_gen += 1
+		var recent: Array = settings.get_value("files", "recent")
+		var job := {"gen": _gen, "out": []}
+		job["task"] = WorkerThreadPool.add_task(func() -> void: job["out"] = _list_recent(recent, wanted))
+		_lists.append(job)
+		_busy()
+		return
 	var mine := _root_of(folder) == own
 	var p := _place_named(_root_of(folder))
 	if DavSync.is_dav(p):
@@ -423,6 +443,14 @@ func refresh() -> void:
 	job["task"] = WorkerThreadPool.add_task(func() -> void: job["out"] = _list(a))
 	_lists.append(job)
 	_busy()
+
+
+static func _list_recent(recent: Array, wanted: String) -> Array[Dictionary]:
+	var items: Array[Dictionary] = []
+	for path: String in recent:
+		if FileAccess.file_exists(path) and (wanted == "" or wanted in path.get_file().get_basename().to_lower()):
+			items.append({"path": path, "dir": false, "stamp": Document.modified(path), "pending": false})
+	return items
 
 
 ## The folder's cards in order, on a worker: listing and dating a thousand files

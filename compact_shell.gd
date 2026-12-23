@@ -669,11 +669,22 @@ func _input(e: InputEvent) -> void:
 			if absf(by.y) >= absf(by.x) or (not main.layers_drawer_open and by.x > 0.0):
 				_column_press = Vector2.INF  # the list's scroll, or nothing to push shut
 				return
+			if not main.layers_drawer_open and _on_row(_column_press):
+				_column_press = Vector2.INF  # a hidden layer's row swiped left: its peek
+				return
 			_pulling_column = true
 			_release_pressed()
 			_pull_take(_column_press.x)
 		_pull_to(e.position.x)
 		get_viewport().set_input_as_handled()
+
+
+## Whether `at` is on a hidden layer's folded row, whose left swipe is its peek.
+func _on_row(at: Vector2) -> bool:
+	for b: Control in thumbs.get_children():
+		if b.has_meta("peek") and b.is_visible_in_tree() and b.get_global_rect().has_point(at):
+			return true
+	return false
 
 
 ## Whether a press at screen point `at` may turn into a pull of the column.
@@ -840,8 +851,10 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tex.modulate.a = 1.0 if layer.visible else 0.35  # a hidden layer reads faded
 	frame.add_child(tex)
+	b.set_meta("tex", tex)
 	if not layer.visible:
 		var shut := TextureRect.new()
+		b.set_meta("shut", shut)
 		shut.texture = UiTheme.icon("eye-off")
 		shut.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		shut.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -940,7 +953,92 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 			main.picked_layers.clear()
 			main._pick_layer(layer))
 	b.gui_input.connect(main._on_layer_row_input.bind(layer, b))  # held: dragged, or its menu
+	if not open and not layer.visible and layer.kind != "folder":
+		b.set_meta("peek", true)
+		b.gui_input.connect(_peek_input.bind(layer, b))
 	return b
+
+
+var _peek_from := Vector2.INF  # where the finger went down on a folded row
+var _peek_alpha := -1.0  # the hidden layer's own opacity while a peek shows it, else -1
+var _peek_layer: Layer
+var _peek_row: Control  # the row's insides, pulled along with the finger
+var _peek_button: Button
+var _peek_tween: Tween
+
+
+## A hidden layer's folded row pulled left shows the layer for as long as the finger stays
+## down, more the further it goes; let go, and the row springs back as the layer fades out again.
+func _peek_input(e: InputEvent, layer: Layer, row: Button) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed:
+			_peek_from = row.get_global_transform_with_canvas() * e.position
+		else:
+			_peek_from = Vector2.INF
+			if _peek_alpha >= 0.0:
+				row.accept_event()
+				_peek_let_go()
+	elif e is InputEventMouseMotion and _peek_from != Vector2.INF and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		var at: Vector2 = row.get_global_transform_with_canvas() * e.position
+		var dx := maxf(0.0, _peek_from.x - at.x)
+		if _peek_alpha < 0.0:
+			if dx < 14.0 * ui_scale or absf(at.y - _peek_from.y) > dx:
+				return
+			if _peek_tween:
+				_peek_tween.kill()
+				_peek_end()
+			_peek_alpha = layer.opacity
+			_peek_layer = layer
+			_peek_row = row.get_child(0)
+			_peek_button = row
+			var shut: TextureRect = row.get_meta("shut", null)
+			if shut:
+				shut.texture = UiTheme.icon("eye")  # open while it peeks
+				shut.modulate = UiTheme.ACCENT
+			layer.opacity = 0.0
+			layer.visible = true
+			main.layer_press_ms = 0  # not a hold: no drag, no menu
+			main.layer_held = true  # and the release is no tap
+		row.accept_event()
+		var t := clampf((dx - 14.0 * ui_scale) / (110.0 * ui_scale), 0.0, 1.0)
+		layer.opacity = _peek_alpha * ease(t, 0.6)
+		var tex: Control = row.get_meta("tex", null)
+		if tex:
+			tex.modulate.a = lerpf(0.35, 1.0, t)
+		var reach := 18.0 * ui_scale  # a rubber band: the row follows less the further it goes
+		_peek_row.position.x = -reach * (1.0 - exp(-dx / reach))
+
+
+func _peek_let_go() -> void:
+	_peek_tween = create_tween().set_parallel()
+	if is_instance_valid(_peek_row):
+		_peek_tween.tween_property(_peek_row, "position:x", 0.0, 0.55).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	if is_instance_valid(_peek_layer):
+		_peek_tween.tween_property(_peek_layer, "opacity", 0.0, 0.2).set_ease(Tween.EASE_IN)
+	var tex: Control = _peek_button.get_meta("tex", null) if is_instance_valid(_peek_button) else null
+	if tex:
+		_peek_tween.tween_property(tex, "modulate:a", 0.35, 0.2)
+	_peek_tween.chain().tween_callback(_peek_end)
+
+
+## The layer hidden again at its own opacity, the row back in place.
+func _peek_end() -> void:
+	if is_instance_valid(_peek_layer) and _peek_alpha >= 0.0:
+		_peek_layer.visible = false
+		_peek_layer.opacity = _peek_alpha
+	if is_instance_valid(_peek_row):
+		_peek_row.position.x = 0.0
+	if is_instance_valid(_peek_button):
+		var shut: TextureRect = _peek_button.get_meta("shut", null)
+		if shut:
+			shut.texture = UiTheme.icon("eye-off")
+			shut.modulate = UiTheme.DIM
+		var tex: Control = _peek_button.get_meta("tex", null)
+		if tex:
+			tex.modulate.a = 0.35
+	_peek_alpha = -1.0
+	_peek_layer = null
+	_peek_tween = null
 
 
 const KIND_ICONS := {"vector": "spline", "raster": "brush", "frames": "layout-dashboard", "adjust": "sliders-horizontal",

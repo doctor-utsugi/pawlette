@@ -158,6 +158,7 @@ const DEFAULTS := {
 		"dav_servers": [],  # {"url", "user", "id"}; passwords in Dav.KEYS
 		"save_place": "",  # where new drawings go: a place's path, "" for the gallery's own
 		"gallery_at": "",  # the folder the gallery last showed
+		"recent": [],  # the drawings last opened or saved, newest first
 	},
 	"pose": {
 		"library": {},  # the user's 3D poses: name -> {joint: Quaternion}
