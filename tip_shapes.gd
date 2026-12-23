@@ -54,16 +54,16 @@ static func dried(tip: Texture2D, level: int) -> Texture2D:
 
 ## How much paint a bristle holds across a tip, `v` -1..1 edge to edge: uneven, 0..1.
 static func streak(v: float) -> float:
-	return clampf(0.5 + 0.3 * sin(v * 61.0 + 1.3) * sin(v * 23.0) + 0.2 * sin(v * 137.0 + 4.0), 0.0, 1.0)
+	return clampf(0.5 + 0.3 * sin(v * 19.0 + 1.3) * sin(v * 7.0) + 0.17 * sin(v * 37.0 + 4.0) + 0.12 * sin(v * 53.0 + 2.1) * sin(v * 3.0 + 0.7), 0.0, 1.0)
 
 
 ## A flat brush of bristles, narrow along the line (+x) and wide across it, each bristle
-## holding its own share of paint, so dragged it leaves streaks.
+## holding its own share of paint and gaps between some, so dragged it leaves streaks.
 static func _bristles() -> Image:
 	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
 	for y in SIZE:
 		var v := (y + 0.5) / SIZE * 2.0 - 1.0
-		var across := clampf((0.92 - absf(v)) * SIZE * 0.2, 0.0, 1.0) * lerpf(0.55, 1.0, streak(v))
+		var across := clampf((0.92 - absf(v)) * SIZE * 0.2, 0.0, 1.0) * smoothstep(0.06, 0.13, streak(v))  # gaps between bristles
 		for x in SIZE:
 			var u := (x + 0.5) / SIZE * 2.0 - 1.0
 			img.set_pixel(x, y, Color(1, 1, 1, across * clampf((0.3 - absf(u)) * SIZE * 0.15, 0.0, 1.0)))
