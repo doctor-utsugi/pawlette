@@ -4171,6 +4171,8 @@ func _drag_scroll(e: InputEvent) -> bool:
 			_scroll_drag = null
 			_scroll_outer.clear()
 			var under := get_viewport().gui_get_hovered_control()
+			if under is ScrollBar:
+				return false  # its handle is dragged the other way: the bar scrolls itself
 			while under and not under.has_meta("no_drag_scroll"):
 				var sc := under as ScrollContainer
 				if sc and sc.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED and sc.get_v_scroll_bar().max_value > sc.size.y + 1.0:

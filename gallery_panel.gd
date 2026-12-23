@@ -587,15 +587,15 @@ func _busy() -> void:
 ## A scroll bar wide enough to take with a finger or the pen, its handle never shorter
 ## than a fingertip however many pictures there are.
 func _thick_bar(bar: VScrollBar) -> void:
-	bar.custom_minimum_size.x = 26.0 * ui_scale
+	bar.custom_minimum_size.x = 18.0 * ui_scale
 	for state: Array in [["grabber", Color(UiTheme.DIM, 0.7)], ["grabber_highlight", UiTheme.DIM], ["grabber_pressed", UiTheme.ACCENT]]:
 		var box := StyleBoxFlat.new()
 		box.bg_color = state[1]
 		box.set_corner_radius_all(roundi(8 * ui_scale))
-		box.content_margin_left = 12.0 * ui_scale
-		box.content_margin_right = 12.0 * ui_scale
-		box.content_margin_top = 28.0 * ui_scale
-		box.content_margin_bottom = 28.0 * ui_scale
+		box.content_margin_left = 8.0 * ui_scale
+		box.content_margin_right = 8.0 * ui_scale
+		box.content_margin_top = 22.0 * ui_scale
+		box.content_margin_bottom = 22.0 * ui_scale
 		bar.add_theme_stylebox_override(state[0], box)
 	var lane := StyleBoxFlat.new()
 	lane.bg_color = Color(UiTheme.DIM, 0.12)
@@ -907,7 +907,7 @@ func _input(e: InputEvent) -> void:
 		if not _hold.is_empty() and e.position.distance_to(_hold["pos"]) > 16 * ui_scale:
 			_hold = {}
 	elif e is InputEventScreenTouch and e.pressed:
-		var on_list := _scroll.get_global_rect().has_point(e.position)
+		var on_list := _scroll.get_global_rect().has_point(e.position) and not _scroll.get_v_scroll_bar().get_global_rect().has_point(e.position)
 		if absf(_fling) > 100.0 and on_list:
 			_caught_at = now
 		_fling = 0.0
