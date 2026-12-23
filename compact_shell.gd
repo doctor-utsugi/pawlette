@@ -1182,10 +1182,11 @@ func _on_tool(action: String) -> void:
 var _shade_from := Vector2.INF  # where the pen went down on a colour button
 var _shade_steps := 0  # steps taken in this drag: up into light, down into shadow
 var _shade_used := false  # the drag stepped or opened the settings: its release is no tap
+var _shade_picking := false  # dragged out sideways: the eyedropper, not steps
 
 
 ## A colour button dragged up a step lighter, down a step darker, a step every so far;
-## held still, the steps' settings.
+## dragged sideways out over the page, the eyedropper; held still, the steps' settings.
 func _shade_drag(e: InputEvent, slot: String, b: Button) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
@@ -1200,8 +1201,24 @@ func _shade_drag(e: InputEvent, slot: String, b: Button) -> void:
 				main._shade_settings()
 		else:
 			_shade_from = Vector2.INF
+			if _shade_picking:
+				_shade_picking = false
+				b.accept_event()
+				main._drag_pick_end(b.get_global_transform_with_canvas() * e.position)
 	elif e is InputEventMouseMotion and _shade_from != Vector2.INF and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		var at: Vector2 = b.get_global_transform_with_canvas() * e.position
+		if _shade_picking:
+			b.accept_event()
+			main._drag_pick_move(at)
+			return
+		var off := at - _shade_from
+		if _shade_steps == 0 and absf(off.x) > 24.0 * ui_scale and absf(off.x) > absf(off.y):  # sideways, out to the page
+			_shade_picking = true
+			_shade_used = true
+			b.accept_event()
+			main._drag_pick_begin(slot)
+			main._drag_pick_move(at)
+			return
 		var want := int((_shade_from.y - at.y) / (22.0 * ui_scale))
 		if want == _shade_steps:
 			return

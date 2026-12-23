@@ -20,6 +20,7 @@ signal alpha_released(value: float)
 signal fast_wanted  # the Fast palette button
 signal shade_stepped(dir: int)  # -1 a step into shadow, +1 into light
 signal shade_settings  # a step button held
+signal pick_dragged(slot: String, at: Vector2, phase: int)  # a colour button dragged out: 0 begins, 1 moves, 2 lets go
 
 static var approx_axis := "value"  # the approximate palette's rows: "value" (lighter up) or "saturation"
 const APPROX_COLS := 7  # across: the hue, 10 degrees a step either way
@@ -698,8 +699,36 @@ func _slot_button(tip: String, ui_name: String, slot: String) -> Button:
 	b.custom_minimum_size = Vector2(0, 32) * ui_scale
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.set_meta("ui_name", ui_name)
-	b.pressed.connect(func() -> void: slot_chosen.emit(slot))
+	b.pressed.connect(func() -> void:
+		if b.get_meta("picking_done", false):
+			b.set_meta("picking_done", false)
+			return
+		slot_chosen.emit(slot))
+	b.gui_input.connect(_drag_out.bind(b, slot))
 	return b
+
+
+## A colour button dragged further than a tap goes: the eyedropper, until it lets go.
+func _drag_out(e: InputEvent, b: Button, slot: String) -> void:
+	var at: Vector2 = b.get_global_transform_with_canvas() * e.position if e is InputEventMouse else Vector2.ZERO
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed:
+			b.set_meta("down_at", at)
+			b.set_meta("picking", false)
+			b.set_meta("picking_done", false)
+		elif b.get_meta("picking", false):
+			b.set_meta("picking", false)
+			b.set_meta("picking_done", true)
+			b.accept_event()
+			pick_dragged.emit(slot, at, 2)
+	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT and b.has_meta("down_at"):
+		if not b.get_meta("picking", false):
+			if at.distance_to(b.get_meta("down_at")) < 24.0 * ui_scale:
+				return
+			b.set_meta("picking", true)
+			pick_dragged.emit(slot, at, 0)
+		b.accept_event()
+		pick_dragged.emit(slot, at, 1)
 
 
 ## A colour button shows its colour; the one in use, ringed with the accent.

@@ -11097,6 +11097,7 @@ func _fill_at(p: Vector2) -> void:
 	var img := Image.create_from_data(rect.size.x, rect.size.y, false, Image.FORMAT_RGBA8, rgba)
 	var fill := Fill.new()
 	fill.setup(img, Vector2(rect.position))
+	fill.erase = color_slot == "clear"  # the transparent colour fills by erasing, as the pen does
 	_checkpoint()
 	current.strokes.append(fill)
 	current.index.add(fill)
@@ -11136,6 +11137,7 @@ func _lasso_fill(path: PackedVector2Array, enclose: bool) -> void:
 	var rect: Rect2i = got["rect"]
 	var fill := Fill.new()
 	fill.setup(Image.create_from_data(rect.size.x, rect.size.y, false, Image.FORMAT_RGBA8, got["rgba"]), Vector2(rect.position))
+	fill.erase = color_slot == "clear"
 	_checkpoint()
 	current.strokes.append(fill)
 	current.index.add(fill)
@@ -14013,6 +14015,43 @@ func _color_on_screen(at: Vector2) -> Color:
 
 var loupe: EyeLoupe
 var loupe_before := Color.BLACK  # the colour in use as the eyedropper went down, beside the one it takes
+var _drag_pick_was := Color.BLACK  # the colour a pick dragged out of a colour button started from
+
+
+## A colour button dragged out over the page: the eyedropper, the loupe following, and the
+## colour under the pen where it lets go put in that button's slot.
+func _drag_pick(slot: String, at: Vector2, phase: int) -> void:
+	if phase == 0:
+		_drag_pick_begin(slot)
+	elif phase == 1:
+		_drag_pick_move(at)
+	else:
+		_drag_pick_end(at)
+
+
+func _drag_pick_begin(slot: String) -> void:
+	if color_slot != slot:
+		_choose_slot(slot)
+	_drag_pick_was = pen_color
+	_pick_shot = null
+	eyedropping = true  # one screenshot for the whole drag (_screen_for_pick)
+
+
+func _drag_pick_move(at: Vector2) -> void:
+	if canvas_rect.has_point(at):
+		_pick_color_live(_color_on_screen(at))
+
+
+func _drag_pick_end(at: Vector2) -> void:
+	eyedropping = false
+	if canvas_rect.has_point(at):
+		_pick_color(_color_on_screen(at))
+		if loupe:
+			loupe.visible = false
+	else:
+		_pick_color_live(_drag_pick_was)  # let go off the page: nothing taken
+	_pick_shot = null
+	print("PENDRAGPICK %s" % pen_color.to_html(false))
 var pen_is_down := false
 var _sprayed_ms := 0
 var _moved_ms := 0  # when the line last left the place it lingered at (a pen held still still reports)
@@ -25596,6 +25635,7 @@ func _make_color_station() -> ColorStation:
 	st.shade_config = _shade_config
 	st.shade_stepped.connect(_shade_step)
 	st.shade_settings.connect(_shade_settings)
+	st.pick_dragged.connect(_drag_pick)
 	color_stations.append(st)
 	if opacity_slider:
 		st.show_alpha(opacity_slider.value / 100.0)

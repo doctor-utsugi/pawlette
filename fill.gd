@@ -104,6 +104,7 @@ func translated(by: Vector2) -> Stroke:
 	var f := Fill.new()
 	f.setup(image, origin + by)
 	f.replace = replace
+	f.erase = erase
 	f.set_born(born)
 	return f
 
@@ -123,11 +124,15 @@ func transformed(xform: Transform2D) -> Stroke:
 		var f := Fill.new()
 		f.setup(img, Rect2(xform * origin, xform.basis_xform(Vector2(image.get_size()))).abs().position)
 		f.replace = replace
+		f.erase = erase
 		return f
 	var r := Rect2(origin, Vector2(image.get_size()))
 	var quad := PackedVector2Array([xform * r.position, xform * Vector2(r.end.x, r.position.y), xform * r.end,
 			xform * Vector2(r.position.x, r.end.y)])
-	return Fill.warped(image, quad, replace)
+	var f := Fill.warped(image, quad, replace)
+	if f:
+		f.erase = erase
+	return f
 
 
 ## An image laid onto a quadrilateral of the page, as a patch (or null when

@@ -210,7 +210,7 @@ static func _pack_strokes(list: Array) -> Array:
 			strokes.append({"pose": s.pose, "born": s.born})
 			continue
 		if s is Fill:
-			strokes.append({"fill_png": s.png(), "origin": s.origin, "replace": s.replace, "born": s.born,
+			strokes.append({"fill_png": s.png(), "origin": s.origin, "replace": s.replace, "erase": s.erase, "born": s.born,
 					"kept": s.kept, "place": s.place, "tile": s.tile})
 			continue
 		if s is Frame:
@@ -396,6 +396,7 @@ static func _unpack_strokes(list: Array) -> Array[Stroke]:
 			else:
 				fill.setup(img, d["origin"])
 			fill.replace = d.get("replace", false)
+			fill.erase = d.get("erase", false)
 			fill._png = d["fill_png"]  # as read: saved again without encoding it again
 			strokes.append(fill)
 			continue
