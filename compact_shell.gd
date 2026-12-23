@@ -176,7 +176,7 @@ func build(canvas: Node, scale: float) -> void:
 	# shut column's thumbnails were, and a tap meant for one of those must not cost a layer.
 	for spec in [["Duplicate layer", "copy-plus", "C_layer_duplicate", "duplicate_layer"],
 			["Clip to layer below", "paperclip", "C_layer_clip", "clip_layer"], ["Lock layer", "lock", "C_layer_lock", "lock_layer"],
-			["Layer menu", "ellipsis", "C_layer_menu", ""], [], ["Merge down", "merge", "C_layer_merge", "merge_down"],
+			["Layer menu", "ellipsis", "C_layer_menu", ""], [], ["Merge down", "merge-down", "C_layer_merge", "merge_down"],
 			["Delete layer", "trash-2", "C_layer_delete", "delete_layer"]]:
 		if spec.is_empty():
 			var apart := Control.new()

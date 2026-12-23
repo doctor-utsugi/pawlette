@@ -94,6 +94,8 @@ func run_graph(server: String, graph: Dictionary, picture: Image, values: Dictio
 		for k: String in inputs:
 			if inputs[k] is String and fill.has(inputs[k]):
 				inputs[k] = fill[inputs[k]]
+			elif inputs[k] is Array and inputs[k].size() == 2 and inputs[k][0] is String:
+				inputs[k] = [inputs[k][0], int(inputs[k][1])]  # a link: Godot's JSON read its output index as a float
 		filled[id] = node
 	await _queue(filled, "")
 
