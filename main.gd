@@ -10130,10 +10130,15 @@ func _set_blend(mode: String) -> void:
 
 
 func _make_layer(title := "", kind := "vector") -> Layer:
+	var pattern: String = {"raster": "Raster %d", "frames": "Panels %d", "adjust": "Adjust %d", "pose": "3D pose %d", "folder": "Folder %d",
+			"fill": "Fill %d", "gradient": "Gradient %d", "image": "Image %d"}.get(kind, "Layer %d")
+	var taken := {}
+	for l: Layer in layers:
+		taken[l.title] = true
 	layers_made += 1
-	var fallback: String = ({"raster": "Raster %d", "frames": "Panels %d", "adjust": "Adjust %d", "pose": "3D pose %d", "folder": "Folder %d",
-			"fill": "Fill %d", "gradient": "Gradient %d", "image": "Image %d"}.get(kind, "Layer %d")) % layers_made
-	return Layer.new(title if title != "" else fallback, view.page_size, kind)
+	while title == "" and taken.has(pattern % layers_made):  # a drawing opened brings its own numbers
+		layers_made += 1
+	return Layer.new(title if title != "" else pattern % layers_made, view.page_size, kind)
 
 
 func _insert_layer(layer: Layer, at: int) -> void:
