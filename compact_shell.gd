@@ -118,7 +118,7 @@ func build(canvas: Node, scale: float) -> void:
 	card.shadow_size = roundi(6 * scale)
 	hint_box.add_theme_stylebox_override("panel", card)
 	hint_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_box.z_index = 50  # over the bars and their options
+	hint_box.z_index = 50  # over the bars and their options (_process lowers it under a window)
 	hint_box.visible = false
 	hint = Label.new()
 	hint.theme_type_variation = "Caption"
@@ -358,6 +358,9 @@ func assign_to_bar(sub: Brush, from: Vector2) -> void:
 ## setting names, in its order (Settings > Interface edits it).
 func _process(_delta: float) -> void:
 	_refresh_opts()
+	var over := 0 if is_instance_valid(main.modal) else 50  # over the bars, under a window (the gallery, say)
+	if hint_box.z_index != over:
+		hint_box.z_index = over
 	var lit := _lit_entry()  # a brush picked in the drawer moves the light between the pen and its own entry
 	if lit != _lit_was:
 		_light_tools()
