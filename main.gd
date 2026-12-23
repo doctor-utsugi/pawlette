@@ -11937,7 +11937,9 @@ func _run_plugin(key: String) -> void:
 		_ask_layer_or_page(action, func(chosen: Dictionary) -> void: _ask_cloud(plugin, chosen))
 		return
 	if plugin["engine"] == "local_ai":
-		if action["kind"] == "graph":
+		if action["kind"] == "graph" and action["input"] == "selection":
+			_run_graph(plugin, action)
+		elif action["kind"] == "graph":
 			_ask_layer_or_page(action, func(chosen: Dictionary) -> void: _run_graph(plugin, chosen))
 		elif action["kind"] == "erase":
 			_erase_selected(plugin, action)
@@ -12302,7 +12304,7 @@ func _ask_layer_or_page(action: Dictionary, then: Callable) -> void:
 	_report_buttons.call_deferred()
 
 
-## A plugin's ComfyUI graph on the current layer or the page, the canvas blocked while it works.
+## A plugin's ComfyUI graph on the current layer, the page or the selection, the canvas blocked while it works.
 func _run_graph(plugin: Dictionary, action: Dictionary) -> void:
 	var params: Dictionary = action.get("params", {})
 	var graph: Variant = JSON.parse_string(FileAccess.get_file_as_string(str(plugin["dir"]).path_join(str(params["graph"]))))
@@ -12312,7 +12314,21 @@ func _run_graph(plugin: Dictionary, action: Dictionary) -> void:
 	var source := current
 	var at := Vector2i.ZERO
 	var input: Image
-	if action["input"] == "page":
+	var page := _page_i()
+	var soft := PackedByteArray()  # with a selection: how much of the result each pixel of `input` keeps
+	if action["input"] == "selection":
+		if not selection.has():
+			_set_tool(Tool.MARQUEE)
+			_warn("Select the part to improve first",
+					"The Selection tool is on: go round what should be improved with the lasso or paint it with the selection pen, then choose %s again." % action["name"])
+			return
+		var pad := maxi(96, maxi(selection.rect.size.x, selection.rect.size.y) / 2)  # what is round it, for the model to see what it is
+		var box := selection.rect.grow(pad).intersection(Rect2i(Vector2i.ZERO, page))
+		input = (await _render_page(true, view.paper_shown)).get_region(box)
+		input.convert(Image.FORMAT_RGBA8)
+		at = box.position
+		soft = _feathered(selection.mask, box, page.x)
+	elif action["input"] == "page":
 		input = await _render_page(true, view.paper_shown)
 		input.convert(Image.FORMAT_RGBA8)
 	else:
@@ -12342,6 +12358,13 @@ func _run_graph(plugin: Dictionary, action: Dictionary) -> void:
 		result.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
 		if doc_path != asked_in:
 			_hint("The drawing it was for is no longer open: the picture was dropped")
+		elif action["input"] == "selection":
+			if not layers.has(source) or _page_i() != page:
+				_hint("The drawing it was for has changed: the picture was dropped")
+				return
+			var kept := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8,
+					Masks.masked(result.get_data(), Rect2i(Vector2i.ZERO, size), soft, size.x, false))
+			_lay_redrawn(kept, Rect2i(at, size), PackedByteArray(), source, str(action["name"]), "Improved")
 		elif action["input"] == "page":
 			_lay_cloud_page(result)
 		else:
@@ -12356,6 +12379,19 @@ func _run_graph(plugin: Dictionary, action: Dictionary) -> void:
 	print("PENPLUGIN graph %s size=%dx%d" % [action["id"], size.x, size.y])
 	service.run_graph(server, graph, input, {"$prompt": str(params.get("prompt", "")), "$negative": str(params.get("negative", "")),
 			"$denoise": float(params.get("denoise", 0.6))})
+
+
+## The page-wide `mask` cut to `box`, its edge softened a few pixels so a result kept by it
+## shows no seam.
+func _feathered(mask: PackedByteArray, box: Rect2i, page_w: int) -> PackedByteArray:
+	var cut := PackedByteArray()
+	for y in range(box.position.y, box.end.y):
+		cut.append_array(mask.slice(y * page_w + box.position.x, y * page_w + box.end.x))
+	var img := Image.create_from_data(box.size.x, box.size.y, false, Image.FORMAT_L8, cut)
+	var k := clampi(mini(box.size.x, box.size.y) / 60, 2, 8)
+	img.resize(maxi(1, box.size.x / k), maxi(1, box.size.y / k), Image.INTERPOLATE_BILINEAR)
+	img.resize(box.size.x, box.size.y, Image.INTERPOLATE_BILINEAR)
+	return img.get_data()
 
 
 ## Only the selected pixels, on a layer above the one that was current.

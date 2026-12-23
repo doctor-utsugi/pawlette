@@ -55,9 +55,9 @@ static func _engine_ok(m: Dictionary) -> bool:
 		return not m["actions"].is_empty() and m["actions"].all(func(x: Variant) -> bool:
 				if not (x is Dictionary and safe_id(str(x.get("id", ""))) and x.get("name") is String):
 					return false
-				if x.get("kind") == "graph":  # a ComfyUI graph the plugin brings, run on a layer or the page
+				if x.get("kind") == "graph":  # a ComfyUI graph the plugin brings, run on a layer, the page or the selection
 					var graph := str(x.get("params", {}).get("graph", ""))
-					return x.get("input") in ["layer", "page"] and graph.ends_with(".json") and graph in m["files"]
+					return x.get("input") in ["layer", "page", "selection"] and graph.ends_with(".json") and graph in m["files"]
 				return x.get("input") == "selection" and (x.get("kind") == "redraw" or (x.get("kind") == "erase" and has_model)))
 	if m["engine"] == "line_art":  # takes over Extract line art's reading of the picture
 		var lines: Variant = m.get("model")
