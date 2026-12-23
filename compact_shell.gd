@@ -1100,14 +1100,21 @@ func _pose_layer_menu(layer: Layer, from: Button) -> void:
 	_pose_popup.popup()
 
 
+var _add_hidden_ms := -1000
+
+
 ## The new layer button: which kind, as a short menu under it.
 func _add_layer_menu(from: Button) -> void:
+	if _add_popup and (_add_popup.visible or Time.get_ticks_msec() - _add_hidden_ms < 300):
+		_add_popup.hide()  # a second tap on + closes it: the tap outside already did, don't reopen
+		return
 	if _add_popup == null:
 		_add_popup = PopupMenu.new()
 		_add_popup.add_theme_constant_override("icon_max_width", roundi(28 * ui_scale))
 		_add_popup.add_theme_constant_override("v_separation", roundi(24 * ui_scale))  # finger-sized rows
 		_add_popup.add_theme_constant_override("h_separation", roundi(14 * ui_scale))
 		add_child(_add_popup)
+		_add_popup.popup_hide.connect(func() -> void: _add_hidden_ms = Time.get_ticks_msec())
 		var kinds := [["Raster", "brush", main._menu_command.bind("@raster")], ["Vector", "spline", main._menu_command.bind("add_layer")],
 				["3D reference", "person-standing", main._new_pose_layer], ["Panel", "layout-dashboard", main._add_frames_layer],
 				["Adjustment", "sliders-horizontal", main._add_adjust_layer], ["Fill", "paint-bucket", main._run_action.bind("add_fill_layer")],
