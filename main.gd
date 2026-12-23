@@ -7065,6 +7065,70 @@ func _pick_latest() -> void:
 
 
 
+# --- Shadow and light steps ------------------------------------------------------------------
+
+## The colour in use a step into shadow (-1) or light (+1), the hue turning (ShadeStep).
+func _shade_step(dir: int) -> void:
+	if color_slot == "clear":
+		return
+	var c := ShadeStep.step(pen_color, dir, _shade_config())
+	_pick_color(c)
+	_hint("Shadow step" if dir < 0 else "Light step")
+	print("PENSHADESTEP dir=%d color=%s" % [dir, c.to_html(false)])
+
+
+func _shade_config() -> Dictionary:
+	var cfg := {}
+	for k: String in Settings.DEFAULTS["shade"]:
+		cfg[k] = float(settings.get_value("shade", k))
+	return cfg
+
+
+## How big a step is and where its hue turns, with the steps either side of the colour in use
+## to look at as it is set, and to take with a tap.
+func _shade_settings() -> void:
+	var was := _shade_config()
+	var ramp := HBoxContainer.new()
+	ramp.add_theme_constant_override("separation", roundi(3 * ui_scale))
+	var fill := func() -> void:
+		for child in ramp.get_children():
+			child.queue_free()
+		var steps := ShadeStep.ramp(pen_color, 5, _shade_config())
+		for k in steps.size():
+			var b := Button.new()
+			b.focus_mode = Control.FOCUS_NONE
+			b.custom_minimum_size = Vector2(0, 34 if k == 5 else 26) * ui_scale
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			b.set_meta("ui_name", "Shade_ramp_%d" % (k - 5))
+			var box := StyleBoxFlat.new()
+			box.bg_color = steps[k]
+			box.set_corner_radius_all(roundi(4 * ui_scale))
+			if k == 5:
+				box.border_color = UiTheme.ACCENT
+				box.set_border_width_all(roundi(2 * ui_scale))
+			for state in ["normal", "hover", "pressed"]:
+				b.add_theme_stylebox_override(state, box)
+			var c: Color = steps[k]
+			b.pressed.connect(func() -> void: _pick_color(c))
+			ramp.add_child(b)
+	fill.call()
+	var put := func(key: String, v: float) -> void:
+		settings.set_value("shade", key, v)
+		fill.call()
+		_show_colors()
+	_sliders("Shadow and light steps", [
+		["Step", "Shade_step", 2.0, 20.0, was["step"] * 100.0, " %", func(v: float) -> void: put.call("step", v / 100.0)],
+		["Hue turn", "Shade_hue", 0.0, 30.0, was["hue"], "°", func(v: float) -> void: put.call("hue", v)],
+		["Saturation", "Shade_saturation", 0.0, 15.0, was["saturation"] * 100.0, " %", func(v: float) -> void: put.call("saturation", v / 100.0)],
+		["Shadow hue", "Shade_shadow_hue", 0.0, 360.0, was["shadow_hue"], "°", func(v: float) -> void: put.call("shadow_hue", v)],
+		["Light hue", "Shade_light_hue", 0.0, 360.0, was["light_hue"], "°", func(v: float) -> void: put.call("light_hue", v)],
+	], func() -> void:
+		for k: String in was:
+			settings.set_value("shade", k, was[k])
+		_show_colors(), Callable(), ramp)
+
+
 # --- The quick swatches: six across, as many rows as the user wants -------------------------
 
 const QUICK_COLORS := [
@@ -14117,7 +14181,7 @@ func _pick_undo_steps() -> void:
 		_hint("Undo goes back %d steps" % v))
 
 
-func _sliders(title: String, rows: Array, undo: Callable, after := Callable()) -> void:
+func _sliders(title: String, rows: Array, undo: Callable, after := Callable(), extra: Control = null) -> void:
 	if modal:
 		modal.close()
 	var panel := SlidersPanel.new()
@@ -14128,7 +14192,7 @@ func _sliders(title: String, rows: Array, undo: Callable, after := Callable()) -
 		if after.is_valid():
 			after.call())
 	var host: AuxPanel = pose_shell.aux if pose_shell and pose_shell.aux and pose_shell.aux.is_visible_in_tree() else null
-	panel.open(ui_scale, title, rows, undo, host)
+	panel.open(ui_scale, title, rows, undo, host, extra)
 	_report_buttons.call_deferred()
 
 
@@ -25529,6 +25593,9 @@ func _make_color_station() -> ColorStation:
 	st.slot_chosen.connect(_choose_slot)
 	st.swapped.connect(_swap_colors)
 	st.live_picked.connect(_pick_color_live)
+	st.shade_config = _shade_config
+	st.shade_stepped.connect(_shade_step)
+	st.shade_settings.connect(_shade_settings)
 	color_stations.append(st)
 	if opacity_slider:
 		st.show_alpha(opacity_slider.value / 100.0)

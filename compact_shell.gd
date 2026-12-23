@@ -92,6 +92,8 @@ func build(canvas: Node, scale: float) -> void:
 		b.tooltip_text = {"main": "Main colour", "sub": "Sub colour", "clear": "Transparent colour"}[slot]
 		b.set_meta("ui_name", "Slot_" + slot)
 		b.pressed.connect(_on_slot.bind(slot))
+		if slot != "clear":
+			b.gui_input.connect(_shade_drag.bind(slot, b))
 		b.mouse_entered.connect(func() -> void: main._hint_name(b.tooltip_text))
 		color_box.add_child(b)
 		_slot_buttons[slot] = b
@@ -1177,7 +1179,50 @@ func _on_tool(action: String) -> void:
 	refresh_state()
 
 
+var _shade_from := Vector2.INF  # where the pen went down on a colour button
+var _shade_steps := 0  # steps taken in this drag: up into light, down into shadow
+var _shade_used := false  # the drag stepped or opened the settings: its release is no tap
+
+
+## A colour button dragged up a step lighter, down a step darker, a step every so far;
+## held still, the steps' settings.
+func _shade_drag(e: InputEvent, slot: String, b: Button) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed:
+			_shade_from = b.get_global_transform_with_canvas() * e.position
+			_shade_steps = 0
+			_shade_used = false
+			var from := _shade_from
+			await get_tree().create_timer(0.5).timeout
+			if _shade_from == from and _shade_steps == 0 and get_global_mouse_position().distance_to(from) < 10.0 * ui_scale:
+				_shade_used = true
+				_shade_from = Vector2.INF
+				main._shade_settings()
+		else:
+			_shade_from = Vector2.INF
+	elif e is InputEventMouseMotion and _shade_from != Vector2.INF and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		var at: Vector2 = b.get_global_transform_with_canvas() * e.position
+		var want := int((_shade_from.y - at.y) / (22.0 * ui_scale))
+		if want == _shade_steps:
+			return
+		b.accept_event()
+		if main.color_slot != slot:
+			main._choose_slot(slot)
+		while _shade_steps != want:
+			var dir := 1 if want > _shade_steps else -1
+			main._shade_step(dir)
+			_shade_steps += dir
+		_shade_used = true
+		var pulse := b.create_tween()  # a beat on each step
+		b.pivot_offset = b.size * 0.5
+		pulse.tween_property(b, "scale", Vector2(1.18, 1.18), 0.06)
+		pulse.tween_property(b, "scale", Vector2.ONE, 0.1)
+
+
 func _on_slot(slot: String) -> void:
+	if _shade_used:
+		_shade_used = false
+		return
 	if main.color_slot == slot and slot != "clear":
 		main._toggle_color_popover()  # the colour in use again: the wheel
 	else:

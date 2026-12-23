@@ -18,6 +18,8 @@ signal folded  # the exact values shown or put away: the dock's height changed
 signal alpha_changed(value: float)  # the Alpha slider moved: 0..1 (main makes it the brush's opacity)
 signal alpha_released(value: float)
 signal fast_wanted  # the Fast palette button
+signal shade_stepped(dir: int)  # -1 a step into shadow, +1 into light
+signal shade_settings  # a step button held
 
 static var approx_axis := "value"  # the approximate palette's rows: "value" (lighter up) or "saturation"
 const APPROX_COLS := 7  # across: the hue, 10 degrees a step either way
@@ -67,6 +69,8 @@ var collapsed := false  # only the two colours showing (set_collapsed)
 var _was_shown := {}
 var _wheel_side := 150.0
 var _quiet := false
+var _shade_b: Array[Button] = []
+var shade_config := Callable()  # the "shade" settings as a Dictionary, for the step buttons' colours
 
 
 func build(scale: float) -> void:
@@ -90,6 +94,18 @@ func build(scale: float) -> void:
 	_clear_b.toggle_mode = true
 	_clear_b.pressed.connect(func() -> void: slot_chosen.emit("clear"))
 	top.add_child(_clear_b)
+	for dir in [-1, 1]:  # a step into shadow and into light, each showing the colour it gives
+		var b := Button.new()
+		b.icon = UiTheme.icon("chevron-down" if dir < 0 else "chevron-up")
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.tooltip_text = "Shadow step (hold: settings)" if dir < 0 else "Light step (hold: settings)"
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(26, 32) * scale
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.set_meta("ui_name", "Shade_down" if dir < 0 else "Shade_up")
+		_hold_or_tap(b, func() -> void: shade_stepped.emit(dir), func() -> void: shade_settings.emit())
+		top.add_child(b)
+		_shade_b.append(b)
 	_hex = LineEdit.new()
 	_hex.placeholder_text = "#rrggbb"
 	_hex.set_meta("ui_name", "Color_hex")
@@ -473,6 +489,28 @@ func show_slots(main: Color, sub: Color, slot: String) -> void:
 	_paint_slot(_main_b, main, slot == "main")
 	_paint_slot(_sub_b, sub, slot == "sub")
 	_clear_b.set_pressed_no_signal(slot == "clear")
+	var c := sub if slot == "sub" else main
+	for k in _shade_b.size():
+		var b: Button = _shade_b[k]
+		b.disabled = slot == "clear" or not shade_config.is_valid()
+		var next := ShadeStep.step(c, -1 if k == 0 else 1, shade_config.call()) if not b.disabled else UiTheme.EDGE
+		_paint_slot(b, next, false)
+		b.add_theme_color_override("icon_normal_color", Color.WHITE if next.get_luminance() < 0.55 else Color.BLACK)
+
+
+## A tap does `tap`; held still for half a second, `hold` instead (and the release does nothing).
+func _hold_or_tap(b: Button, tap: Callable, hold: Callable) -> void:
+	b.button_down.connect(func() -> void:
+		b.set_meta("down_ms", Time.get_ticks_msec())
+		var at: int = b.get_meta("down_ms")
+		await get_tree().create_timer(0.5).timeout
+		if is_instance_valid(b) and b.button_pressed and b.get_meta("down_ms", 0) == at:
+			b.set_meta("down_ms", -1)
+			hold.call())
+	b.pressed.connect(func() -> void:
+		if b.get_meta("down_ms", 0) != -1:
+			tap.call()
+		b.set_meta("down_ms", 0))
 
 
 ## A colour put to use joins the recent ones (once, newest first).

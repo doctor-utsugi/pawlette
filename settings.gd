@@ -68,6 +68,14 @@ const DEFAULTS := {
 		"alt_shift": "none",
 		"shift": "none",
 	},
+	# The shadow and light steps on the colour in use (ShadeStep).
+	"shade": {
+		"step": 0.07,
+		"hue": 8.0,
+		"saturation": 0.04,
+		"shadow_hue": 265.0,
+		"light_hue": 60.0,
+	},
 	"pen": {
 		"layer_color": true,  # each layer keeps the colours and opacity last used on it
 		"layer_brush": true,  # and the brush and its size

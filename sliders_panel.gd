@@ -12,8 +12,8 @@ var _host: AuxPanel
 
 
 ## `rows`: [label, ui name, least, most, now, suffix, set(value)]; `undo` restores the opening values.
-## With `host`, the sliders open as a page of that tool column instead of a sheet.
-func open(scale: float, title: String, rows: Array, undo: Callable, host: AuxPanel = null) -> void:
+## With `host`, the sliders open as a page of that tool column instead of a sheet; `extra` goes under them.
+func open(scale: float, title: String, rows: Array, undo: Callable, host: AuxPanel = null, extra: Control = null) -> void:
 	_undo = undo
 	_host = host
 	position = Vector2.ZERO
@@ -45,6 +45,8 @@ func open(scale: float, title: String, rows: Array, undo: Callable, host: AuxPan
 		s.set_meta("ui_name", r[1])
 		s.value_changed.connect(r[6])
 		box.add_child(s)
+	if extra:
+		box.add_child(extra)
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	for b in [["Done", "check", "Sliders_done", close], ["Cancel", "x", "Sliders_cancel", func() -> void:
