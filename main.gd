@@ -12356,6 +12356,9 @@ func _run_graph(plugin: Dictionary, action: Dictionary) -> void:
 			_warn("%s failed" % action["name"], error)
 			return
 		result.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
+		if params.get("as_lines", false):  # black lines on white back as lines on nothing, like Brightness to opacity
+			result.convert(Image.FORMAT_RGBA8)
+			result = Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, Ops.brightness_to_opacity(result.get_data(), Color.BLACK))
 		if doc_path != asked_in:
 			_hint("The drawing it was for is no longer open: the picture was dropped")
 		elif action["input"] == "selection":
