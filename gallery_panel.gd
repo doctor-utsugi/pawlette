@@ -172,6 +172,7 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	_note = VBoxContainer.new()
 	column.add_child(_note)
 	_scroll = ScrollContainer.new()
+	_scroll.set_meta("scroll_thumb", true)  # a real bar to grab, not the thin pill other lists get
 	_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_ALL
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -608,7 +609,7 @@ func _layout() -> void:
 	if _pane == null:
 		return
 	var sep := 14.0 * ui_scale
-	var width := _scroll.size.x - 10.0 * ui_scale
+	var width := _scroll.size.x - _scroll.get_v_scroll_bar().get_combined_minimum_size().x - 10.0 * ui_scale
 	var cols := maxi(2, int(width / ((CARD.x + 14.0) * ui_scale)))
 	var card_w := (width - sep * (cols - 1)) / cols
 	var card_h := CARD.y * ui_scale
