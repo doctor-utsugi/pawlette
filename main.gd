@@ -567,6 +567,7 @@ var _line_map_key := []  # what it was built from (_line_map_source); empty: bui
 var _line_map_version := 0  # counts changes to the walls' source the key cannot see
 var _line_map_timer: Timer  # builds it again once the changes stop (undo held down, say)
 var colour_lines_button: Button  # its choice in the pen's drawer
+var alpha_lock_button: Button  # the current layer's lock transparency, in the pen's drawer
 ## The pixels being transformed: {"layer", "image", "quad", "grab", "from"}; empty when not.
 var pixel_xform := {}
 var xform_distort: Button  # on: a dragged corner moves alone (Ctrl does the same)
@@ -3392,6 +3393,12 @@ func _build_rail() -> void:
 	colour_lines_button.tooltip_text = "The layer whose lines the colouring brush keeps inside"
 	colour_lines_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	colour_lines_button.visible = false
+	alpha_lock_button = _button("Keep to paint (lock transparency)", _toggle_alpha_lock, taper_box, "Pen_alpha_lock")
+	alpha_lock_button.tooltip_text = "Paint only where the layer already has paint"
+	alpha_lock_button.toggle_mode = true
+	alpha_lock_button.icon = UiTheme.icon("lock")
+	alpha_lock_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	alpha_lock_button.visible = false
 	_gap(box)
 
 	selection_box = VBoxContainer.new()
@@ -10021,6 +10028,7 @@ func _layer_notes(layer: Layer) -> String:
 
 ## Rebuilds the list, top layer first; the current one is marked.
 func _refresh_layers() -> void:
+	_refresh_alpha_lock_button()
 	if posing and (current.kind != "pose" or current.pose() == null):
 		_exit_pose_mode.call_deferred()  # another layer picked in the dock, or the 3D one deleted
 	for c in layer_list.get_children():
@@ -26729,6 +26737,7 @@ func _refresh_colour_lines_button() -> void:
 			colour_lines_button.reparent(home, false)
 		colour_lines_button.visible = (tool == Tool.PEN and pen_paint.inside_lines) or tool == Tool.FILL
 		colour_lines_button.text = "Lines: " + colour_lines_name()
+	_refresh_alpha_lock_button()
 	if compact:
 		compact._opts_key = "-"
 	_prepare_line_map.call_deferred()  # the colouring brush picked: its walls get ready meanwhile
@@ -27287,7 +27296,15 @@ func _toggle_alpha_lock() -> void:
 	current.alpha_lock = not current.alpha_lock
 	clip_before.erase(current)
 	_refresh_layers()
+	_hint("Paint stays on what is already painted" if current.alpha_lock else "Transparency unlocked")
 	_log_op("alpha_lock")
+
+
+## Shown with the pen on a raster layer, where the lock takes effect, and pressed as the layer has it.
+func _refresh_alpha_lock_button() -> void:
+	if alpha_lock_button and current:
+		alpha_lock_button.visible = tool == Tool.PEN and current.kind == "raster"
+		alpha_lock_button.set_pressed_no_signal(current.alpha_lock)
 
 
 func _toggle_reference() -> void:

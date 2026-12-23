@@ -384,9 +384,13 @@ func _opts() -> Array:
 		if main.current.kind != "raster":
 			for k in [["Erase what it touches", "eraser", "area"], ["Erase up to crossing lines", "scissors", "crossing"], ["Erase whole lines", "trash-2", "whole"]]:
 				o.append([k[0], k[1], "C_erase_" + k[2], _erase_mode.bind(k[2]), int(main.eraser_mode == k[2])])
-	elif tl == main.Tool.PEN and main.pen_paint.inside_lines:
-		o.append(["The layer whose lines the colouring brush keeps inside", "layers", "C_colour_lines", main._pick_colour_lines, -1,
-				"Lines: " + main.colour_lines_name()])
+	elif tl == main.Tool.PEN:
+		if main.pen_paint.inside_lines:
+			o.append(["The layer whose lines the colouring brush keeps inside", "layers", "C_colour_lines", main._pick_colour_lines, -1,
+					"Lines: " + main.colour_lines_name()])
+		if main.current.kind == "raster":
+			o.append(["Lock transparency: paint only where the layer already has paint", "lock", "C_alpha_lock",
+					main._toggle_alpha_lock, int(main.current.alpha_lock), "Keep to paint"])
 	elif tl == main.Tool.FILL:
 		for k in [["Bucket", "paint-bucket", "bucket"], ["Enclose and fill", "square-dashed-mouse-pointer", "enclose"],
 				["Paint the gaps left unpainted", "brush", "unpainted"], ["Lasso fill", "lasso", "lasso"]]:
