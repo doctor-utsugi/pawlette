@@ -1,10 +1,10 @@
 class_name AiPanel
 extends Control
 
-## What goes to the image service, asked before each send: which one, its model, the user's
-## own key and the words.
+## A cloud plugin's setup, from the Plugins window: which service, its model, the user's own
+## key and the words for each of its actions. Its actions then run without asking.
 
-signal sent(provider: String, model: String, key: String, prompt: String)
+signal saved
 signal closed
 
 var _provider := "gemini"
@@ -12,11 +12,17 @@ var _models := {}  # provider -> the plugin's suggested model
 var _service: Button
 var _model: LineEdit
 var _key: LineEdit
-var _prompt: TextEdit
+var _prompts := {}  # action name -> its words
 var _notice: Label
 
 
-func open(title: String, providers: Dictionary, prompt: String, ui_scale: float) -> void:
+## Whether a cloud action can run without asking: a service, model and key are kept.
+static func ready_to_send() -> bool:
+	var provider := AiImage.kept("provider", "gemini")
+	return AiImage.kept("model:" + provider, "") != "" and AiImage.kept("key:" + provider, "") != ""
+
+
+func open(title: String, providers: Dictionary, actions: Array, ui_scale: float) -> void:
 	for p: String in AiImage.PROVIDERS:
 		_models[p] = str(providers.get(p, {}).get("model", ""))
 	_provider = AiImage.kept("provider", "gemini")
@@ -47,12 +53,18 @@ func open(title: String, providers: Dictionary, prompt: String, ui_scale: float)
 	_model = _field(box, "Model", "Ai_model", ui_scale)
 	_key = _field(box, "Your API key", "Ai_key", ui_scale)
 	_key.secret = true
-	_prompt = TextEdit.new()
-	_prompt.text = AiImage.kept("prompt:" + title, prompt)
-	_prompt.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_prompt.custom_minimum_size.y = 110 * ui_scale
-	_prompt.set_meta("ui_name", "Ai_prompt")
-	box.add_child(_prompt)
+	for a: Dictionary in actions:
+		var said := Label.new()
+		said.text = str(a["name"])
+		said.theme_type_variation = "Caption"
+		box.add_child(said)
+		var words := TextEdit.new()
+		words.text = AiImage.kept("prompt:" + str(a["name"]), str(a.get("params", {}).get("prompt", "")))
+		words.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+		words.custom_minimum_size.y = 90 * ui_scale
+		words.set_meta("ui_name", "Ai_prompt_" + str(a["name"]).replace(" ", "_"))
+		box.add_child(words)
+		_prompts[str(a["name"])] = words
 	_notice = Label.new()
 	_notice.theme_type_variation = "Caption"
 	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -60,7 +72,7 @@ func open(title: String, providers: Dictionary, prompt: String, ui_scale: float)
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	_button(row, "Cancel", "Ai_cancel", close).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(row, "Send", "Ai_send", func() -> void: _send(title)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(row, "Save", "Ai_save", _save).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_show_provider(_provider)
 	await get_tree().process_frame
 	panel.reset_size()
@@ -95,15 +107,17 @@ func _show_provider(id: String) -> void:
 	_notice.text = "Your picture is sent to this company, which may charge your account. Your key stays on this device and goes only to them."
 
 
-func _send(title: String) -> void:
+func _save() -> void:
 	var model := _model.text.strip_edges()
 	var key := _key.text.strip_edges()
-	var prompt := _prompt.text.strip_edges()
-	if model == "" or key == "" or prompt == "":
-		_notice.text = "A model, your API key and a prompt are all needed."
+	if model == "" or key == "":
+		_notice.text = "A model and your API key are both needed."
 		return
-	AiImage.keep({"provider": _provider, "model:" + _provider: model, "key:" + _provider: key, "prompt:" + title: prompt})
-	sent.emit(_provider, model, key, prompt)
+	var keep := {"provider": _provider, "model:" + _provider: model, "key:" + _provider: key}
+	for name: String in _prompts:
+		keep["prompt:" + name] = (_prompts[name] as TextEdit).text.strip_edges()
+	AiImage.keep(keep)
+	saved.emit()
 	close()
 
 

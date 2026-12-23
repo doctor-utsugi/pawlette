@@ -10,6 +10,12 @@ const SETTINGS := "user://ai_image.cfg"  # the keys: on this device only, never 
 const PROVIDERS := {"gemini": "Google Gemini", "openai": "OpenAI"}
 const COMPANY := {"gemini": "Google", "openai": "OpenAI"}
 const LONGEST := 2048  # px of the side sent
+const SAFETY_OFF := [  # Gemini's adjustable filters at their loosest; its fixed ones still apply
+	{"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "OFF"},
+	{"category": "HARM_CATEGORY_HARASSMENT", "threshold": "OFF"},
+	{"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "OFF"},
+	{"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "OFF"},
+	{"category": "HARM_CATEGORY_CIVIC_INTEGRITY", "threshold": "OFF"}]
 
 var _http: HTTPRequest
 var _provider := ""
@@ -49,7 +55,8 @@ func send(provider: String, model: String, key: String, prompt: String, picture:
 	var err: Error
 	if provider == "gemini":
 		var body := {"contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/png", "data": Marshalls.raw_to_base64(png)}}]}],
-				"generationConfig": {"responseModalities": ["IMAGE"]}}
+				"generationConfig": {"responseModalities": ["IMAGE"]},
+				"safetySettings": SAFETY_OFF}
 		err = _http.request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % model.uri_encode(),
 				PackedStringArray(["Content-Type: application/json", "x-goog-api-key: " + key]), HTTPClient.METHOD_POST, JSON.stringify(body))
 	elif provider == "openai":
@@ -82,16 +89,22 @@ func _on_reply(result: int, code: int, _headers: PackedStringArray, body: Packed
 		done.emit(null, "%s says: %s" % [COMPANY[_provider], str(said.get("message", code)).left(200) if said is Dictionary else str(code)])
 		return
 	var data := ""
+	var why := ""  # the service's own reason when no picture comes
 	if _provider == "openai":
 		var items: Array = reply.get("data", [])
 		if not items.is_empty():
 			data = str(items[0].get("b64_json", ""))
 	else:
+		why = str(reply.get("promptFeedback", {}).get("blockReason", ""))
 		for candidate: Dictionary in reply.get("candidates", []):
+			if str(candidate.get("finishReason", "STOP")) != "STOP":
+				why = str(candidate.get("finishReason"))
 			for part: Dictionary in candidate.get("content", {}).get("parts", []):
 				var inline: Dictionary = part.get("inlineData", part.get("inline_data", {}))
 				if not inline.is_empty():
 					data = str(inline.get("data", ""))
+				elif part.has("text") and why == "":
+					why = str(part["text"]).left(160)
 	var bytes := Marshalls.base64_to_raw(data) if data != "" else PackedByteArray()
 	var image := Image.new()
 	var read := ERR_PARSE_ERROR
@@ -102,7 +115,7 @@ func _on_reply(result: int, code: int, _headers: PackedStringArray, body: Packed
 	elif bytes.size() > 12:
 		read = image.load_webp_from_buffer(bytes)
 	if read != OK:
-		done.emit(null, "%s sent no picture back" % COMPANY[_provider])
+		done.emit(null, "%s sent no picture back%s" % [COMPANY[_provider], (": " + why) if why != "" else ""])
 		return
 	image.convert(Image.FORMAT_RGBA8)
 	done.emit(image, "")

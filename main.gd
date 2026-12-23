@@ -11854,6 +11854,7 @@ func _open_plugins() -> void:
 	add_child(panel)
 	panel.closed.connect(_on_modal_closed)
 	panel.changed.connect(_reload_plugins)
+	panel.set_up.connect(func(m: Dictionary) -> void: _setup_cloud(m, panel))
 	panel.open(ui_scale, desktop)
 	_report_buttons.call_deferred()
 
@@ -11942,16 +11943,28 @@ func _start_engine(plugin: Dictionary, action: Dictionary, input: Image, out: in
 			int(model["scale"]), out, maxi(1, OS.get_processor_count() / 2))  # half the cores: drawing goes on
 
 
-## The user's own service, key and words first; nothing leaves before Send.
+## A cloud action runs at once once its plugin is set up; until then, its setup first.
 func _ask_cloud(plugin: Dictionary, action: Dictionary) -> void:
-	if modal:
-		modal.close()
+	if not AiPanel.ready_to_send():
+		_setup_cloud(plugin, self, func() -> void: _ask_cloud(plugin, action))
+		return
+	var provider := AiImage.kept("provider", "gemini")
+	var prompt := AiImage.kept("prompt:" + str(action["name"]), str(action.get("params", {}).get("prompt", "")))
+	_send_cloud(provider, AiImage.kept("model:" + provider, ""), AiImage.kept("key:" + provider, ""), prompt, action)
+
+
+## The service, model, key and prompts of a cloud plugin, over `into`. `then` runs once saved.
+func _setup_cloud(plugin: Dictionary, into: Control, then := Callable()) -> void:
 	var panel := AiPanel.new()
-	modal = panel
-	add_child(panel)
-	panel.closed.connect(_on_modal_closed)
-	panel.sent.connect(_send_cloud.bind(action))
-	panel.open(str(action["name"]), plugin.get("providers", {}), str(action.get("params", {}).get("prompt", "")), ui_scale)
+	into.add_child(panel)
+	if into == self:
+		if modal:
+			modal.close()
+		modal = panel
+		panel.closed.connect(_on_modal_closed)
+	if then.is_valid():
+		panel.saved.connect(then, CONNECT_DEFERRED)
+	panel.open(str(plugin["name"]), plugin.get("providers", {}), plugin.get("actions", []), ui_scale)
 	_report_buttons.call_deferred()
 
 
@@ -11975,7 +11988,9 @@ func _send_cloud(provider: String, model: String, key: String, prompt: String, a
 	var asked_in := doc_path
 	service.done.connect(func(result: Image, error: String) -> void:
 		_plugin_job = {}
-		_plugin_cancel.queue_free()
+		_free_canvas()
+		if is_instance_valid(_plugin_cancel):
+			_plugin_cancel.queue_free()
 		_plugin_cancel = null
 		service.queue_free()
 		if result == null:
@@ -11994,14 +12009,17 @@ func _send_cloud(provider: String, model: String, key: String, prompt: String, a
 		_warn("It could not be sent", error)
 		return
 	_plugin_job = {"cloud": true}
-	_plugin_cancel = _cancel_button("Cancel " + str(action["name"]).to_lower(), func() -> void:
+	var stop := func() -> void:
 		service.cancel()
 		service.queue_free()
 		_plugin_job = {}
-		_plugin_cancel.queue_free()
-		_plugin_cancel = null)
+		_free_canvas()
+		if is_instance_valid(_plugin_cancel):
+			_plugin_cancel.queue_free()
+		_plugin_cancel = null
+	_plugin_cancel = _cancel_button("Cancel " + str(action["name"]).to_lower(), stop)
 	_plugin_cancel.position = Vector2((get_viewport_rect().size.x - _plugin_cancel.get_combined_minimum_size().x) * 0.5, top_panel.get_global_rect().end.y + 8 * ui_scale)
-	_hint("Sent to %s, waiting for the picture..." % AiImage.COMPANY[provider])
+	_busy_canvas("%s: waiting for %s..." % [action["name"], AiImage.COMPANY[provider]], _plugin_cancel, stop)
 	print("PENPLUGIN cloud %s size=%dx%d" % [provider, size.x, size.y])
 
 

@@ -6,6 +6,7 @@ extends Control
 
 signal closed
 signal changed  # a plugin installed or deleted
+signal set_up(plugin: Dictionary)  # a cloud plugin's service, key and prompts asked for
 
 const WINDOW := Vector2(1000, 740)  # dp, the desktop window at most
 const NARROW := 640.0  # dp, below it the tabs go across the top
@@ -412,6 +413,9 @@ func _installed_card(m: Dictionary) -> void:
 		changed.emit()
 		_fill.call_deferred())  # the switch is one of the rows rebuilt
 	parts[1].add_child(toggle)
+	if m["engine"] == "cloud_image":
+		var setup := _button("Settings", "Plugin_setup_" + m["id"], parts[1])
+		setup.pressed.connect(func() -> void: set_up.emit(m))
 	var delete := _button("Delete", "Plugin_delete_" + m["id"], parts[1])
 	delete.theme_type_variation = "DangerButton"
 	delete.pressed.connect(func() -> void:
