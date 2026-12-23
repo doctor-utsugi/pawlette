@@ -8129,6 +8129,8 @@ var _first_frame := true
 
 func _process(delta: float) -> void:
 	JobDrop.reap()
+	if _drag_layer:
+		_drag_edge_scroll(delta)
 	if Engine.get_process_frames() < _view_watch_until and view.transform != _view_watched:
 		print("PENVIEWMOVE frame=%d from=%s to=%s zoom=%.3f fitted=%s rect=%s" % [Engine.get_process_frames(), _view_watched.origin,
 				view.transform.origin, view.zoom, view.fitted, canvas_rect])
@@ -9590,6 +9592,8 @@ var _drag_ghost_thumb: TextureRect
 var _drag_ghost_name: Label
 var _drag_row: Control  # the row it was lifted from, shrunk and faded while it is carried
 var _drop_line_tween: Tween
+var _drag_at := Vector2.ZERO  # where the carried layer is, for the scroll at the list's edges
+var _drag_scroll_left := 0.0
 
 
 func _start_layer_drag(layer: Layer, row: Control) -> void:
@@ -9653,7 +9657,34 @@ func _start_layer_drag(layer: Layer, row: Control) -> void:
 	print("PENLAYERDRAG start=%s" % layer.title.replace(" ", "_"))
 
 
+## A layer carried near the top or bottom of its list scrolls the list, faster the nearer
+## the edge, so rows out of sight can be reached.
+func _drag_edge_scroll(delta: float) -> void:
+	var list: Node = _drag_row
+	while is_instance_valid(list) and not list is ScrollContainer:
+		list = list.get_parent()
+	if not is_instance_valid(list):
+		return
+	var box: Rect2 = (list as ScrollContainer).get_global_rect()
+	var edge := 48.0 * ui_scale
+	var push := 0.0
+	if _drag_at.y < box.position.y + edge:
+		push = -clampf((box.position.y + edge - _drag_at.y) / edge, 0.0, 1.5)
+	elif _drag_at.y > box.end.y - edge:
+		push = clampf((_drag_at.y - (box.end.y - edge)) / edge, 0.0, 1.5)
+	if push == 0.0:
+		return
+	var sc := list as ScrollContainer
+	var was := sc.scroll_vertical
+	_drag_scroll_left += push * 600.0 * ui_scale * delta
+	sc.scroll_vertical += int(_drag_scroll_left)
+	_drag_scroll_left -= int(_drag_scroll_left)
+	if sc.scroll_vertical != was:
+		_follow_layer_drag.call_deferred(_drag_at)  # the rows moved under a pen held still
+
+
 func _follow_layer_drag(at: Vector2) -> void:
+	_drag_at = at
 	_drag_ghost.position = at + Vector2(24 * ui_scale, -_drag_ghost.size.y * 0.5)
 	if _drag_ghost.position.x + _drag_ghost.size.x > get_viewport_rect().size.x:  # near the right edge: on the finger's left
 		_drag_ghost.position.x = at.x - 24 * ui_scale - _drag_ghost.size.x
