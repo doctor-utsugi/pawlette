@@ -446,7 +446,12 @@ func _build_shade() -> VBoxContainer:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.set_meta("ui_name", "Shade_ramp_%d" % (k - 5))
-		b.pressed.connect(func() -> void: _emit(b.get_meta("color", Color.BLACK)))
+		b.pressed.connect(func() -> void:
+			print("PENSHADEPICK step=%d color=%s" % [k - 5, (b.get_meta("color", Color.BLACK) as Color).to_html(false)])
+			_emit(b.get_meta("color", Color.BLACK)))
+		b.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton:
+				print("PENSHADETAP step=%d button=%d pressed=%s at=%s" % [k - 5, e.button_index, e.pressed, e.position]))
 		row.add_child(b)
 		_shade_ramp.append(b)
 	for r: Array in SHADE_ROWS:

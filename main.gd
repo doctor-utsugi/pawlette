@@ -6986,6 +6986,7 @@ func _pick_color(c: Color, recolour := true) -> void:
 	else:
 		main_color = c
 	pen_color = c
+	print("PENCOLORPICK slot=%s color=%s" % [color_slot, c.to_html(false)])
 	_record_setting("color", c.to_html())
 	_show_colors()
 	for st in find_children("*", "ColorStation", true, false):
