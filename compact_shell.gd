@@ -829,6 +829,9 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 	var frame := Panel.new()  # square whatever the page's shape: the thumbnail fits the page inside it
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.size = Vector2(side, side)
+	var inset := 14.0 * ui_scale if layer.clipped else 0.0  # set in, as clipped layers are in the full panel
+	frame.position = Vector2(inset, inset * 0.5)
+	frame.size -= Vector2(inset, inset)
 	var fbox := StyleBoxFlat.new()
 	fbox.bg_color = main.view.paper
 	fbox.border_color = UiTheme.ACCENT if on else UiTheme.EDGE
@@ -863,15 +866,15 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 		shut.size = Vector2(18, 18) * ui_scale
 		shut.position = Vector2(side - 22 * ui_scale, 4 * ui_scale)
 		holder.add_child(shut)
-	if layer.clipped:  # clipped to the layer below: the full panel's mark, in the top corner
+	if layer.clipped:  # clipped to the layer below: the full panel's mark, in the gap the thumbnail left
 		var clip := TextureRect.new()
 		clip.texture = UiTheme.icon("corner-down-right")
 		clip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		clip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		clip.modulate = UiTheme.ACCENT
 		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		clip.size = Vector2(18, 18) * ui_scale
-		clip.position = Vector2(4, 4) * ui_scale
+		clip.size = Vector2(16, 16) * ui_scale
+		clip.position = Vector2(-3 * ui_scale, side * 0.5 - 12 * ui_scale)
 		clip.tooltip_text = "Clipped to the layer below"
 		holder.add_child(clip)
 	var kind_icon: String = KIND_ICONS.get(layer.kind, "")

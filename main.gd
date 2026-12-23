@@ -9515,6 +9515,7 @@ func _on_layer_row_input(e: InputEvent, layer: Layer, row: Button) -> void:
 			if _drag_layer:
 				_end_layer_drag()
 	elif (e is InputEventMouseMotion or e is InputEventScreenDrag) and _drag_layer:
+		row.accept_event()  # else the list scrolls with the finger and the rows never pass under it
 		_follow_layer_drag(row.get_global_transform_with_canvas() * e.position)
 	elif desktop and e is InputEventMouseMotion and layer_press_ms and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		var at: Vector2 = row.get_global_transform_with_canvas() * e.position
