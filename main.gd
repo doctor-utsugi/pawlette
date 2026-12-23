@@ -11926,11 +11926,11 @@ func _run_plugin(key: String) -> void:
 			_pick_color(colors[0])
 		return
 	if plugin["engine"] == "cloud_image":
-		_ask_cloud(plugin, action)
+		_ask_layer_or_page(action, func(chosen: Dictionary) -> void: _ask_cloud(plugin, chosen))
 		return
 	if plugin["engine"] == "local_ai":
 		if action["kind"] == "graph":
-			_run_graph(plugin, action)
+			_ask_layer_or_page(action, func(chosen: Dictionary) -> void: _run_graph(plugin, chosen))
 		elif action["kind"] == "erase":
 			_erase_selected(plugin, action)
 		else:
@@ -12267,6 +12267,31 @@ func _send_local(server: String, model: String, prompt: String, strength: float,
 	_hint("ComfyUI is drawing...", false)
 	print("PENPLUGIN local redraw box=%s" % box)
 	service.redraw(server, model, prompt, strength, whole.get_region(box), cut)
+
+
+## An AI action on a picture: on the layer in use or on every layer as they show, as asked
+## here, whatever the plugin's own default; `then` takes the action with that input.
+func _ask_layer_or_page(action: Dictionary, then: Callable) -> void:
+	if modal:
+		modal.close()
+	var ask := ChoicePanel.new()
+	modal = ask
+	add_child(ask)
+	ask.chosen.connect(func(answer: String) -> void:
+		modal = null
+		if answer == "cancel":
+			return
+		var chosen := action.duplicate()
+		chosen["input"] = answer
+		print("PENPLUGIN %s input=%s" % [action["id"], answer])
+		then.call(chosen))
+	var layer_first := action["input"] != "page"
+	var answers := [["This layer (%s)" % current.title, "layer", "Plugin_on_layer", "layers"], ["All layers (the picture as it shows)", "page", "Plugin_on_page", "images"]]
+	if not layer_first:
+		answers.reverse()
+	ask.open(str(action["name"]), "Which part of the drawing should it work on? The result goes on a new layer, and the original stays as it is.",
+			answers + [["Cancel", "cancel", "Plugin_on_cancel", "x"]], ui_scale, "cancel")
+	_report_buttons.call_deferred()
 
 
 ## A plugin's ComfyUI graph on the current layer or the page, the canvas blocked while it works.
