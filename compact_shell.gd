@@ -964,6 +964,7 @@ var _peek_alpha := -1.0  # the hidden layer's own opacity while a peek shows it,
 var _peek_layer: Layer
 var _peek_row: Control  # the row's insides, pulled along with the finger
 var _peek_button: Button
+var _peek_clips: Array[Control] = []  # what clips the row, not clipping while it is pulled out over the page
 var _peek_tween: Tween
 
 
@@ -991,6 +992,13 @@ func _peek_input(e: InputEvent, layer: Layer, row: Button) -> void:
 			_peek_layer = layer
 			_peek_row = row.get_child(0)
 			_peek_button = row
+			var up := row.get_parent()
+			while up and up != self:
+				if up is Control and up.clip_contents:
+					up.clip_contents = false
+					_peek_clips.append(up)
+				up = up.get_parent()
+			_peek_row.pivot_offset = Vector2(_peek_row.size.x, _peek_row.size.y * 0.5)
 			var shut: TextureRect = row.get_meta("shut", null)
 			if shut:
 				shut.texture = UiTheme.icon("eye")  # open while it peeks
@@ -1005,14 +1013,23 @@ func _peek_input(e: InputEvent, layer: Layer, row: Button) -> void:
 		var tex: Control = row.get_meta("tex", null)
 		if tex:
 			tex.modulate.a = lerpf(0.35, 1.0, t)
-		var reach := 18.0 * ui_scale  # a rubber band: the row follows less the further it goes
-		_peek_row.position.x = -reach * (1.0 - exp(-dx / reach))
+		var reach := 44.0 * ui_scale  # a rubber band: the row follows less the further it goes
+		var pull := 1.0 - exp(-dx / (reach * 1.6))
+		_peek_row.position.x = -reach * pull
+		_peek_row.scale = Vector2(1.0 + 0.18 * pull, 1.0 - 0.08 * pull)  # stretched by the pull
 
 
 func _peek_let_go() -> void:
 	_peek_tween = create_tween().set_parallel()
 	if is_instance_valid(_peek_row):
-		_peek_tween.tween_property(_peek_row, "position:x", 0.0, 0.55).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		var x0 := _peek_row.position.x
+		var s0 := _peek_row.scale - Vector2.ONE
+		var row := _peek_row
+		_peek_tween.tween_method(func(t: float) -> void:  # a damped spring: back, past, and settling
+			var k := exp(-5.0 * t) * cos(TAU * 2.6 * t)
+			if is_instance_valid(row):
+				row.position.x = x0 * k
+				row.scale = Vector2.ONE + s0 * k, 0.0, 0.9, 0.9)
 	if is_instance_valid(_peek_layer):
 		_peek_tween.tween_property(_peek_layer, "opacity", 0.0, 0.2).set_ease(Tween.EASE_IN)
 	var tex: Control = _peek_button.get_meta("tex", null) if is_instance_valid(_peek_button) else null
@@ -1028,6 +1045,11 @@ func _peek_end() -> void:
 		_peek_layer.opacity = _peek_alpha
 	if is_instance_valid(_peek_row):
 		_peek_row.position.x = 0.0
+		_peek_row.scale = Vector2.ONE
+	for c in _peek_clips:
+		if is_instance_valid(c):
+			c.clip_contents = true
+	_peek_clips.clear()
 	if is_instance_valid(_peek_button):
 		var shut: TextureRect = _peek_button.get_meta("shut", null)
 		if shut:
