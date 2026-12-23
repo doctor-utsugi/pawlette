@@ -1613,7 +1613,7 @@ func _point_at(path: String) -> void:
 	if f:
 		f.store_string(path)
 	_retitle(path)
-	var recent: Array = settings.get_value("files", "recent")
+	var recent: Array = (settings.get_value("files", "recent") as Array).duplicate()
 	if path != "" and (recent.is_empty() or recent[0] != path):  # the gallery's Recents
 		recent.erase(path)
 		recent.push_front(path)
