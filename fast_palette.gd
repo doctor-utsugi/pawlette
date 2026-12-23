@@ -90,7 +90,18 @@ func refresh(area: Rect2) -> void:
 		_flow.add_child(b)
 		_flow.move_child(b, 2 + k)  # between the pipette and the cross
 		_swatches.append(b)
+	show_current(main.pen_color)
 	place(area)
+
+
+## The colour being painted with, outlined when it is one of these.
+func show_current(c: Color) -> void:
+	var want := c.to_html(false)
+	for b in _swatches:
+		var box: StyleBoxFlat = b.get_theme_stylebox("normal")
+		var on := box.bg_color.to_html(false) == want
+		box.set_border_width_all(roundi(3 * ui_scale) if on else maxi(1, roundi(ui_scale)))
+		box.border_color = UiTheme.ACCENT if on else UiTheme.EDGE
 
 
 ## Under the top of the work area, onto more lines once the colours reach the width.

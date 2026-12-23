@@ -25662,6 +25662,8 @@ func _show_colors() -> void:
 		st.show_colors(main_color, sub_color, color_slot)
 	if compact:
 		compact.refresh_colors()  # not the layer column: no picture in it depends on the colour
+	if fast_bar:
+		fast_bar.show_current(pen_color)
 
 
 # --- Compact and studio interfaces -----------------------------------------------------------
