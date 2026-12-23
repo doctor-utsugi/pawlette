@@ -55,3 +55,10 @@ textures/vram_compression/import_etc2_astc=true
 [audio]
 
 driver/enable_input=true
+
+[shader_globals]
+
+paper_origin={
+"type": "vec2",
+"value": Vector2(0, 0)
+}

@@ -114,6 +114,7 @@ var wet: SubViewport  # a translucent stroke, drawn opaque here while the pen is
 var wet_painter: InkPainter
 var wet_sprite: Sprite2D  # shows `wet` at the stroke's opacity, just above its layer
 var wet_until_flush: Layer  # the layer whose repaint will take over from the wet layer
+var _erase_previewed: Layer  # the layer showing a partial erase being drawn (Layer.erase_preview)
 var palette: PopupPalette
 var radial: RadialMenu
 var recent_colors: Array[Color] = []
@@ -1330,6 +1331,7 @@ func _show_page(k: int) -> void:
 
 
 var _veil: LoadingVeil
+var paper_origin := Vector2.ZERO  # where the open page's paper grain starts (run_painter's shaders)
 
 
 ## The canvas covered until every layer has painted.
@@ -1348,6 +1350,8 @@ func _veil_page() -> void:
 ## its layers need in place before they come.
 func _apply_page_settings(doc: Dictionary) -> void:
 	_set_page_size(doc["page_size"])
+	paper_origin = doc["extra"].get("paper_origin", Vector2.ZERO)
+	RenderingServer.global_shader_parameter_set("paper_origin", paper_origin)
 	rulers.clear()
 	for d: Dictionary in doc["extra"].get("rulers", [doc["extra"]["ruler"]] if doc["extra"].has("ruler") else []):
 		rulers.append(Ruler.from_dict(d))
@@ -1548,9 +1552,10 @@ func _autosave_in_background() -> void:
 	_save_task = WorkerThreadPool.add_task(func() -> void: _save_job["err"] = Document.write_packed(draft, job))
 
 
-## Each frame: a background draft that finished is reported.
-func _check_background_save() -> void:
-	if _save_task < 0 or not WorkerThreadPool.is_task_completed(_save_task):
+## Each frame: a background draft that finished is reported. `waited`: the caller waits for it
+## here (its id is gone once waited on: asked again, it never finished and saving stopped for good).
+func _check_background_save(waited := false) -> void:
+	if _save_task < 0 or not (waited or WorkerThreadPool.is_task_completed(_save_task)):
 		return
 	WorkerThreadPool.wait_for_task_completion(_save_task)
 	_save_task = -1
@@ -1563,9 +1568,7 @@ func _check_background_save() -> void:
 
 
 func _finish_background_save() -> void:
-	if _save_task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_save_task)
-		_check_background_save()
+	_check_background_save(true)
 
 
 ## The changes not saved yet written to their draft, now.
@@ -4987,7 +4990,7 @@ func _on_pen_down(s: PenSample) -> void:
 				active.taper_affects = 0
 				active.sub_mix = 0.0
 				active.blend = "normal"
-				active.opacity = 1.0
+				active.opacity = pen_opacity if stroke_tool == Tool.ERASER else 1.0  # a 70% eraser takes 70% away
 				active.watercolor = false
 			if stroke_tool == Tool.ERASER:
 				# The eraser picked from its list, not the pen's brush: its own
@@ -6897,6 +6900,13 @@ func _wet_start() -> void:
 		_wet_blend_layer()
 	wet_sprite.visible = true
 	wet_until_flush = null
+	if is_instance_valid(_erase_previewed):
+		_erase_previewed.erase_preview(null)
+	_erase_previewed = null
+	if active and active.erase:  # nothing laid over the layer: it shows itself with the erase taken away
+		wet_sprite.visible = false
+		_erase_previewed = current
+		current.erase_preview(wet.get_texture(), active.opacity)
 
 
 ## The wet stroke's blending reads its layer where it lies now (a layer grows as it is drawn on).
@@ -6965,6 +6975,9 @@ func _on_layer_flushed(layer: Layer) -> void:
 	if layer == wet_until_flush and not active and not layer.laying():  # any repaint flushes: the stroke laid on top is the one to wait for
 		wet_sprite.visible = false
 		wet_until_flush = null
+		if is_instance_valid(_erase_previewed):
+			_erase_previewed.erase_preview(null)
+		_erase_previewed = null
 		if _wet_backbuffer and _wet_backbuffer.get_parent():
 			_wet_backbuffer.get_parent().remove_child(_wet_backbuffer)  # a copy of the page a frame costs: only while it is wet
 
@@ -20347,6 +20360,8 @@ func _live_page() -> Dictionary:
 			return [layers.find(e[0]) if e[0] else -1, e[1], opts])
 	if not anim_audio.is_empty():
 		extra["audio"] = anim_audio
+	if paper_origin != Vector2.ZERO:
+		extra["paper_origin"] = paper_origin
 	if not manuscript.is_empty():
 		extra["manuscript"] = manuscript.duplicate()
 	if not folio.is_empty():
@@ -27875,7 +27890,12 @@ func _transform_canvas(xform: Transform2D, new_size: Vector2, k := -1, below := 
 	var moved := func(list: Array) -> Array[Stroke]:
 		var out: Array[Stroke] = []
 		for t in list:
-			out.append(t if t is PoseItem or (below > -INF and t.bounds.position.y < below) else t.transformed(xform))
+			if t is PoseItem or (below > -INF and t.bounds.position.y < below):
+				out.append(t)
+				continue
+			var n: Stroke = t.transformed(xform)
+			n.set_born(t.born)  # its dice too: a scatter brush lands the same dabs where it went
+			out.append(n)
 		return out
 	for layer in page["layers"]:
 		layer["strokes"] = moved.call(layer["strokes"])
@@ -27909,6 +27929,8 @@ func _transform_canvas(xform: Transform2D, new_size: Vector2, k := -1, below := 
 		moved_guides.append({"axis": g["axis"], "at": at.y if g["axis"] == "h" else at.x})
 	if extra.has("guides"):
 		extra["guides"] = moved_guides
+	if below == -INF and xform.x == Vector2.RIGHT and xform.y == Vector2.DOWN:  # moved, not scaled: its grain goes with it
+		extra["paper_origin"] = Vector2(extra.get("paper_origin", Vector2.ZERO)) + xform.origin
 	page["extra"] = extra
 	page["page_size"] = new_size
 	doc_pages[k] = page
@@ -27916,7 +27938,10 @@ func _transform_canvas(xform: Transform2D, new_size: Vector2, k := -1, below := 
 		return
 	_set_selection(PackedByteArray())
 	var was_current := layers.find(current)
-	_show_page(page_index)
+	if below == -INF and _shift_layers(xform, page):
+		_apply_page_settings(page)
+	else:
+		_show_page(page_index)
 	if not keep_view:  # a flip keeps the page where it was, so the change shows in place
 		_fit()
 	if was_current >= 0 and was_current < layers.size():
@@ -27926,6 +27951,26 @@ func _transform_canvas(xform: Transform2D, new_size: Vector2, k := -1, below := 
 	_log_op("canvas_size")
 	if not before.is_empty():  # the page as it was: one undo step (what came before it is not kept: the layers are new)
 		undo_stack.append({"canvas": before, "label": "canvas_size", "current": was_current})
+
+
+## A canvas change that only moves the page's edges by whole pixels: the layers keep their ink, no
+## repaint (seconds on the tablet). False, nothing touched, when a layer can't: the page is rebuilt.
+func _shift_layers(xform: Transform2D, page: Dictionary) -> bool:
+	if xform.x != Vector2.RIGHT or xform.y != Vector2.DOWN or xform.origin != xform.origin.round() \
+			or layers.size() != page["layers"].size() or not layers.all(func(l: Layer) -> bool: return l.can_shift()):
+		return false
+	var d := Vector2i(xform.origin)
+	var size := Vector2i(page["page_size"])
+	for k in layers.size():
+		var saved: Dictionary = page["layers"][k]
+		var moved: Array[Stroke] = []
+		moved.assign(saved["strokes"])
+		var moved_mask: Array[Stroke] = []
+		if saved["mask"] is Array:
+			moved_mask.assign(saved["mask"])
+		layers[k].shift(d, size, moved, moved_mask)
+	print("PENCANVAS shifted layers=%d by=%s" % [layers.size(), d])
+	return true
 
 
 ## The open page as a record that edits to the layers afterwards leave alone (arrays copied).

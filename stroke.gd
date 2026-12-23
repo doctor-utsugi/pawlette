@@ -489,7 +489,9 @@ func scatters() -> bool:
 ## textured ones, so the paper texture shows once through the whole stroke
 ## rather than once a dab (overlapping dabs filled it in).
 func translucent() -> bool:
-	return (opacity < 0.999 or grain > 0.02 or not dual.is_empty() or blend != "normal") and not erase and not drawn_whole()
+	if erase:  # a partial erase: taken away once, at its opacity, however its dabs overlap
+		return opacity < 0.999 and not drawn_whole()
+	return (opacity < 0.999 or grain > 0.02 or not dual.is_empty() or blend != "normal") and not drawn_whole()
 
 
 ## The dual brush's line: this one's samples, in white, with the second
