@@ -7084,49 +7084,24 @@ func _shade_config() -> Dictionary:
 	return cfg
 
 
-## How big a step is and where its hue turns, with the steps either side of the colour in use
-## to look at as it is set, and to take with a tap.
+## The step buttons held, or the compact colour: the colour panel open on its Shade page.
 func _shade_settings() -> void:
-	var was := _shade_config()
-	var ramp := HBoxContainer.new()
-	ramp.add_theme_constant_override("separation", roundi(3 * ui_scale))
-	var fill := func() -> void:
-		for child in ramp.get_children():
-			child.queue_free()
-		var steps := ShadeStep.ramp(pen_color, 5, _shade_config())
-		for k in steps.size():
-			var b := Button.new()
-			b.focus_mode = Control.FOCUS_NONE
-			b.custom_minimum_size = Vector2(0, 34 if k == 5 else 26) * ui_scale
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			b.set_meta("ui_name", "Shade_ramp_%d" % (k - 5))
-			var box := StyleBoxFlat.new()
-			box.bg_color = steps[k]
-			box.set_corner_radius_all(roundi(4 * ui_scale))
-			if k == 5:
-				box.border_color = UiTheme.ACCENT
-				box.set_border_width_all(roundi(2 * ui_scale))
-			for state in ["normal", "hover", "pressed"]:
-				b.add_theme_stylebox_override(state, box)
-			var c: Color = steps[k]
-			b.pressed.connect(func() -> void: _pick_color(c))
-			ramp.add_child(b)
-	fill.call()
-	var put := func(key: String, v: float) -> void:
-		settings.set_value("shade", key, v)
-		fill.call()
-		_show_colors()
-	_sliders("Shadow and light steps", [
-		["Step", "Shade_step", 2.0, 20.0, was["step"] * 100.0, " %", func(v: float) -> void: put.call("step", v / 100.0)],
-		["Hue turn", "Shade_hue", 0.0, 30.0, was["hue"], "°", func(v: float) -> void: put.call("hue", v)],
-		["Saturation", "Shade_saturation", 0.0, 15.0, was["saturation"] * 100.0, " %", func(v: float) -> void: put.call("saturation", v / 100.0)],
-		["Shadow hue", "Shade_shadow_hue", 0.0, 360.0, was["shadow_hue"], "°", func(v: float) -> void: put.call("shadow_hue", v)],
-		["Light hue", "Shade_light_hue", 0.0, 360.0, was["light_hue"], "°", func(v: float) -> void: put.call("light_hue", v)],
-	], func() -> void:
-		for k: String in was:
-			settings.set_value("shade", k, was[k])
-		_show_colors(), Callable(), ramp)
+	if compact and compact.visible:
+		if not compact.color_pop.visible:
+			_toggle_color_popover()
+	elif color_station and color_station.collapsed:
+		fold_colours(false)
+	for st: Variant in color_stations:
+		if is_instance_valid(st):
+			st.show_page("shade")
+	print("PENSHADEPAGE")
+
+
+func _shade_set(key: String, value: float) -> void:
+	settings.set_value("shade", key, value)
+	for st: Variant in color_stations:
+		if is_instance_valid(st):
+			st.refresh_shade()
 
 
 # --- The quick swatches: six across, as many rows as the user wants -------------------------
@@ -14220,7 +14195,7 @@ func _pick_undo_steps() -> void:
 		_hint("Undo goes back %d steps" % v))
 
 
-func _sliders(title: String, rows: Array, undo: Callable, after := Callable(), extra: Control = null) -> void:
+func _sliders(title: String, rows: Array, undo: Callable, after := Callable()) -> void:
 	if modal:
 		modal.close()
 	var panel := SlidersPanel.new()
@@ -14231,7 +14206,7 @@ func _sliders(title: String, rows: Array, undo: Callable, after := Callable(), e
 		if after.is_valid():
 			after.call())
 	var host: AuxPanel = pose_shell.aux if pose_shell and pose_shell.aux and pose_shell.aux.is_visible_in_tree() else null
-	panel.open(ui_scale, title, rows, undo, host, extra)
+	panel.open(ui_scale, title, rows, undo, host)
 	_report_buttons.call_deferred()
 
 
@@ -25633,6 +25608,7 @@ func _make_color_station() -> ColorStation:
 	st.swapped.connect(_swap_colors)
 	st.live_picked.connect(_pick_color_live)
 	st.shade_config = _shade_config
+	st.shade_set = _shade_set
 	st.shade_stepped.connect(_shade_step)
 	st.shade_settings.connect(_shade_settings)
 	st.pick_dragged.connect(_drag_pick)

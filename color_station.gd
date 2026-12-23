@@ -19,7 +19,7 @@ signal alpha_changed(value: float)  # the Alpha slider moved: 0..1 (main makes i
 signal alpha_released(value: float)
 signal fast_wanted  # the Fast palette button
 signal shade_stepped(dir: int)  # -1 a step into shadow, +1 into light
-signal shade_settings  # a step button held
+signal shade_settings  # a step button held: the Shade page wanted
 signal pick_dragged(slot: String, at: Vector2, phase: int)  # a colour button dragged out: 0 begins, 1 moves, 2 lets go
 
 static var approx_axis := "value"  # the approximate palette's rows: "value" (lighter up) or "saturation"
@@ -71,7 +71,8 @@ var _was_shown := {}
 var _wheel_side := 150.0
 var _quiet := false
 var _shade_b: Array[Button] = []
-var shade_config := Callable()  # the "shade" settings as a Dictionary, for the step buttons' colours
+var shade_config := Callable()  # the "shade" settings as a Dictionary (ShadeStep)
+var shade_set := Callable()  # (key, value): one of them changed on the Shade page
 
 
 func build(scale: float) -> void:
@@ -271,6 +272,7 @@ func build(scale: float) -> void:
 	add_page("values", "Values", "Color_more", more)
 	add_page("approx", "Approx", "Color_approx", approx_box)
 	add_page("harmony", "Harmony", "Color_harmony", _build_harmony())
+	add_page("shade", "Shade", "Color_shade", _build_shade())
 	# CSP's colour mixing palette: paint mixed on a sheet, picked back up.
 	mix_pad = MixPad.new()
 	mix_pad.setup(scale)
@@ -412,6 +414,91 @@ func _build_harmony() -> VBoxContainer:
 	return page
 
 
+## The Shade page: the colour in use with five steps into shadow and five into light, each
+## a tap to take, and what a step is, as the step buttons and the compact swipe take them.
+const SHADE_ROWS := [["step", "Step", 2.0, 20.0, " %", 100.0], ["hue", "Hue turn", 0.0, 30.0, "°", 1.0],
+		["saturation", "Saturation", 0.0, 15.0, " %", 100.0], ["shadow_hue", "Shadow hue", 0.0, 360.0, "°", 1.0],
+		["light_hue", "Light hue", 0.0, 360.0, "°", 1.0]]
+
+var _shade_ramp: Array[Button] = []
+var _shade_sliders := {}  # settings key: its slider
+
+
+func _build_shade() -> VBoxContainer:
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", roundi(4 * ui_scale))
+	var ends := HBoxContainer.new()
+	page.add_child(ends)
+	for words in ["SHADOW", "LIGHT"]:
+		var caption := Label.new()
+		caption.text = words
+		caption.theme_type_variation = "Caption"
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if words == "SHADOW" else HORIZONTAL_ALIGNMENT_RIGHT
+		ends.add_child(caption)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(2 * ui_scale))
+	page.add_child(row)
+	for k in 11:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 34 if k == 5 else 28) * ui_scale
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.set_meta("ui_name", "Shade_ramp_%d" % (k - 5))
+		b.pressed.connect(func() -> void: _emit(b.get_meta("color", Color.BLACK)))
+		row.add_child(b)
+		_shade_ramp.append(b)
+	for r: Array in SHADE_ROWS:
+		var sl := ValueSlider.new()
+		sl.label = r[1]
+		sl.linear = true
+		sl.min_value = r[2]
+		sl.max_value = r[3]
+		sl.suffix = r[4]
+		sl.custom_minimum_size.y = 30 * ui_scale
+		sl.set_meta("ui_name", "Shade_" + r[0])
+		var unit: float = r[5]
+		var key: String = r[0]
+		sl.value_changed.connect(func(v: float) -> void:
+			if not _quiet and shade_set.is_valid():
+				shade_set.call(key, v / unit))
+		page.add_child(sl)
+		_shade_sliders[key] = sl
+	return page
+
+
+## The ramp drawn again round the colour in use, and the sliders as the settings stand.
+func refresh_shade() -> void:
+	_paint_shade(_last_sub if _last_slot == "sub" else _last_main, true)
+	show_slots(_last_main, _last_sub, _last_slot)
+
+
+## Like the harmonies, the ramp stays put while one of its steps is picked, to walk along it.
+func _paint_shade(c: Color, force := false) -> void:
+	if _shade_ramp.is_empty() or not shade_config.is_valid():
+		return
+	if not force and _shade_ramp.any(func(b: Button) -> bool: return b.has_meta("color") and (b.get_meta("color") as Color).to_html(false) == c.to_html(false)):
+		return
+	var cfg: Dictionary = shade_config.call()
+	var steps := ShadeStep.ramp(c, 5, cfg)
+	for k in _shade_ramp.size():
+		var b := _shade_ramp[k]
+		b.set_meta("color", steps[k])
+		b.tooltip_text = "#" + steps[k].to_html(false)
+		var skin := StyleBoxFlat.new()
+		skin.bg_color = steps[k]
+		skin.border_color = UiTheme.ACCENT if k == 5 else UiTheme.EDGE
+		skin.set_border_width_all(roundi((2 if k == 5 else 1) * ui_scale))
+		skin.set_corner_radius_all(roundi(3 * ui_scale))
+		for state: String in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(state, skin)
+	_quiet = true
+	for r: Array in SHADE_ROWS:
+		_shade_sliders[r[0]].set_value_quietly(cfg[r[0]] * r[5])
+	_quiet = false
+
+
 ## The swatches stay put while one of them is picked, so the set can be gone through.
 func _paint_harmony(c: Color) -> void:
 	if _harmony.is_empty() or _harmony.any(func(b: Button) -> bool: return b.has_meta("color") and (b.get_meta("color") as Color).to_html(false) == c.to_html(false)):
@@ -435,6 +522,8 @@ func show_page(key: String) -> void:
 		_pages[k].visible = k == _tab
 	if _tab == "harmony":
 		_paint_harmony(_last_sub if _last_slot == "sub" else _last_main)
+	if _tab == "shade":
+		_paint_shade(_last_sub if _last_slot == "sub" else _last_main)
 	for b in _tabs.get_children():
 		b.set_pressed_no_signal(b.get_meta("ui_name") == {"wheel": "Color_wheel_tab", "values": "Color_more", "approx": "Color_approx"}.get(key, "Color_" + key))
 	if _tab == "approx":
@@ -457,6 +546,7 @@ func show_colors(main: Color, sub: Color, slot: String) -> void:
 	_paint_mix(main, sub)
 	_paint_approx(sub if slot == "sub" else main)
 	_paint_harmony(sub if slot == "sub" else main)
+	_paint_shade(sub if slot == "sub" else main)
 	show_slots(main, sub, slot)
 	var c := sub if slot == "sub" else main
 	_quiet = true
