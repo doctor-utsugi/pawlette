@@ -12285,7 +12285,7 @@ func _ask_layer_or_page(action: Dictionary, then: Callable) -> void:
 		chosen["input"] = answer
 		print("PENPLUGIN %s input=%s" % [action["id"], answer])
 		then.call(chosen))
-	var layer_first := action["input"] != "page"
+	var layer_first: bool = action["input"] != "page"
 	var answers := [["This layer (%s)" % current.title, "layer", "Plugin_on_layer", "layers"], ["All layers (the picture as it shows)", "page", "Plugin_on_page", "images"]]
 	if not layer_first:
 		answers.reverse()
