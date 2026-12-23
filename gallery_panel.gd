@@ -182,6 +182,7 @@ func open(drawings: String, open_now: String, scale: float, s: Settings) -> void
 	_scroll.add_child(_pane)
 	_scroll.resized.connect(_layout)
 	_scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _layout())
+	_thick_bar(_scroll.get_v_scroll_bar())
 	UiTheme.place(self, panel, "page")
 	if not _old_thumbs_dropped:
 		_old_thumbs_dropped = true
@@ -580,6 +581,25 @@ func _busy() -> void:
 		none.add_theme_color_override("font_color", UiTheme.DIM)
 		none.set_meta("says", "none")
 		_note.add_child(none)
+
+
+## A scroll bar wide enough to take with a finger or the pen, its handle never shorter
+## than a fingertip however many pictures there are.
+func _thick_bar(bar: VScrollBar) -> void:
+	bar.custom_minimum_size.x = 26.0 * ui_scale
+	for state: Array in [["grabber", Color(UiTheme.DIM, 0.7)], ["grabber_highlight", UiTheme.DIM], ["grabber_pressed", UiTheme.ACCENT]]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = state[1]
+		box.set_corner_radius_all(roundi(8 * ui_scale))
+		box.content_margin_left = 12.0 * ui_scale
+		box.content_margin_right = 12.0 * ui_scale
+		box.content_margin_top = 28.0 * ui_scale
+		box.content_margin_bottom = 28.0 * ui_scale
+		bar.add_theme_stylebox_override(state[0], box)
+	var lane := StyleBoxFlat.new()
+	lane.bg_color = Color(UiTheme.DIM, 0.12)
+	lane.set_corner_radius_all(roundi(8 * ui_scale))
+	bar.add_theme_stylebox_override("scroll", lane)
 
 
 ## Places the cards of the rows in view (and one more above and below) and
