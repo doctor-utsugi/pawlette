@@ -494,6 +494,10 @@ func _scatter_to(s: Stroke, i: int) -> int:
 		var p := Stroke.curve_at(seg, t)
 		var r := lerpf(ra, rb, t)
 		var alpha := _dab_alpha(s, i)
+		var load := s.paint_load(i, t)
+		if load <= 0.0:
+			continue  # run dry
+		var dry := TipShapes.DRY_LEVELS - roundi(load * TipShapes.DRY_LEVELS)
 		_rng.seed = hash(stamp[1])
 		var spread := s.scatter * s.curve_value(s.scatter_curve, i)  # pressure's share of the scatter
 		var count := maxi(1, roundi(s.density * s.curve_value(s.density_curve, i)))
@@ -522,6 +526,9 @@ func _scatter_to(s: Stroke, i: int) -> int:
 				elif flip == "y":
 					squash.y = -1.0
 				squash.y *= clampf(float(s.tip_opts.get("thickness", 1.0)), 0.05, 2.0)
+			if dry > 0:
+				shape = TipShapes.dried(shape, dry)
+				c.a *= lerpf(0.6, 1.0, load)
 			draw_set_transform(p + off, turn, squash)
 			if rr < SPECK_PX and count > 1 and shape == tip:  # a few texels of the tip, sampled apart by each GPU: a round speck alike everywhere
 				draw_circle(Vector2.ZERO, rr, c, true, -1.0, true)

@@ -9,6 +9,8 @@ extends RefCounted
 const SIZE := 128
 const MAX_SIDE := 256  # imported tips are shrunk to this: a dab bigger than that gains nothing
 static var _cache := {}
+static var _dried := {}  # "tip rid/level": the tip with its weaker streaks gone
+const DRY_LEVELS := 8
 
 
 const DIR := "user://tips"  # the user's own tips: from pictures and imported .abr brushes
@@ -25,6 +27,47 @@ static func texture(name: String) -> Texture2D:
 		tip.generate_mipmaps()  # previews and small dabs shrink it a lot
 		_cache[name] = ImageTexture.create_from_image(tip)
 	return _cache[name]
+
+
+## `tip` as a brush running out of paint leaves it, `level` of DRY_LEVELS towards dry: its
+## weaker streaks gone first, the edges before the middle. The streaks lie along +x, the line's way.
+static func dried(tip: Texture2D, level: int) -> Texture2D:
+	var key := "%d/%d" % [tip.get_rid().get_id(), level]
+	if not _dried.has(key):
+		var img := tip.get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.clear_mipmaps()
+		img.convert(Image.FORMAT_RGBA8)
+		var dry := float(level) / DRY_LEVELS
+		for y in img.get_height():
+			var v := (y + 0.5) / img.get_height() * 2.0 - 1.0
+			var keep := smoothstep(dry - 0.1, dry + 0.05, streak(v) * (1.0 - 0.35 * v * v))
+			for x in img.get_width():
+				var c := img.get_pixel(x, y)
+				c.a *= keep
+				img.set_pixel(x, y, c)
+		img.generate_mipmaps()
+		_dried[key] = ImageTexture.create_from_image(img)
+	return _dried[key]
+
+
+## How much paint a bristle holds across a tip, `v` -1..1 edge to edge: uneven, 0..1.
+static func streak(v: float) -> float:
+	return clampf(0.5 + 0.3 * sin(v * 61.0 + 1.3) * sin(v * 23.0) + 0.2 * sin(v * 137.0 + 4.0), 0.0, 1.0)
+
+
+## A flat brush of bristles, narrow along the line (+x) and wide across it, each bristle
+## holding its own share of paint, so dragged it leaves streaks.
+static func _bristles() -> Image:
+	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	for y in SIZE:
+		var v := (y + 0.5) / SIZE * 2.0 - 1.0
+		var across := clampf((0.92 - absf(v)) * SIZE * 0.2, 0.0, 1.0) * lerpf(0.55, 1.0, streak(v))
+		for x in SIZE:
+			var u := (x + 0.5) / SIZE * 2.0 - 1.0
+			img.set_pixel(x, y, Color(1, 1, 1, across * clampf((0.3 - absf(u)) * SIZE * 0.15, 0.0, 1.0)))
+	return img
 
 
 ## "<plugin id>/<file>.png", a tip that came with a brush pack.
@@ -98,7 +141,7 @@ static func import_image(path: String) -> String:
 
 static func names() -> Array:
 	return ["sparkle", "star", "heart", "droplet", "petal", "feather", "leaf", "dot", "flat", "oval", "chain", "stitch", "rope", "scallop", "dash", "zipper",
-			"cloud", "stone", "tuft", "bush", "charcoal", "chalk", "crayon", "bloom", "splat", "chisel", "teardrop", "slab", "spatter", "blot"]
+			"cloud", "stone", "tuft", "bush", "charcoal", "chalk", "crayon", "bloom", "splat", "chisel", "teardrop", "slab", "spatter", "blot", "bristles"]
 
 
 static func _make(name: String) -> Image:
@@ -116,6 +159,8 @@ static func _make(name: String) -> Image:
 		return _spatter()
 	if name == "teardrop":
 		return _teardrop()
+	if name == "bristles":
+		return _bristles()
 	var big := SIZE * 2
 	var c := Vector2(big, big) * 0.5
 	var pts := PackedVector2Array()

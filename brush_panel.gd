@@ -653,6 +653,8 @@ func _tip_section(box: Control) -> void:
 		_tip_opt(p, "thickness", v / 100.0, 1.0))
 	_slider(box, "Tip direction", "BS_tip_direction", 0.0, 360.0, "°", float(p.tip_opts.get("direction", 0.0)), func(v: float) -> void:
 		_tip_opt(p, "direction", v, 0.0))
+	_slider(box, "Paint runs out (widths, 0 never)", "BS_dry_out", 0.0, 40.0, "", float(p.tip_opts.get("dry_out", 0.0)), func(v: float) -> void:
+		_tip_opt(p, "dry_out", v, 0.0))
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	var flip := Button.new()
