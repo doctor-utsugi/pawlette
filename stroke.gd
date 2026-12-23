@@ -461,7 +461,8 @@ func ink_margin() -> float:
 
 
 ## The paint left at `t` of the way into sample i's segment: 1 full, 0 run dry. It starts
-## drying a third of the way to "dry_out", and over the first "dry_in" it comes in streaky.
+## drying a third of the way to "dry_out", over the first "dry_in" it comes in streaky, and
+## under a light touch it is streaky all along.
 func paint_load(i: int, t := 1.0) -> float:
 	var reach := float(tip_opts.get("dry_out", 0.0)) * width
 	var come := float(tip_opts.get("dry_in", 0.0)) * width
@@ -472,6 +473,10 @@ func paint_load(i: int, t := 1.0) -> float:
 	var load := 1.0 - smoothstep(reach * 0.3, reach, d) if reach > 0.0 else 1.0
 	if come > 0.0:
 		load = minf(load, lerpf(0.2, 1.0, smoothstep(0.0, come, d)))
+	if not pressures.is_empty():  # a light touch drags the brush dry, a firm one lays it full
+		var k := clampi(i, 0, pressures.size() - 1)
+		var p := lerpf(pressures[maxi(k - 1, 0)], pressures[k], t) if i > 0 else pressures[k]
+		load *= lerpf(0.4, 1.0, smoothstep(0.15, 0.75, p))
 	return load
 
 
