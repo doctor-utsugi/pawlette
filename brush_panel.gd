@@ -655,6 +655,8 @@ func _tip_section(box: Control) -> void:
 		_tip_opt(p, "direction", v, 0.0))
 	_slider(box, "Paint runs out (widths, 0 never)", "BS_dry_out", 0.0, 40.0, "", float(p.tip_opts.get("dry_out", 0.0)), func(v: float) -> void:
 		_tip_opt(p, "dry_out", v, 0.0))
+	_slider(box, "Starts streaky for (widths)", "BS_dry_in", 0.0, 10.0, "", float(p.tip_opts.get("dry_in", 0.0)), func(v: float) -> void:
+		_tip_opt(p, "dry_in", v, 0.0))
 	var row := HBoxContainer.new()
 	box.add_child(row)
 	var flip := Button.new()

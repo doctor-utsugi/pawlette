@@ -108,8 +108,9 @@ var tip_angle := ""
 var tip_turn := PI
 ## CSP's tip settings beyond its shape: "thickness" (its height to its width, 1 round),
 ## "direction" (degrees it is turned by besides the rest), "tips" (several tip names, laid one
-## after another), "flip" ("", "x", "y" or "random") and "dry_out" (how far the paint lasts,
-## in brush widths: the line breaks into streaks as it runs out, Procreate's dry out).
+## after another), "flip" ("", "x", "y" or "random"), "dry_out" (how far the paint lasts,
+## in brush widths: the line breaks into streaks as it runs out, Procreate's dry out) and
+## "dry_in" (how far, in widths, the line starts streaky before it is full).
 var tip_opts := {}
 var azimuths := PackedFloat32Array()
 ## The whole stroke's opacity, where flow is each dab's: a translucent stroke
@@ -460,14 +461,18 @@ func ink_margin() -> float:
 
 
 ## The paint left at `t` of the way into sample i's segment: 1 full, 0 run dry. It starts
-## drying a third of the way to "dry_out".
+## drying a third of the way to "dry_out", and over the first "dry_in" it comes in streaky.
 func paint_load(i: int, t := 1.0) -> float:
 	var reach := float(tip_opts.get("dry_out", 0.0)) * width
-	if reach <= 0.0:
+	var come := float(tip_opts.get("dry_in", 0.0)) * width
+	if reach <= 0.0 and come <= 0.0:
 		return 1.0
 	_length_table()
 	var d := _lengths[i] if i == 0 else lerpf(_lengths[i - 1], _lengths[i], t)
-	return 1.0 - smoothstep(reach * 0.3, reach, d)
+	var load := 1.0 - smoothstep(reach * 0.3, reach, d) if reach > 0.0 else 1.0
+	if come > 0.0:
+		load = minf(load, lerpf(0.2, 1.0, smoothstep(0.0, come, d)))
+	return load
 
 
 func scatters() -> bool:
