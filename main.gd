@@ -18969,7 +18969,10 @@ func _ask_export_place(title: String, data: PackedByteArray, format: String, at:
 		DirAccess.make_dir_recursive_absolute(dir)
 		if _write_file(path, data, format):
 			settings.set_value("files", "export_dir", dir)
-			_toast("Exported to %s" % dir.get_file(), "check")
+			if dir.begins_with("user://"):  # the app's own folder: no file manager sees it
+				_toast("Exported to In Pawlette: share it from the gallery to take it out", "check")
+			else:
+				_toast("Exported to %s" % dir.trim_suffix("/").get_file(), "check")
 			_sync_dav_place_of(path)
 		else:
 			_warn("The export could not be saved"), CONNECT_DEFERRED)
@@ -18981,6 +18984,8 @@ func _ask_export_place(title: String, data: PackedByteArray, format: String, at:
 		add_child(picker)
 		picker.chosen.connect(func(path: String) -> void: _ask_export_place.call_deferred(title, data, format, path))
 		picker.open(at if at != "" else OS.get_system_dir(OS.SYSTEM_DIR_PICTURES), ui_scale, "Export to a folder"))
+	if at == "" and doc_path != "" and not doc_path.begins_with("user://"):
+		at = doc_path.get_base_dir()  # first time: beside the drawing, where the device's files are seen
 	panel.open(title, _gallery_places(), at if at != "" else _save_dir(), ui_scale, false)
 	print("PENEXPORT place format=%s at=%s" % [format, at])
 	_report_buttons.call_deferred()
