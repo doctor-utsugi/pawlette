@@ -446,6 +446,7 @@ func _set_area(a: Rect2i) -> void:
 	if a == _area:
 		return
 	_area = a
+	_drop_snaps()
 	if ink.get_parent() != null or not a.has_area():
 		ink.size = a.size if a.has_area() else Vector2i.ONE
 	if ink.is_inside_tree():  # (out of the tree its canvas is not there to move: attach does it)
@@ -495,6 +496,8 @@ func reads_under() -> bool:
 ## textures go (70 MB a layer on the tablet, a hundred steps of history
 ## deep); attach makes them again from its strokes.
 func detach() -> void:
+	_drop_snaps()
+	_drop_rest()
 	if backbuffer and backbuffer.get_parent():
 		backbuffer.get_parent().remove_child(backbuffer)
 	if ink.get_parent():
@@ -541,6 +544,7 @@ var _quiet := 0  # frames since the layer last had anything to paint
 ## layers held a drawing at 24 fps doing nothing).
 func wake() -> void:
 	_quiet = 0
+	_rest_stale = true
 	if ink.render_target_update_mode == SubViewport.UPDATE_DISABLED:
 		ink.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
@@ -640,6 +644,7 @@ func tick() -> void:
 		wake()
 		return
 	_quiet += 1
+	_rest_refresh()
 	if _quiet >= 3 and ink.render_target_update_mode == SubViewport.UPDATE_ALWAYS:
 		ink.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if _quiet >= 3 and sharp and _sharp_state == "shown" and sharp.render_target_update_mode == SubViewport.UPDATE_ALWAYS and not sharp_painter.is_busy() \
@@ -704,6 +709,7 @@ func mark_dirty(s: Stroke) -> void:
 		frames_painter.set_frames(strokes)
 		wake()
 		return
+	_snaps_lose_under(s)
 	_grow_to(_reach(s))  # (a stroke taken away grows it too, harmlessly: the next repaint fits it again)
 	var tail := Rect2()
 	if s == _live:
@@ -1013,6 +1019,8 @@ func _fill_bake(s: Stroke, vp: SubViewport, area: Rect2, k: float, done: Callabl
 
 ## Moves to another list of strokes, repainting only around those that differ.
 func set_strokes(next: Array[Stroke]) -> void:
+	if _undo_from_snap(next) or _redo_over_snap(next):
+		return
 	if _live and _live not in next:
 		_live = null  # taken away (an undo): repainted whole, not as a stroke whose end just changed
 	var had := {}
@@ -1590,9 +1598,11 @@ func lay_on_top(s: Stroke) -> void:
 	if s == _live:
 		_live = null
 	_ensure_bake(s)
+	_snap_starts(s)
 	painter.paint(s, 0, s.points.size() - 1)
 	region.follow(s, 0, s.points.size() - 1)
 	_laying = s
+	_snap_take(s)  # whole now: its rect is known
 
 
 ## A stroke laid on top (lay_on_top) is not on show yet.
@@ -1605,6 +1615,7 @@ func laying() -> bool:
 func end_live(s: Stroke) -> void:
 	if _live == s:
 		_live = null
+	_snap_take(s)
 
 
 var _live: Stroke = null  # the stroke being drawn into the layer, and how far
@@ -1615,6 +1626,7 @@ func paint_live(s: Stroke, from: int, to: int, samples := false) -> void:
 	_live = s
 	_live_to = to
 	_grow_to(_reach(s))
+	_snap_starts(s)
 	painter.paint(s, from, to, samples)
 	region.follow(s, from, to, samples)
 	_drop_sharp_back()
@@ -1646,3 +1658,250 @@ func _notification(what: int) -> void:
 	for n in [backbuffer, sharp, sharp_sprite, _sharp_holder]:  # the sharp view's is screen-sized
 		if n != null and is_instance_valid(n) and n.get_parent() == null:
 			n.free()
+
+
+# --- Undo from a picture: the layer as it was before a stroke, put back instead of repainted ---
+# Undo used to clear the stroke's rect and draw every stroke through it again, dab by dab (thousands
+# on a busy layer: half a second and more on the tablet). While the layer rests, a copy of its ink
+# is kept on the GPU (_rest); a stroke going into the ink takes the part it covers from it, and its
+# undo lays that part back in one frame. It holds while the strokes under it are the same ones.
+
+class _Snap:
+	var stroke: Stroke
+	var rect := Rect2()  # page px
+	var area := Rect2i()  # the layer's area when taken: the picture is in its viewport's px
+	var count := 0  # strokes under it
+	var sig := 0  # and which (_sig)
+	var vp: SubViewport
+	var px := 0
+	var undone := false  # laid back: a redo draws the stroke again over it
+
+const SNAP_BUDGET := 12_000_000  # pixels kept for all layers together, the oldest let go first
+static var _snaps_px := 0
+static var _snaps_all: Array = []  # [layer weakref, _Snap], oldest first
+static var _copy_material: ShaderMaterial
+static var _rest_owner: WeakRef = null  # the one layer keeping a resting copy (a page each)
+
+var _snaps: Array = []  # _Snap, this layer's
+var _rest: SubViewport  # the ink as it rests, copied
+var _rest_stale := true
+var _rest_ready_at := -1  # the process frame from which the copy is whole
+var _snap_for: Stroke = null  # the stroke whose picture-before is the resting copy
+
+
+static func _copy() -> ShaderMaterial:
+	if _copy_material == null:
+		_copy_material = ShaderMaterial.new()
+		_copy_material.shader = Shader.new()
+		_copy_material.shader.code = RegionRepaint.COPY_SHADER
+	return _copy_material
+
+
+func _sig(list: Array[Stroke], count: int) -> int:
+	var h := count
+	for k in count:
+		h = hash([h, list[k].get_instance_id()])
+	return h
+
+
+func _snap_capable() -> bool:
+	return pose_view == null and frames_painter == null and cels.is_empty() and kind != "adjust"
+
+
+## The ink rests: copied once whole (on the GPU, a frame), for the next stroke's picture-before.
+func _rest_refresh() -> void:
+	if _quiet < 2 or not _rest_stale or not _snap_capable() or not ink.is_inside_tree() or not _area.has_area():
+		return
+	if _rest_owner == null or _rest_owner.get_ref() != self:
+		return  # only the layer being drawn on keeps one
+	if painter.is_busy() or region.is_busy() or _full or dirty.size != Vector2.ZERO or _live or _laying:
+		return
+	_rest_stale = false
+	if _rest == null:
+		_rest = SubViewport.new()
+		_rest.transparent_bg = true
+		_rest.disable_3d = true
+		_rest.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+		var copy := Sprite2D.new()
+		copy.centered = false
+		copy.texture = ink.get_texture()
+		copy.material = _copy()
+		_rest.add_child(copy)
+		ink.add_child(_rest)
+	_rest.size = ink.size
+	_rest.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_rest_ready_at = Engine.get_process_frames() + 2
+
+
+func _drop_rest() -> void:
+	if _rest:
+		_rest.queue_free()
+		_rest = null
+	_rest_stale = true
+	_rest_ready_at = -1
+
+
+## This layer is the one drawn on next: it keeps the resting copy, another layer's let go.
+func keep_rest() -> void:
+	if _rest_owner and _rest_owner.get_ref() == self:
+		return
+	var old: Layer = _rest_owner.get_ref() if _rest_owner else null
+	if old:
+		old._drop_rest()
+	_rest_owner = weakref(self)
+	_rest_stale = true
+	_quiet = max(_quiet, 2)  # resting already: copied on its next tick
+
+
+## Stroke s starts going into the ink: the resting copy is its picture-before, if whole and current.
+func _snap_starts(s: Stroke) -> void:
+	if _snap_for == s or not _snap_capable():
+		return
+	keep_rest()
+	_snap_for = null
+	if _rest and not _rest_stale and _rest_ready_at >= 0 and Engine.get_process_frames() >= _rest_ready_at and _rest.size == ink.size:
+		_snap_for = s
+
+
+## Stroke s is whole in the ink: the part it covers is cut from the picture-before and kept.
+func _snap_take(s: Stroke) -> void:
+	if _snap_for != s:
+		return
+	_snap_for = null
+	_rest_stale = true
+	if strokes.is_empty() or strokes[-1] != s:
+		return
+	var rect := _reach(s).intersection(Rect2(_area))
+	rect = Rect2(rect.position.floor(), rect.end.ceil() - rect.position.floor())
+	if not rect.has_area():
+		return
+	var snap := _Snap.new()
+	snap.stroke = s
+	snap.rect = rect
+	snap.area = _area
+	snap.count = strokes.size() - 1
+	snap.sig = _sig(strokes, snap.count)
+	snap.vp = SubViewport.new()
+	snap.vp.transparent_bg = true
+	snap.vp.disable_3d = true
+	snap.vp.size = Vector2i(rect.size)
+	snap.vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
+	snap.vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var cut := Sprite2D.new()
+	cut.centered = false
+	cut.texture = _rest.get_texture()
+	cut.material = _copy()
+	cut.position = -(rect.position - Vector2(_area.position))
+	snap.vp.add_child(cut)
+	ink.add_child(snap.vp)
+	snap.px = snap.vp.size.x * snap.vp.size.y
+	_snaps.append(snap)
+	_snaps_all.append([weakref(self), snap])
+	_snaps_px += snap.px
+	# The cut renders once from the resting copy: it lets go of it after, a picture of its own.
+	_settle_snap.call_deferred(snap, cut)
+	while _snaps_px > SNAP_BUDGET and not _snaps_all.is_empty():
+		var oldest: Array = _snaps_all.pop_front()
+		var owner: Layer = oldest[0].get_ref()
+		if owner:
+			owner._forget(oldest[1])
+		else:
+			_snaps_px -= oldest[1].px
+
+
+func _settle_snap(snap: _Snap, cut: Sprite2D) -> void:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	if is_instance_valid(cut):
+		cut.texture = null  # rendered: the copy stays in the viewport's own target
+
+
+func _forget(snap: _Snap) -> void:
+	if snap in _snaps:
+		_snaps.erase(snap)
+		_snaps_px -= snap.px
+		if is_instance_valid(snap.vp):
+			snap.vp.queue_free()
+	for k in _snaps_all.size():
+		if _snaps_all[k][1] == snap:
+			_snaps_all.remove_at(k)
+			break
+
+
+func _drop_snaps() -> void:
+	for snap in _snaps.duplicate():
+		_forget(snap)
+	_snap_for = null
+
+
+## Stroke s is repainted for a change of its own: pictures taken over it (later strokes') are out.
+func _snaps_lose_under(s: Stroke) -> void:
+	if _snaps.is_empty():
+		return
+	var at := strokes.find(s)
+	if at < 0:
+		return
+	for snap in _snaps.duplicate():
+		if snap.stroke != s and at < snap.count and snap.rect.intersects(_reach(s)):
+			_forget(snap)
+
+
+func _snap_of(s: Stroke) -> _Snap:
+	for snap in _snaps:
+		if snap.stroke == s:
+			return snap
+	return null
+
+
+func _snap_usable(snap: _Snap, under: Array[Stroke]) -> bool:
+	return snap != null and snap.area == _area and snap.count == under.size() and snap.sig == _sig(under, under.size()) \
+			and not painter.is_busy() and not region.is_busy() and not _full and dirty.size == Vector2.ZERO and not _laying \
+			and _snap_capable()
+
+
+## An undo of the last stroke alone: its picture-before laid back, nothing repainted.
+func _undo_from_snap(next: Array[Stroke]) -> bool:
+	if strokes.size() != next.size() + 1 or strokes.is_empty():
+		return false
+	var s: Stroke = strokes[-1]
+	if _live == s:
+		return false
+	for k in next.size():
+		if next[k] != strokes[k]:
+			return false
+	var snap := _snap_of(s)
+	if not _snap_usable(snap, next) or not region.put_back(snap.rect, snap.vp.get_texture()):
+		return false
+	if s is Fill:
+		s.release_texture()
+	index.remove(s)
+	strokes = next
+	snap.undone = true
+	wake()
+	if not _sharp_repaint(snap.rect):
+		_sharp_outdated()
+	print("PENUNDOSNAP layer=%s rect=%dx%d" % [title, snap.rect.size.x, snap.rect.size.y])
+	return true
+
+
+## A redo of that stroke: drawn again over the picture, alone.
+func _redo_over_snap(next: Array[Stroke]) -> bool:
+	if next.size() != strokes.size() + 1:
+		return false
+	for k in strokes.size():
+		if next[k] != strokes[k]:
+			return false
+	var s: Stroke = next[-1]
+	var snap := _snap_of(s)
+	if snap == null or not snap.undone or not _snap_usable(snap, strokes):
+		return false
+	snap.undone = false
+	index.add(s)
+	strokes = next
+	_ensure_bake(s)
+	painter.paint(s, 0, s.points.size() - 1)
+	if not _sharp_repaint(snap.rect):
+		_sharp_outdated()
+	print("PENREDOSNAP layer=%s" % title)
+	return true
+

@@ -122,6 +122,19 @@ func follow(stroke: Stroke, from: int, to: int, samples := false) -> void:
 			s.painter.paint(stroke, from, to, samples)
 
 
+## Puts `texture` (premultiplied, as a viewport renders it) back over `on` this frame, the rect
+## cleared first: an undo laid back from the picture taken before the stroke (Layer._snaps).
+func put_back(on: Rect2, texture: Texture2D) -> bool:
+	for slot in _slots:
+		if slot.state == "idle":
+			slot.state = "copying"
+			slot.on = on
+			slot.eraser.arm(on)
+			slot.copy.arm(on, texture)
+			return true
+	return false
+
+
 ## `rects` (at most PARTS) in page px. More than one only for strokes that all go out in the same
 ## frame: where two overlap by a pixel the later one clears and draws it again, in order.
 func repaint(rects: Array[Rect2], strokes: Array[Stroke]) -> void:

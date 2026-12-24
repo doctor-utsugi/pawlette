@@ -213,7 +213,11 @@ var hud: Label
 var predict_button: Button
 
 var layers: Array[Layer] = []  # bottom first
-var current: Layer
+var current: Layer:
+	set(v):
+		current = v
+		if v:
+			v.keep_rest()  # its first stroke gets a picture to undo from too
 var layers_made := 0  # for naming new layers
 var undo_stack: Array = []  # snapshots, see _snapshot(); strokes are immutable
 var redo_stack: Array = []
