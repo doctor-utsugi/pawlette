@@ -20,7 +20,7 @@ var budget := DABS_PER_FRAME
 ## A repaint painted out of sight is spread by time too: 20000 dabs are over 100 ms on the tablet.
 ## All the sliced painters share each frame's slice_usec.
 var sliced := false
-## Sliced, the run before this one: it draws nothing until that one is through, so the order holds.
+## The run before this one: it draws nothing while that one has strokes left, so the order holds.
 var after: InkPainter
 ## With the pen down the slice leaves the frame its 60 fps. With it up nothing on screen moves
 ## while a view sharpens, so it takes most of two refreshes and is through far sooner.
@@ -248,11 +248,20 @@ func _draw_queue() -> void:
 	_frame_aliased = -1
 	var left := budget
 	var until := 0
+	# A run before this one with strokes left (a bake laid one a frame, one not ready yet, its
+	# budget spent) holds this one: drawn now, these would land under those (old textures over
+	# newer lines in a repainted part).
+	var before := after
+	while before != null:
+		if not before._pending.is_empty():
+			_left_over = true
+			return
+		before = before.after
 	if sliced:
 		if _slice_frame != Engine.get_process_frames():
 			_slice_frame = Engine.get_process_frames()
 			_slice_left = slice_usec
-		if _slice_left <= 0 or (after != null and not after._pending.is_empty()):
+		if _slice_left <= 0:
 			_left_over = true
 			return
 		until = Time.get_ticks_usec() + _slice_left
