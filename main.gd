@@ -750,9 +750,9 @@ var gesture_start_ms := 0
 var gesture_travel := 0.0  # how far the fingers moved; a tap barely moves
 var gesture_fingers := 0  # most fingers down at once in this gesture
 var palms := {}  # finger index -> true: a palm or fist resting on the screen, ignored until lifted
-var pen_seen_ms := -100000  # when the pen last drew or hovered: fingers that land just then are a resting hand
+var pen_seen_ms := -100000  # when the pen last drew: fingers that land just then are the hand holding it
 const PALM_SIZE := 18.0  # mm of contact: a fingertip is 8-12, a palm or a fist far more
-const PEN_NEAR_MS := 450
+const PEN_NEAR_MS := 200  # a touch this soon after the pen drew is the hand that held it
 var panning_with_mouse := false
 var view_drag := "pan"  # what a Space (or middle button) drag does: "pan", "zoom" (Ctrl) or "turn" (Shift)
 var view_drag_at := Vector2.ZERO
@@ -4473,7 +4473,7 @@ func _on_finger(kind: int, id: int, p: Vector2, size := 0.0) -> void:
 		_pose_finger(kind, id, p)
 		return
 	# A resting hand never moves the page: a palm-sized contact, or a touch
-	# that lands while the pen is drawing or hovering, is set aside until it
+	# that lands while the pen is drawing or just after, is set aside until it
 	# lifts (as CSP's palm rejection does), and while one is down no gesture
 	# runs at all.
 	if kind == PenSample.DOWN and (_is_palm(size) or Time.get_ticks_msec() - pen_seen_ms < PEN_NEAR_MS):
@@ -14154,7 +14154,8 @@ func _add_snapped(s: PenSample) -> void:
 
 func _on_hover(at: Vector2, over: bool) -> void:
 	if over:
-		pen_seen_ms = Time.get_ticks_msec()
+		# (A hover does not count as the pen seen: held over the screen after a stroke, it made
+		# every finger read as a palm, and pinching or panning waited until it was taken away.)
 		if info_label and info_label.visible:
 			_info_at = view.to_page(at)
 			_show_info()
