@@ -29,7 +29,7 @@ static func run(local_dir: String, remote_dir: String, state_path := STATE) -> D
 		return report
 	DirAccess.make_dir_recursive_absolute(local_dir)
 	var state := ConfigFile.new()
-	state.load(state_path)
+	SafeCfg.load(state, state_path)
 	var synced_at: int = state.get_value("sync", "at", 0)
 	var names := {}  # paths inside the two folders: a drawing moved to a folder moves over there too
 	for dir in [local_dir, remote_dir]:
@@ -80,7 +80,7 @@ static func run(local_dir: String, remote_dir: String, state_path := STATE) -> D
 			continue
 		_remember(state, name, local_dir, remote_dir)
 	state.set_value("sync", "at", int(Time.get_unix_time_from_system()))
-	state.save(state_path)
+	SafeCfg.save(state, state_path)
 	return report
 
 

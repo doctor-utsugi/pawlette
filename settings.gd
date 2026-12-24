@@ -321,7 +321,7 @@ var _path: String
 
 func _init(path := PATH) -> void:
 	_path = path
-	_cfg.load(_path)  # a missing file just means defaults
+	SafeCfg.load(_cfg, _path)  # a missing file just means defaults
 	_migrate()
 
 
@@ -358,7 +358,7 @@ func get_value(section: String, key: String) -> Variant:
 
 func set_value(section: String, key: String, value: Variant) -> void:
 	_cfg.set_value(section, key, value)
-	_cfg.save(_path)
+	SafeCfg.save(_cfg, _path)
 	changed.emit(section, key)
 
 
@@ -389,7 +389,7 @@ func bind_key(action: String, chord: String, shared := false) -> void:
 		var list := actions_for(chord) if shared else PackedStringArray()
 		list.append(action)
 		_cfg.set_value("keys", chord, ",".join(list))
-	_cfg.save(_path)
+	SafeCfg.save(_cfg, _path)
 	changed.emit("keys", chord)
 
 
@@ -546,7 +546,7 @@ func _use_preset_modifiers(name: String) -> void:
 			stock.append(PRESET_MODIFIERS[set_name].get(chord, ""))
 		if now in stock:
 			_cfg.set_value("modifiers", chord, PRESET_MODIFIERS.get(name, {}).get(chord, DEFAULTS["modifiers"][chord]))
-	_cfg.save(_path)
+	SafeCfg.save(_cfg, _path)
 	changed.emit("modifiers", "")
 
 
@@ -561,12 +561,12 @@ func use_key_preset(preset: Dictionary) -> void:
 		for chord in preset:
 			if preset[chord] != "" and DEFAULTS["keys"].get(chord, "") != preset[chord]:
 				_cfg.set_value("keys", chord, preset[chord])
-	_cfg.save(_path)
+	SafeCfg.save(_cfg, _path)
 	changed.emit("keys", "")
 
 
 func reset_keys() -> void:
 	if _cfg.has_section("keys"):
 		_cfg.erase_section("keys")
-	_cfg.save(_path)
+	SafeCfg.save(_cfg, _path)
 	changed.emit("keys", "")

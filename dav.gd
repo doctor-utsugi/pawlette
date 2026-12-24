@@ -49,7 +49,7 @@ static func password_of(server: Dictionary) -> String:
 	if server.has("password"):
 		return server["password"]
 	var keys := ConfigFile.new()
-	if keys.load_encrypted_pass(KEYS, _secret()) != OK:
+	if SafeCfg.load(keys, KEYS, _secret()) != OK:
 		return ""
 	return keys.get_value("passwords", server.get("server", server.get("id", "")), "")  # a place names its server
 
@@ -57,17 +57,17 @@ static func password_of(server: Dictionary) -> String:
 static func keep_password(id: String, password: String) -> void:
 	DirAccess.make_dir_recursive_absolute(DIR)
 	var keys := ConfigFile.new()
-	keys.load_encrypted_pass(KEYS, _secret())
+	SafeCfg.load(keys, KEYS, _secret())
 	keys.set_value("passwords", id, password)
-	keys.save_encrypted_pass(KEYS, _secret())
+	SafeCfg.save(keys, KEYS, _secret())
 
 
 static func forget_password(id: String) -> void:
 	var keys := ConfigFile.new()
-	if keys.load_encrypted_pass(KEYS, _secret()) != OK or not keys.has_section_key("passwords", id):
+	if SafeCfg.load(keys, KEYS, _secret()) != OK or not keys.has_section_key("passwords", id):
 		return
 	keys.erase_section_key("passwords", id)
-	keys.save_encrypted_pass(KEYS, _secret())
+	SafeCfg.save(keys, KEYS, _secret())
 
 
 static func _secret() -> String:

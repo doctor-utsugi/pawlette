@@ -92,7 +92,7 @@ static func status_line(place: Dictionary) -> String:
 	var at: int = s.get("at", 0)
 	if at == 0:
 		var state := ConfigFile.new()
-		if state.load(_state_path(id)) == OK:
+		if SafeCfg.load(state, _state_path(id)) == OK:
 			at = state.get_value("sync", "at", 0)
 	if at == 0:
 		return host
@@ -146,7 +146,7 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 	var root: String = String(dav["root"]).trim_suffix("/")
 	DirAccess.make_dir_recursive_absolute(local)
 	var state := ConfigFile.new()
-	state.load(_state_path(dav["id"]))
+	SafeCfg.load(state, _state_path(dav["id"]))
 	var remote := {}
 	var remote_dirs := {}
 	_load_listing(dav["id"])
@@ -354,7 +354,7 @@ static func _save_state(state: ConfigFile, id: String, whole: bool) -> void:
 	if whole:
 		state.set_value("sync", "at", int(Time.get_unix_time_from_system()))
 	DirAccess.make_dir_recursive_absolute(_state_path(id).get_base_dir())
-	state.save(_state_path(id))
+	SafeCfg.save(state, _state_path(id))
 
 
 ## Returns "" or the error.
