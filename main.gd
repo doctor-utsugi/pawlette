@@ -554,7 +554,8 @@ var marquee_box: VBoxContainer
 var marquee_kind := "rect"  # "rect", "ellipse", "lasso", "wand"
 var _marquee_buttons := {}  # the Selection tool's shape and join buttons, by kind and "mode_" + mode
 var wand_tolerance := 0.12  # how far a colour may be from the one tapped and still be taken
-var wand_grow := 0  # px the wand's area grows by once found (CSP's expand area)
+var wand_grow := 0  # px the wand's area grows by once found (CSP's expand area); 0: in under the lines
+const WAND_LINE_REACH := 16  # px the wand reaches in under a line round what was tapped, to its middle
 var wand_antialias := true  # its edge softened by a pixel, as CSP's anti-aliasing for selections
 var marquee_mode := "new"  # "new", "add", "subtract", "intersect" (where the shape and the selection meet)
 var marqueeing := false
@@ -1679,10 +1680,13 @@ static func _save_preview(img: Image, to: String) -> void:
 
 
 ## Empties the canvas: no layers, no history, no selection, no ruler.
-func _clear_canvas() -> void:
+func _clear_canvas(park := false) -> void:
 	_drop_erase_preview()
 	for layer in layers:
-		layer.detach()
+		if park:
+			layer.park()
+		else:
+			layer.detach()
 	layers.clear()
 	light_cels.clear()
 	camera_keys.clear()
@@ -2265,7 +2269,7 @@ func _build_top_bar() -> void:
 	_button("Samples", func() -> void: show_samples = not show_samples, dev)
 	_button("Stress x20", _stress, dev)
 	_button("Replay pen", _run_action.bind("replay_pen"), dev, "Replay_pen")
-	_button("Stash and restore", func() -> void: _unstash_doc(_stash_doc()), dev, "Dev_stash")  # the tab round trip, tested in place
+	_button("Stash and restore", _stash_round_trip, dev, "Dev_stash")  # the tab round trip, tested in place
 	_button("Clear", _clear, dev)
 
 
@@ -15657,7 +15661,7 @@ func _stash_doc() -> DocState:
 	d.unsaved = unsaved
 	d.view = {"transform": view.transform, "zoom": view.zoom, "angle": view.angle, "fitted": view.fitted, "mirrored": view.mirrored}
 	d.selection = selection.mask.duplicate() if selection.has() else PackedByteArray()
-	_clear_canvas()
+	_clear_canvas(true)
 	doc_pages = []
 	page_index = 0
 	folio = {}
@@ -15686,6 +15690,8 @@ func _unstash_doc(d: DocState) -> void:
 		page_index = d.page_index
 		folio = d.folio.duplicate()
 		var doc: Dictionary = doc_pages[page_index]
+		if not d.layers.all(func(l: Layer) -> bool: return l.is_parked()):
+			_veil_page()  # some layers paint again from their strokes: covered till done
 		_apply_page_settings(doc)
 		for layer in d.layers:
 			layers.append(layer)
@@ -15926,8 +15932,10 @@ func _leave_for_new_tab() -> void:
 			_toast("%d drawings open: this one takes the tab's place" % MAX_TABS, "layers")
 		return
 	tab_docs[tab_index] = _stash_doc()
+	var left := tab_docs[tab_index]
 	tab_index += 1
 	tab_docs.insert(tab_index, DocState.new())
+	_keep_parked(left)
 
 
 func _switch_tab(k: int) -> void:
@@ -15939,10 +15947,30 @@ func _switch_tab(k: int) -> void:
 		_autosave()  # Android may kill the app with a tab in the back: it is on disk
 	_save_thumbnail()
 	tab_docs[tab_index] = _stash_doc()
+	var left := tab_docs[tab_index]
 	tab_index = k
 	_unstash_doc(tab_docs[k])
+	_keep_parked(left)
 	_tab_placeholder()
 	_layout()
+
+
+func _stash_round_trip() -> void:
+	var t0 := Time.get_ticks_msec()
+	_unstash_doc(_stash_doc())
+	print("PENSTASH ms=%d kept=%d/%d" % [Time.get_ticks_msec() - t0, layers.filter(func(l: Layer) -> bool: return l.settled()).size(), layers.size()])
+
+
+## Only the drawing just left keeps its layers' pixels on the GPU (going back to it is instant);
+## the other tabs in the back let theirs go and paint again when shown.
+func _keep_parked(only: DocState) -> void:
+	for i in tab_docs.size():
+		var d := tab_docs[i]
+		if i == tab_index or d == only:
+			continue
+		for l: Layer in d.layers:
+			if l.is_parked():
+				l.detach()
 
 
 ## Closing a tab with changes not yet written asks first, as CSP does.
@@ -15988,6 +16016,9 @@ func _close_tab(k: int) -> void:
 
 func _drop_tab(k: int, keep_thumbnail := true) -> void:
 	if k != tab_index:
+		for l: Layer in tab_docs[k].layers:
+			if l.is_parked():
+				l.detach()  # its pixels held on the GPU go with it
 		tab_docs.remove_at(k)
 		if k < tab_index:
 			tab_index -= 1
@@ -26679,8 +26710,10 @@ func _marquee_shape() -> PackedVector2Array:
 ## or on everything shown when the bucket refers to all layers).
 func _wand_at(p: Vector2) -> void:
 	var ref := _fill_reference(false)  # the colours shown: the colouring brush's line layer alone made every tap select between its lines
-	var got: Dictionary = Raster.flood_fill(ref.get_data(), ref.get_width(), ref.get_height(), int(p.x), int(p.y),
-			wand_tolerance, wand_grow, 0, Color.WHITE)
+	# With no grow set, the area reaches in under the lines round it to their middle (deepening ink
+	# only): painted after, no ring of the old colour is left between the colour and the line.
+	var got: Dictionary = Raster.flood_fill_ex(ref.get_data(), ref.get_width(), ref.get_height(), int(p.x), int(p.y),
+			wand_tolerance, wand_grow if wand_grow > 0 else WAND_LINE_REACH, 0, Color.WHITE, true, 0 if wand_grow > 0 else 2)
 	if got.is_empty():
 		return
 	var m := Masks.from_patch(_page_i().x, _page_i().y, got["rect"], got["rgba"])

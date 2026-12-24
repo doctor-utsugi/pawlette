@@ -367,6 +367,15 @@ func _init(name: String, page_size: Vector2, of_kind := "vector") -> void:
 ## viewport that left the tree comes back empty, so it is repainted, once its
 ## first frame is out (ink sent before then is lost).
 func attach(host: Node, page: Node) -> void:
+	if _parked and ink.get_parent() != null:  # its pixels kept: shown again as they were
+		_parked = false
+		if mask and mask.is_parked():  # (unstash may have put it back already: not painted again)
+			mask.attach_hidden(host)
+		if sprite.get_parent() == null:
+			page.add_child(sprite)
+		wake()
+		return
+	_parked = false
 	_fit_area()  # back from history: painted again below; empty: a pixel until it is drawn on
 	ink.size = _area.size if _area.has_area() else Vector2i.ONE
 	if ink.get_parent() == null:
@@ -382,6 +391,11 @@ func attach(host: Node, page: Node) -> void:
 
 ## For a mask: its viewport rendering under `host`, no sprite on the page.
 func attach_hidden(host: Node) -> void:
+	if _parked and ink.get_parent() != null:
+		_parked = false
+		wake()
+		return
+	_parked = false
 	_fit_area()
 	ink.size = _area.size if _area.has_area() else Vector2i.ONE
 	if ink.get_parent() == null:
@@ -495,7 +509,35 @@ func reads_under() -> bool:
 ## its page-sized viewport shrinks to a pixel and its fills let their
 ## textures go (70 MB a layer on the tablet, a hundred steps of history
 ## deep); attach makes them again from its strokes.
+## Out of sight with its pixels kept, for a drawing left for another tab: attach shows it again
+## as it was, nothing repainted (thousands of strokes took seconds, and what was erased showed
+## first). Half painted, there is nothing worth keeping: detached instead.
+func park() -> void:
+	if ink.get_parent() == null or not settled() or (mask and not mask.settled()):
+		detach()
+		return
+	_drop_snaps()
+	_drop_rest()
+	if backbuffer and backbuffer.get_parent():
+		backbuffer.get_parent().remove_child(backbuffer)
+	if sprite.get_parent():
+		sprite.get_parent().remove_child(sprite)
+	drop_sharp()
+	ink.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_parked = true
+	if mask:
+		mask.park()
+
+
+func is_parked() -> bool:
+	return _parked
+
+
+var _parked := false
+
+
 func detach() -> void:
+	_parked = false
 	_drop_snaps()
 	_drop_rest()
 	if backbuffer and backbuffer.get_parent():
