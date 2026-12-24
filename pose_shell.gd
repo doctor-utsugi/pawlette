@@ -35,7 +35,7 @@ const VIEW_NAMES := ["Front", "3/4", "Side", "Back"]
 const SHADER_NAMES := ["Real", "Toon", "Toon + ink", "Flat", "Clay"]
 const MODE_TIPS := {"pose": "Pose: drag joints and objects", "light": "Light: drag the sun round the figure",
 		"paint": "Paint on 3D objects with the pen", "move": "Move: every drag moves the figure",
-		"turn": "Turn: every drag turns the figure round", "camera": "Camera: every drag turns the view"}
+		"turn": "Turn: every drag turns the figure round", "camera": "Camera: every drag, pen or one finger, turns the view"}
 ## Fit sliders of each worn part: [words, suffix, low, high, key, the slider's numbers per one of the pose's]
 const FITS := {
 	"hair": [["Size", "%", 50.0, 180.0, "size", 100.0], ["Height", "%", -60.0, 60.0, "up", 100.0], ["Forward", "%", -60.0, 60.0, "forward", 100.0],

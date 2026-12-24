@@ -16928,8 +16928,8 @@ func _exit_pose_mode() -> void:
 var _pose_fingers := {}  # finger -> where it is, while fingers move the 3D mode's camera
 
 
-## Fingers in the 3D mode move its camera, as PoseForge's orbit controls: one turns round the
-## figure, two pinch closer or further and slide where the camera looks. The pen poses.
+## Fingers in the 3D mode move its camera: two pinch closer or further and slide where it looks;
+## one turns round the figure with the Camera tool only. The pen poses.
 func _pose_finger(kind: int, id: int, p: Vector2) -> void:
 	match kind:
 		PenSample.DOWN:
@@ -16947,6 +16947,8 @@ func _pose_finger(kind: int, id: int, p: Vector2) -> void:
 			_pose_fingers[id] = p
 			var after: Array = keys.map(func(k: int) -> Vector2: return _pose_fingers[k])
 			var next: Dictionary = current.pose().duplicate(true)
+			if keys.size() == 1 and pose_tool != "camera":
+				return  # a hand resting on the screen or a stray touch turned the figure: one finger turns it only with the Camera tool
 			if keys.size() == 1:
 				var d: Vector2 = after[0] - before[0]
 				next["yaw"] = wrapf(float(next["yaw"]) - d.x * 0.005, -PI, PI)
