@@ -1331,6 +1331,7 @@ func _show_page(k: int) -> void:
 
 
 var _veil: LoadingVeil
+var _opening := false  # a drawing on its way: the veil stays up until it is on the canvas
 var paper_origin := Vector2.ZERO  # where the open page's paper grain starts (run_painter's shaders)
 
 
@@ -1342,7 +1343,7 @@ func _veil_page() -> void:
 	_veil = LoadingVeil.new()
 	add_child(_veil)
 	move_child(_veil, view.get_index() + 1)  # over the page, under the docks
-	_veil.open(ui_scale, desk.color, func() -> Rect2: return canvas_rect if canvas_rect.size.x > 0.0 else get_viewport_rect(), func() -> bool: return layers.all(func(l: Layer) -> bool:
+	_veil.open(ui_scale, desk.color, func() -> Rect2: return canvas_rect if canvas_rect.size.x > 0.0 else get_viewport_rect(), func() -> bool: return not _opening and layers.all(func(l: Layer) -> bool:
 		return l.settled() and (l.mask == null or l.mask.settled())))
 
 
@@ -1675,6 +1676,7 @@ static func _save_preview(img: Image, to: String) -> void:
 
 ## Empties the canvas: no layers, no history, no selection, no ruler.
 func _clear_canvas() -> void:
+	_drop_erase_preview()
 	for layer in layers:
 		layer.detach()
 	layers.clear()
@@ -6257,6 +6259,11 @@ func _finish_stroke() -> void:
 		# shows it till then. Not a repaint of its whole box: it is on top.
 		current.lay_on_top(active)
 		wet_until_flush = current
+	elif active.erase:  # a full erase: its preview goes with the repaint, or it kept cutting the layer after an undo
+		if current.settled():
+			_drop_erase_preview()
+		else:
+			wet_until_flush = current
 	current.index.add(active)
 	for m in mirrors:
 		m.taper_out = active.taper_out
@@ -6900,9 +6907,7 @@ func _wet_start() -> void:
 		_wet_blend_layer()
 	wet_sprite.visible = true
 	wet_until_flush = null
-	if is_instance_valid(_erase_previewed):
-		_erase_previewed.erase_preview(null)
-	_erase_previewed = null
+	_drop_erase_preview()
 	if active and active.erase:  # nothing laid over the layer: it shows itself with the erase taken away
 		wet_sprite.visible = false
 		_erase_previewed = current
@@ -6915,6 +6920,13 @@ func _wet_blend_layer() -> void:
 	m.set_shader_parameter("layer_tex", current.sprite.texture)
 	m.set_shader_parameter("layer_rect", current.texture_rect())
 	m.set_shader_parameter("page", view.page_size)
+
+
+## The layer back to showing only its own ink.
+func _drop_erase_preview() -> void:
+	if is_instance_valid(_erase_previewed):
+		_erase_previewed.erase_preview(null)
+	_erase_previewed = null
 
 
 ## The layer's repaint has laid the stroke down: the wet layer can go.
@@ -6972,12 +6984,13 @@ func _paint_sharp(changed_only := false) -> void:
 
 func _on_layer_flushed(layer: Layer) -> void:
 	sharp_dirty = true
-	if layer == wet_until_flush and not active and not layer.laying():  # any repaint flushes: the stroke laid on top is the one to wait for
+	# Any repaint flushes: the stroke laid on top is the one to wait for. Not held back by a stroke
+	# begun since (a new wet one clears wet_until_flush): an opaque one on another layer left the
+	# old stroke showing for good, over every layer and past its undo.
+	if layer == wet_until_flush and not layer.laying():
 		wet_sprite.visible = false
 		wet_until_flush = null
-		if is_instance_valid(_erase_previewed):
-			_erase_previewed.erase_preview(null)
-		_erase_previewed = null
+		_drop_erase_preview()
 		if _wet_backbuffer and _wet_backbuffer.get_parent():
 			_wet_backbuffer.get_parent().remove_child(_wet_backbuffer)  # a copy of the page a frame costs: only while it is wet
 
@@ -8088,6 +8101,10 @@ func _panel_signature() -> Array:
 
 
 func _apply(snap: Dictionary) -> void:
+	_drop_erase_preview()  # the erase it showed may be the step being undone
+	if not active:  # the wet stroke too: the layers show what the step leaves
+		wet_sprite.visible = false
+		wet_until_flush = null
 	var panel_before := _panel_signature()
 	for layer in layers:
 		if layer not in snap["order"]:
@@ -11497,7 +11514,9 @@ func _run_action(action: String) -> void:
 		"new_from_clipboard": _new_from_clipboard()
 		"add_layer": _add_layer()
 		"delete":
-			if current.kind == "pose":
+			if tool == Tool.RULER and ruler != null:  # the picked ruler: Delete is where testers look for it
+				_remove_ruler()
+			elif current.kind == "pose":
 				_pose_delete_picked()
 			elif current.kind == "raster" and selection.has():
 				_clear_pixels()
@@ -15543,7 +15562,7 @@ func _new_page(page: Vector2, comic := false, options := {}) -> void:
 ## Opens a drawing from the gallery in a tab of its own (CSP's), or shows
 ## its tab when it is open already; the one open is saved first.
 func _open_document(path: String) -> void:
-	if path == doc_path:
+	if path == doc_path or _opening:
 		return
 	for k in tab_docs.size():
 		if tab_docs[k].path == path:
@@ -15551,6 +15570,12 @@ func _open_document(path: String) -> void:
 			return
 	if _asks_before_leaving(_open_document.bind(path)):
 		return
+	# The veil drawn before the file is read: a big drawing takes seconds and the app looked frozen.
+	_opening = true
+	_veil_page()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_opening = false
 	_leave_for_new_tab()
 	doc_path = path
 	doc_pages = []

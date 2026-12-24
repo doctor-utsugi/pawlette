@@ -886,8 +886,8 @@ func _open_card(card: Control) -> void:
 
 func _open_path(path: String) -> void:
 	if Document.is_drawing(path.get_file()):
+		close()  # first: the canvas and its loading veil show while the drawing is read
 		open_requested.emit(path)
-		close()
 	else:
 		close()  # first: opening it closes what is open
 		open_path_requested.emit(path)
