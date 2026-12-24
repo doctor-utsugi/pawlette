@@ -83,14 +83,14 @@ static var _models := {}  # hash of a model's bytes -> its scene, parsed once, c
 static var _heights := {}  # the same hash -> the model's height as made, before it is fitted to 1 m
 var camera: Camera3D
 const MANGA_FOV := 80.0
-## How far a bone may turn from its rest, in degrees, by a word in its name (the first found wins,
+## How far a bone turns from its rest before it is hard to push (it never stops), in degrees, by a word in its name (the first found wins,
 ## else the last): [swing, twist]. Swing bends it off its rest direction; twist turns it about its own
 ## length (+Y in a Mixamo rig), which a body allows far less of: a forearm turns 80, a knee 15.
-const JOINT_LIMITS := [["handthumb", 70.0, 20.0], ["handindex", 95.0, 10.0], ["handmiddle", 95.0, 10.0], ["handring", 95.0, 10.0],
-		["handpinky", 95.0, 10.0], ["spine2", 25.0, 20.0], ["spine1", 25.0, 20.0], ["spine", 30.0, 25.0], ["chest", 25.0, 20.0],
-		["neck", 40.0, 45.0], ["head", 40.0, 55.0], ["shoulder", 25.0, 10.0], ["forearm", 145.0, 80.0], ["lowerarm", 145.0, 80.0],
-		["arm", 130.0, 80.0], ["hand", 75.0, 15.0], ["upleg", 110.0, 40.0], ["thigh", 110.0, 40.0], ["leg", 140.0, 15.0],
-		["shin", 140.0, 15.0], ["foot", 45.0, 15.0], ["toe", 40.0, 5.0], ["", 60.0, 30.0]]
+const JOINT_LIMITS := [["handthumb", 90.0, 35.0], ["handindex", 110.0, 20.0], ["handmiddle", 110.0, 20.0], ["handring", 110.0, 20.0],
+		["handpinky", 110.0, 20.0], ["spine2", 40.0, 35.0], ["spine1", 40.0, 35.0], ["spine", 45.0, 40.0], ["chest", 40.0, 35.0],
+		["neck", 60.0, 70.0], ["head", 60.0, 80.0], ["shoulder", 45.0, 30.0], ["forearm", 160.0, 110.0], ["lowerarm", 160.0, 110.0],
+		["arm", 150.0, 110.0], ["hand", 95.0, 40.0], ["upleg", 130.0, 60.0], ["thigh", 130.0, 60.0], ["leg", 155.0, 35.0],
+		["shin", 155.0, 35.0], ["foot", 80.0, 45.0], ["toe", 60.0, 20.0], ["", 90.0, 60.0]]
 var joints := {}  # name -> Node3D
 ## The pen pulls the figure (Magic Poser's and DesignDoll's IK drag): a joint dragged is reached
 ## for by the chain above it, the limb most and the body a little; off, the bone it hangs from turns.
@@ -1623,24 +1623,19 @@ func _ring_dragged(next: Dictionary, grab: String, a: Vector2, b: Vector2) -> Di
 	return _limited(next, [name])
 
 
-## With joint limits on, each named bone kept within its range from rest (JOINT_LIMITS), its swing
-## and twist apart, and harder to push the nearer it is to the end: past SOFT of a range each step
-## outwards counts for less (the square of what is left), so a joint stiffens before it stops.
-const SOFT := 0.55
+## With joint limits on, each named bone resists being turned far from rest (JOINT_LIMITS), its swing
+## and twist apart: past SOFT of a range each step outwards counts for less, down to STIFF at the
+## range's end and beyond it. A pull, never a wall: a pose past the range can still be made.
+const SOFT := 0.6
+const STIFF := 0.12
 
 
-## How much of a step from `was` to `want` (one angle) its limit lets through, 0..1.
+## How much of a step from `was` to `want` (one angle) its range lets through, STIFF..1.
 static func _let_through(was: float, want: float, lim: float) -> float:
-	lim = maxf(lim, was)  # a bone already past its range is held there, not snapped back
-	if want <= was + 0.0001:
-		return 1.0  # back towards rest is free
-	var k := 1.0
-	if was > lim * SOFT:
-		var left := clampf((lim - was) / (lim * (1.0 - SOFT)), 0.0, 1.0)
-		k = left * left
-	if was + (want - was) * k > lim:
-		k = minf(k, (lim - was) / (want - was))
-	return clampf(k, 0.0, 1.0)
+	if want <= was + 0.0001 or was <= lim * SOFT:
+		return 1.0  # back towards rest, or still easy: free
+	var left := clampf((lim - was) / (lim * (1.0 - SOFT)), 0.0, 1.0)
+	return lerpf(STIFF, 1.0, left * left)
 
 
 ## A bone's turn from rest split into [swing, twist] (radians): twist about its own +Y, swing the rest.
@@ -1680,7 +1675,6 @@ func _limited(next: Dictionary, names: Array) -> Dictionary:
 		var held := from.slerp(to, k)
 		turns[n] = Basis(held).get_euler(EULER_ORDER_XYZ)
 		skeleton.set_bone_pose_rotation(_bone[n], held)
-		print("PENLIMIT bone=%s let=%.2f swing=%.0f twist=%.0f" % [n, k, rad_to_deg(going.x), rad_to_deg(going.y)])
 	next["bones"] = turns
 	return next
 
