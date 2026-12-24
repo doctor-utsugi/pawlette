@@ -92,6 +92,7 @@ var joints := {}  # name -> Node3D
 ## The pen pulls the figure (Magic Poser's and DesignDoll's IK drag): a joint dragged is reached
 ## for by the chain above it, the limb most and the body a little; off, the bone it hangs from turns.
 var follow := false
+var _was_bones := {}  # the bones' turns before this pen step: what joint limits resist from
 ## How much of a reach each joint of a pulled chain takes, by how far up from the dragged one it
 ## is: the nearest all of it, then less and less, so a hand pulled bends the arm and barely the body.
 const FOLLOW_SHARE := [1.0, 0.7, 0.15, 0.05, 0.02]
@@ -1462,6 +1463,7 @@ func handle_at(p: Vector2, reach: float) -> String:
 ## "hips" (the figure moves in the plane facing the camera) or "orbit" (the
 ## camera goes round the figure). The figure must be showing `pose`.
 func dragged(pose: Dictionary, grab: String, a: Vector2, b: Vector2) -> Dictionary:
+	_was_bones = pose.get("bones", {})
 	var next := pose.duplicate(true)
 	if grab == "sun":
 		next["light"] = _sun_dragged(pose.get("light", {}), b)
@@ -1618,9 +1620,22 @@ func _ring_dragged(next: Dictionary, grab: String, a: Vector2, b: Vector2) -> Di
 	return _limited(next, [name])
 
 
-## With joint limits on, each named bone's turn kept within its range (JOINT_LIMITS).
+## With joint limits on, each named bone's turn kept within its range (JOINT_LIMITS), and harder
+## to push the nearer it is to the end: past SOFT of the range each step outwards counts for less
+## (the square of what is left), so a joint stiffens before it stops rather than hitting a wall.
+const SOFT := 0.55
+
+
+static func _resisted(was: float, want: float, lim: float) -> float:
+	lim = maxf(lim, absf(was))  # a bone already past its range (as some rigs rest) is held there, not snapped back
+	if absf(want) > absf(was) and absf(was) > lim * SOFT and signf(want - was) == signf(was):
+		var left := clampf((lim - absf(was)) / (lim * (1.0 - SOFT)), 0.0, 1.0)
+		want = was + (want - was) * left * left
+	return clampf(want, -lim, lim)
+
+
 func _limited(next: Dictionary, names: Array) -> Dictionary:
-	if not next.get("limits", false):
+	if not next.get("limits", true):
 		return next
 	var turns: Dictionary = next.get("bones", {}).duplicate()
 	for n: String in names:
@@ -1633,7 +1648,8 @@ func _limited(next: Dictionary, names: Array) -> Dictionary:
 				break
 		var e: Vector3 = turns[n]
 		var lim := deg_to_rad(most)
-		var held := Vector3(clampf(e.x, -lim, lim), clampf(e.y, -lim, lim), clampf(e.z, -lim, lim))
+		var was: Vector3 = _was_bones.get(n, e)
+		var held := Vector3(_resisted(was.x, e.x, lim), _resisted(was.y, e.y, lim), _resisted(was.z, e.z, lim))
 		if held != e:
 			turns[n] = held
 			if _bone.has(n):

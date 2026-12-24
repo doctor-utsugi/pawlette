@@ -151,7 +151,7 @@ func build(canvas: Node, scale: float, row_height: float) -> Dictionary:
 			["From photo", "camera", "pose_scan"]], true)
 	var pose_switches := _switches(pose)
 	_switch(pose_switches, "Bone rotation", "pose_bone", func(_p: Dictionary) -> bool: return main.bone_box.visible)
-	_switch(pose_switches, "Joint limits", "pose_limits", func(p: Dictionary) -> bool: return p.get("limits", false))
+	_switch(pose_switches, "Joint limits", "pose_limits", func(p: Dictionary) -> bool: return p.get("limits", true))
 	slots["bone"] = _slot(pose)
 	_caption(pose, "HANDS")
 	_choices(pose, 4, PoseView.HAND_ORDER, HAND_NAMES, "Hands_",
