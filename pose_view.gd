@@ -83,11 +83,14 @@ static var _models := {}  # hash of a model's bytes -> its scene, parsed once, c
 static var _heights := {}  # the same hash -> the model's height as made, before it is fitted to 1 m
 var camera: Camera3D
 const MANGA_FOV := 80.0
-## How far a bone may turn on each axis from rest, in degrees, by a word in its name (CSP's
-## joint limits); the first word found wins, else the last entry.
-const JOINT_LIMITS := [["spine", 40.0], ["chest", 35.0], ["neck", 50.0], ["head", 70.0], ["shoulder", 40.0], ["forearm", 150.0],
-		["lowerarm", 150.0], ["arm", 160.0], ["hand", 80.0], ["upleg", 120.0], ["thigh", 120.0], ["leg", 150.0], ["shin", 150.0],
-		["foot", 60.0], ["toe", 45.0], ["", 120.0]]
+## How far a bone may turn from its rest, in degrees, by a word in its name (the first found wins,
+## else the last): [swing, twist]. Swing bends it off its rest direction; twist turns it about its own
+## length (+Y in a Mixamo rig), which a body allows far less of: a forearm turns 80, a knee 15.
+const JOINT_LIMITS := [["handthumb", 70.0, 20.0], ["handindex", 95.0, 10.0], ["handmiddle", 95.0, 10.0], ["handring", 95.0, 10.0],
+		["handpinky", 95.0, 10.0], ["spine2", 25.0, 20.0], ["spine1", 25.0, 20.0], ["spine", 30.0, 25.0], ["chest", 25.0, 20.0],
+		["neck", 40.0, 45.0], ["head", 40.0, 55.0], ["shoulder", 25.0, 10.0], ["forearm", 145.0, 80.0], ["lowerarm", 145.0, 80.0],
+		["arm", 130.0, 80.0], ["hand", 75.0, 15.0], ["upleg", 110.0, 40.0], ["thigh", 110.0, 40.0], ["leg", 140.0, 15.0],
+		["shin", 140.0, 15.0], ["foot", 45.0, 15.0], ["toe", 40.0, 5.0], ["", 60.0, 30.0]]
 var joints := {}  # name -> Node3D
 ## The pen pulls the figure (Magic Poser's and DesignDoll's IK drag): a joint dragged is reached
 ## for by the chain above it, the limb most and the body a little; off, the bone it hangs from turns.
@@ -1620,18 +1623,35 @@ func _ring_dragged(next: Dictionary, grab: String, a: Vector2, b: Vector2) -> Di
 	return _limited(next, [name])
 
 
-## With joint limits on, each named bone's turn kept within its range (JOINT_LIMITS), and harder
-## to push the nearer it is to the end: past SOFT of the range each step outwards counts for less
-## (the square of what is left), so a joint stiffens before it stops rather than hitting a wall.
+## With joint limits on, each named bone kept within its range from rest (JOINT_LIMITS), its swing
+## and twist apart, and harder to push the nearer it is to the end: past SOFT of a range each step
+## outwards counts for less (the square of what is left), so a joint stiffens before it stops.
 const SOFT := 0.55
 
 
-static func _resisted(was: float, want: float, lim: float) -> float:
-	lim = maxf(lim, absf(was))  # a bone already past its range (as some rigs rest) is held there, not snapped back
-	if absf(want) > absf(was) and absf(was) > lim * SOFT and signf(want - was) == signf(was):
-		var left := clampf((lim - absf(was)) / (lim * (1.0 - SOFT)), 0.0, 1.0)
-		want = was + (want - was) * left * left
-	return clampf(want, -lim, lim)
+## How much of a step from `was` to `want` (one angle) its limit lets through, 0..1.
+static func _let_through(was: float, want: float, lim: float) -> float:
+	lim = maxf(lim, was)  # a bone already past its range is held there, not snapped back
+	if want <= was + 0.0001:
+		return 1.0  # back towards rest is free
+	var k := 1.0
+	if was > lim * SOFT:
+		var left := clampf((lim - was) / (lim * (1.0 - SOFT)), 0.0, 1.0)
+		k = left * left
+	if was + (want - was) * k > lim:
+		k = minf(k, (lim - was) / (want - was))
+	return clampf(k, 0.0, 1.0)
+
+
+## A bone's turn from rest split into [swing, twist] (radians): twist about its own +Y, swing the rest.
+static func _swing_twist(rest: Quaternion, q: Quaternion) -> Vector2:
+	var d := (rest.inverse() * q).normalized()
+	if d.w < 0.0:
+		d = -d
+	var twist := 2.0 * atan2(d.y, d.w)
+	var t := Quaternion(0.0, d.y, 0.0, d.w)
+	var swing := d * (t.normalized().inverse() if t.length() > 0.00001 else Quaternion.IDENTITY)
+	return Vector2(absf(swing.normalized().get_angle()), absf(wrapf(twist, -PI, PI)))
 
 
 func _limited(next: Dictionary, names: Array) -> Dictionary:
@@ -1639,21 +1659,28 @@ func _limited(next: Dictionary, names: Array) -> Dictionary:
 		return next
 	var turns: Dictionary = next.get("bones", {}).duplicate()
 	for n: String in names:
-		if not turns.has(n):
+		if not turns.has(n) or not _bone.has(n):
 			continue
-		var most := 120.0
+		var span := Vector2(60.0, 30.0)
 		for row: Array in JOINT_LIMITS:
 			if n.to_lower().contains(row[0]):
-				most = row[1]
+				span = Vector2(row[1], row[2])
 				break
 		var e: Vector3 = turns[n]
-		var lim := deg_to_rad(most)
-		var was: Vector3 = _was_bones.get(n, e)
-		var held := Vector3(_resisted(was.x, e.x, lim), _resisted(was.y, e.y, lim), _resisted(was.z, e.z, lim))
-		if held != e:
-			turns[n] = held
-			if _bone.has(n):
-				skeleton.set_bone_pose_rotation(_bone[n], Basis.from_euler(held, EULER_ORDER_XYZ).get_rotation_quaternion())
+		var rest := skeleton.get_bone_rest(_bone[n]).basis.get_rotation_quaternion()
+		var to := Basis.from_euler(e, EULER_ORDER_XYZ).get_rotation_quaternion()
+		var from := Basis.from_euler(_was_bones[n], EULER_ORDER_XYZ).get_rotation_quaternion() if _was_bones.has(n) else rest
+		var at := _swing_twist(rest, from)
+		var going := _swing_twist(rest, to)
+		# The whole step shortened by the stiffer of the two: each held on its own would turn the
+		# bone off the axis it was turned about.
+		var k := minf(_let_through(at.x, going.x, deg_to_rad(span.x)), _let_through(at.y, going.y, deg_to_rad(span.y)))
+		if k >= 1.0:
+			continue
+		var held := from.slerp(to, k)
+		turns[n] = Basis(held).get_euler(EULER_ORDER_XYZ)
+		skeleton.set_bone_pose_rotation(_bone[n], held)
+		print("PENLIMIT bone=%s let=%.2f swing=%.0f twist=%.0f" % [n, k, rad_to_deg(going.x), rad_to_deg(going.y)])
 	next["bones"] = turns
 	return next
 
