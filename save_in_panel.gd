@@ -129,6 +129,7 @@ func open(title: String, places: Array, at: String, ui_scale: float, can_add: bo
 		b.set_meta("ui_name", pair[2])
 		if pair[0] == action:
 			b.theme_type_variation = "PrimaryButton"
+			_ok_button = b
 		b.pressed.connect(pair[1])
 		row.add_child(b)
 	await get_tree().process_frame
@@ -136,6 +137,10 @@ func open(title: String, places: Array, at: String, ui_scale: float, can_add: bo
 	UiTheme.place(self, panel, "dialog")
 	_field.grab_focus()
 	_field.select_all()
+
+
+var _ok_button: Button
+var _replace := ""  # an export's file already there that the user was asked about: pressed again, it is written over
 
 
 func _target() -> String:
@@ -147,7 +152,12 @@ func _ok() -> void:
 	if title == "":
 		return
 	var to := _target()
-	if to != current and FileAccess.file_exists(to):
+	if to != current and FileAccess.file_exists(to) and ext != Document.EXT and _replace != to:
+		_replace = to
+		_say("There is already a file called \"%s\" there. Replace it?" % to.get_file(), UiTheme.DANGER)
+		_ok_button.text = "Replace"
+		return
+	if to != current and FileAccess.file_exists(to) and ext == Document.EXT:
 		_say("There is already a %s called \"%s\" there." % ["drawing" if ext == Document.EXT else "file", _target().get_file()], UiTheme.DANGER)
 		return
 	chosen.emit(_dir, title)
@@ -156,6 +166,9 @@ func _ok() -> void:
 
 ## Says what will be written, or why it cannot be.
 func _say(words: String, color := Color.TRANSPARENT) -> void:
+	if words == "" and _ok_button and _replace != "":
+		_replace = ""  # the name or the folder changed: asked again if that one is there too
+		_ok_button.text = action
 	if words == "" and _field and ext != Document.EXT:
 		words = "Exported as %s, in %s." % [_target().get_file(), _names.get(_dir, _dir)]
 	elif words == "" and _field:

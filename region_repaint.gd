@@ -20,6 +20,7 @@ var _slots: Array[_Slot] = []
 var armed: Array[Rect2] = []  # the page rects of the last repaint, to be done again whole if it cannot finish
 var bake_of: Callable  # set before it enters the tree: where translucent strokes' bakes come from (RunPainter.bake_of)
 var bake_used: Callable
+var _since := -1  # the frame the repaint drawing now began (PENREGION)
 var _front: Node2D  # the clears and copies, first in the viewport: a stroke the main painter lays in the
 # frame a rect goes back is drawn over it, not cut away by it (it was also drawn on the stage)
 
@@ -72,13 +73,26 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	# After the RunPainters' own (process_priority -100): a stage whose painter has nothing left
-	# has drawn its last in the frame before, so its texture is whole.
+	# has drawn its last in the frame before, so its texture is whole. The parts of one repaint
+	# go back together, once all are through: one at a time, seconds apart when one waited on
+	# bakes, the layer showed old and new squares side by side.
+	var waiting := 0
+	var through := 0
+	for slot in _slots:
+		if slot.state == "drawing":
+			if slot.painter.is_busy():
+				waiting += 1
+			else:
+				through += 1
+	if through > 0 and waiting == 0 and _since >= 0:
+		print("PENREGION back parts=%d frames=%d" % [through, Engine.get_process_frames() - _since])
+		_since = -1
 	for slot in _slots:
 		if slot.state == "copying" and not slot.copy.armed():
 			slot.state = "idle"
 			slot.stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			slot.stage.size = Vector2i.ONE  # its memory goes
-		elif slot.state == "drawing" and not slot.painter.is_busy():
+		elif slot.state == "drawing" and waiting == 0:
 			slot.state = "copying"
 			slot.eraser.arm(slot.on)
 			slot.copy.arm(slot.on, slot.stage.get_texture())
@@ -107,6 +121,7 @@ func backlog() -> bool:
 ## Drops what is left of a repaint, for when the whole layer is painted again: the layer keeps
 ## what it shows, none of the stage goes back.
 func cancel() -> void:
+	_since = -1
 	for s in _slots:
 		s.painter.clear()
 		if s.state == "drawing":
@@ -137,7 +152,7 @@ func put_back(on: Rect2, texture: Texture2D) -> bool:
 
 ## `rects` (at most PARTS) in page px. More than one only for strokes that all go out in the same
 ## frame: where two overlap by a pixel the later one clears and draws it again, in order.
-func repaint(rects: Array[Rect2], strokes: Array[Stroke]) -> void:
+func repaint(rects: Array[Rect2], strokes: Array[Stroke], live: Stroke = null, live_to := -1) -> void:
 	armed.clear()
 	for k in mini(rects.size(), PARTS):
 		# Whole pixels outwards: else the clear covers a fractional column the copy misses,
@@ -145,23 +160,27 @@ func repaint(rects: Array[Rect2], strokes: Array[Stroke]) -> void:
 		var lo := rects[k].position.floor()
 		var rect := Rect2(lo, rects[k].end.ceil() - lo)
 		armed.append(rect)
-		_arm(k, rect, Transform2D(0.0, -rect.position), rect, strokes)  # strokes stay in page coordinates
+		_arm(k, rect, Transform2D(0.0, -rect.position), rect, strokes, live, live_to)  # strokes stay in page coordinates
 
 
 ## The same in a viewport that shows the page through `xform` (a layer's sharp image): `rects` are
 ## in the viewport's own pixels, whole ones, so each clear and its copy cover the very same
 ## pixels (worked out on the page and carried through the zoom they missed by a fraction, and
 ## every repaint left its rect's outline cut into the lines).
-func repaint_view(rects: Array[Rect2], xform: Transform2D, strokes: Array[Stroke]) -> void:
+func repaint_view(rects: Array[Rect2], xform: Transform2D, strokes: Array[Stroke], live: Stroke = null, live_to := -1) -> void:
 	for k in mini(rects.size(), PARTS):
 		var on := rects[k]
-		_arm(k, on, Transform2D(xform.x, xform.y, xform.origin - on.position), xform.affine_inverse() * on, strokes)
+		_arm(k, on, Transform2D(xform.x, xform.y, xform.origin - on.position), xform.affine_inverse() * on, strokes, live, live_to)
 
 
 ## Slot k draws what reaches `page` through `place` on a stage the size of `on` (its viewport's
-## px), put back there once it is through.
-func _arm(k: int, on: Rect2, place: Transform2D, page: Rect2, strokes: Array[Stroke]) -> void:
+## px), put back there once it is through. `live`, the stroke being drawn, so far (to `live_to`):
+## it is not among the strokes yet and follow brings only what comes after, so left out the
+## rect went back with that piece of it missing (a square hole, until its own repaint).
+func _arm(k: int, on: Rect2, place: Transform2D, page: Rect2, strokes: Array[Stroke], live: Stroke = null, live_to := -1) -> void:
 	var slot := _slots[k]
+	if _since < 0:
+		_since = Engine.get_process_frames()
 	slot.painter.clear()
 	slot.on = on
 	slot.state = "drawing"
@@ -170,6 +189,8 @@ func _arm(k: int, on: Rect2, place: Transform2D, page: Rect2, strokes: Array[Str
 	slot.stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	slot.painter.transform = place
 	_paint_in(slot.painter, page, strokes)
+	if live and live not in strokes and live_to > 0 and live.bounds.grow(live.ink_margin()).intersects(page):
+		slot.painter.paint(live, 0, mini(live_to, live.points.size() - 1))
 
 
 func _paint_in(painter: RunPainter, rect: Rect2, strokes: Array[Stroke]) -> void:

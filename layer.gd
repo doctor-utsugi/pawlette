@@ -841,7 +841,7 @@ func flush() -> void:
 		return
 	wake()  # the region's eraser clears even where no stroke is drawn again
 	var parts := _parts_of()
-	region.repaint(parts, strokes)
+	region.repaint(parts, strokes, _live, _live_to)
 	if not _sharp_repaint(dirty, parts):
 		_sharp_outdated()
 	dirty = Rect2()
@@ -894,7 +894,7 @@ func _sharp_repaint(rect: Rect2, parts: Array[Rect2] = []) -> bool:
 		v = Rect2(from, v.end.ceil() - from).intersection(on)
 		if v.has_area():
 			views.append(v)
-	_sharp_region.repaint_view(views, _sharp_xform, strokes)
+	_sharp_region.repaint_view(views, _sharp_xform, strokes, _live, _live_to)
 	return true
 
 

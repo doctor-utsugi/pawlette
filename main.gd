@@ -8309,14 +8309,14 @@ func _process(delta: float) -> void:
 	if save_in >= 0.0:
 		save_in -= delta
 		if save_in < 0.0:
-			if pen_is_down or active:
-				save_in = 0.4  # never in the middle of a stroke: once the pen has lifted
+			if pen_is_down or active or not touches.is_empty():
+				save_in = 0.4  # never in the middle of a stroke or a pinch: packing it stalls the frames
 			else:
 				_autosave_in_background()
 	backup_in -= delta
 	if backup_in <= 0.0:
-		if pen_is_down or active:
-			backup_in = 0.4  # as the autosave: once the pen has lifted
+		if pen_is_down or active or not touches.is_empty():
+			backup_in = 0.4  # as the autosave: once the pen and the fingers have lifted
 		else:
 			backup_in = float(settings.get_value("files", "backup_every"))
 			if changed_since_backup:
@@ -18968,7 +18968,9 @@ func _ask_export_place(title: String, data: PackedByteArray, format: String, at:
 		var path := dir.path_join(name.validate_filename() + "." + format)
 		DirAccess.make_dir_recursive_absolute(dir)
 		if _write_file(path, data, format):
-			settings.set_value("files", "export_dir", dir)
+			print("PENEXPORT wrote %s" % path)
+			if not dir.begins_with("user://"):
+				settings.set_value("files", "export_dir", dir)  # the app's own folder is never offered first again
 			if dir.begins_with("user://"):  # the app's own folder: no file manager sees it
 				_toast("Exported to In Pawlette: share it from the gallery to take it out", "check")
 			else:
@@ -18984,8 +18986,8 @@ func _ask_export_place(title: String, data: PackedByteArray, format: String, at:
 		add_child(picker)
 		picker.chosen.connect(func(path: String) -> void: _ask_export_place.call_deferred(title, data, format, path))
 		picker.open(at if at != "" else OS.get_system_dir(OS.SYSTEM_DIR_PICTURES), ui_scale, "Export to a folder"))
-	if at == "" and doc_path != "" and not doc_path.begins_with("user://"):
-		at = doc_path.get_base_dir()  # first time: beside the drawing, where the device's files are seen
+	if (at == "" or at.begins_with("user://")) and doc_path != "" and not doc_path.begins_with("user://"):
+		at = doc_path.get_base_dir()  # beside the drawing, where the device's files are seen, never the app's own folder
 	panel.open(title, _gallery_places(), at if at != "" else _save_dir(), ui_scale, false)
 	print("PENEXPORT place format=%s at=%s" % [format, at])
 	_report_buttons.call_deferred()
