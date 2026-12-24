@@ -747,9 +747,8 @@ func flush() -> void:
 		var waiting := false
 		for s in strokes:
 			if s.translucent() and not _baked(s):
-				if s.bake_dropped:  # one let go for the budget comes back (never one still being drawn)
-					s.bake_dropped = false
-					_ensure_bake(s)
+				s.bake_dropped = false  # one let go for the budget, or never made, is made now
+				_ensure_bake(s)
 				waiting = true
 		if waiting:
 			return
@@ -779,9 +778,8 @@ func flush() -> void:
 	var waiting := false
 	for s in strokes:
 		if s.translucent() and s.bounds.grow(s.ink_margin() + 4.0).intersects(dirty) and not _baked(s):
-			if s.bake_dropped:
-				s.bake_dropped = false
-				_ensure_bake(s)
+			s.bake_dropped = false  # one let go for the budget, or never made, is made now
+			_ensure_bake(s)
 			waiting = true
 	if waiting:
 		return
@@ -944,6 +942,17 @@ static func _dual_subtract_shader() -> Shader:
 	return _dual_sub
 
 
+static var _keep_cut: Shader = null
+
+
+## Multiplies what is drawn under it by a coverage mask (L8): Stroke.keep_mask.
+static func _keep_cut_shader() -> Shader:
+	if _keep_cut == null:
+		_keep_cut = Shader.new()
+		_keep_cut.code = "shader_type canvas_item;\nrender_mode blend_mul;\nvoid fragment() {\n\tCOLOR = vec4(texture(TEXTURE, UV).r);\n}\n"
+	return _keep_cut
+
+
 ## Paints `s` into its bake; two frames out it has rendered and stops, and
 ## `done` is called. A dual brush stroke first has its second tip's line
 ## rendered alone, then laid over the stroke multiplied: only where both
@@ -978,6 +987,16 @@ func _fill_bake(s: Stroke, vp: SubViewport, area: Rect2, k: float, done: Callabl
 			cut.material = m
 		holder.add_child(cut)  # after the painter: drawn over its dabs
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var keep: Sprite2D = null
+	if s.keep_mask:
+		keep = Sprite2D.new()
+		keep.texture = s.keep_texture()
+		keep.centered = false
+		keep.position = s.keep_origin  # the holder is in page px
+		var km := ShaderMaterial.new()
+		km.shader = _keep_cut_shader()
+		keep.material = km
+		holder.add_child(keep)  # after the painter: its dabs cut to the mask
 	painter.paint(s, 0, s.points.size() - 1)
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
@@ -985,6 +1004,8 @@ func _fill_bake(s: Stroke, vp: SubViewport, area: Rect2, k: float, done: Callabl
 		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if cut:
 		cut.queue_free()
+	if keep:
+		keep.queue_free()
 	if mask:
 		mask.queue_free()
 	done.call()

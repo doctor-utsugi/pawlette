@@ -6254,11 +6254,15 @@ func _finish_stroke() -> void:
 		active.taper_out = pen_taper_out
 		if not active.translucent() and not tail_live:
 			current.mark_dirty(active)  # its last stretch was stamped full width: redraw it tapered
-	if active.translucent():
+	var was_translucent := active.translucent()
+	var kept := _keep_inside(active)
+	if active.translucent() and (was_translucent or active.keep_mask == null):
 		# Laid from its bake (tapered, if so) over the layer; the wet layer
 		# shows it till then. Not a repaint of its whole box: it is on top.
 		current.lay_on_top(active)
 		wet_until_flush = current
+	elif active.keep_mask:  # stamped uncut while drawn: its box painted again, from its cut bake
+		current.mark_dirty_rect(active.bounds.grow(active.ink_margin() + 4.0))
 	elif active.erase:  # a full erase: its preview goes with the repaint, or it kept cutting the layer after an undo
 		if current.settled():
 			_drop_erase_preview()
@@ -6278,7 +6282,11 @@ func _finish_stroke() -> void:
 	current.end_live(done)
 	active = null
 	_log_op("draw")
-	if current.kind == "raster" and _clips(current) and stroke_before:
+	if kept:
+		clip_before.erase(current)  # its pixels changed: read again next time
+		if _line_map_key.size() > 0 and _line_map_key[0] is Layer and _line_map_key[0] == current:
+			_line_map_changed()  # its walls are its own pixels, now with this stroke in
+	elif current.kind == "raster" and _clips(current) and stroke_before:
 		if inside_stroke and not done.erase:
 			overflow_mask = _inside_mask(done)
 		_clip_stroke(current, done, stroke_before, overflow_mask)
@@ -27008,6 +27016,33 @@ func _inside_mask(stroke: Stroke) -> PackedByteArray:
 	var mask := Masks.from_patch(page.x, page.y, got["rect"], got["rgba"])
 	print("PENINSIDE ms=%.0f points=%d rect=%s" % [(Time.get_ticks_usec() - t0) / 1000.0, stroke.points.size(), got["rect"]])
 	return mask
+
+
+## Colouring inside the lines (or kept to where it began): the stroke stays a stroke, cut by a
+## mask of where it may paint (Stroke.keep_mask), instead of giving way to a picture of its box.
+## False when the old way is needed (transparent pixels locked, an eraser), true once handled.
+func _keep_inside(s: Stroke) -> bool:
+	if current.kind != "raster" or current.alpha_lock or s.erase or stroke_tool != Tool.PEN:
+		return false
+	if not inside_stroke and overflow_mask.is_empty():
+		return false
+	var mask := _inside_mask(s) if inside_stroke else overflow_mask
+	if selection.has():
+		mask = selection.mask if mask.is_empty() else Masks.combine(selection.mask, mask, 3)
+	if mask.is_empty():
+		return true  # nothing to cut it to: it stays whole, as the old way kept it
+	var page := _page_i()
+	var r := Rect2i(s.bounds.grow(s.ink_margin() + 8.0)).intersection(Rect2i(Vector2i.ZERO, page))
+	if r.size.x <= 0 or r.size.y <= 0:
+		return true
+	var bytes := PackedByteArray()
+	for y in range(r.position.y, r.end.y):
+		var at := y * page.x + r.position.x
+		bytes.append_array(mask.slice(at, at + r.size.x))
+	s.keep_mask = Image.create_from_data(r.size.x, r.size.y, false, Image.FORMAT_L8, bytes)
+	s.keep_origin = Vector2(r.position)
+	print("PENKEEP rect=%s inside=%s selection=%s" % [r, inside_stroke, selection.has()])
+	return true
 
 
 func _clips(layer: Layer) -> bool:

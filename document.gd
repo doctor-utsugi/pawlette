@@ -242,6 +242,9 @@ static func _pack_strokes(list: Array) -> Array:
 				"flow_curve": s.flow_curve, "watercolor_edge": s.watercolor_edge, "watercolor_vivid": s.watercolor_vivid, "antialias": s.antialias, "taper_affects": s.taper_affects, "sub_color": s.sub_color, "sub_mix": s.sub_mix, "brush_blend": s.blend, "texture_pressure": s.texture_pressure, "flat_wash": s.flat_wash, "crisp_wash": s.crisp_wash, "replaces": s.replaces, "mix_lift": s.mix_lift, "sprays": s.sprays, "texture_opts": s.texture_opts, "scatter_curve": s.scatter_curve,
 				"density_curve": s.density_curve, "tip_angle": s.tip_angle, "tip_opts": s.tip_opts, "azimuths": s.azimuths, "pins": s.pins, "widths": s.widths, "mixed": s.mixed, "alphas": s.alphas,
 				"effect_id": s.effect_id, "effect": s.effect})
+		if s.keep_mask:
+			strokes[-1]["keep_png"] = s.keep_png()
+			strokes[-1]["keep_origin"] = s.keep_origin
 	return strokes
 
 
@@ -463,6 +466,12 @@ static func _unpack_strokes(list: Array) -> Array[Stroke]:
 		s.widths = d.get("widths", PackedFloat32Array())
 		s.mixed = d.get("mixed", PackedColorArray())
 		s.alphas = d.get("alphas", PackedFloat32Array())
+		if d.has("keep_png"):  # colouring inside the lines: the cut it keeps to
+			var km := Image.new()
+			if km.load_png_from_buffer(d["keep_png"]) == OK:
+				s.keep_mask = km
+				s.keep_origin = d.get("keep_origin", Vector2.ZERO)
+				s._keep_png = d["keep_png"]
 		strokes.append(s)
 	# One item per entry, in order: each takes back its place in the making order.
 	for i in strokes.size():

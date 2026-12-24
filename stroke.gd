@@ -143,6 +143,28 @@ var antialias := 2  # CSP's anti-aliasing: 0 none, 1 weak, 2 medium (the dab as 
 var bake: SubViewport  # this stroke rasterized alone, while translucent
 var bake_origin := Vector2.ZERO
 var bake_ready := false
+## Colouring inside the lines, or a stroke kept to the selection: the coverage its ink is cut to
+## (L8, page px, at keep_origin), so it repaints in order with what is under it. Before, the
+## stroke gave way to a picture of the whole box round it, which brought back whatever an undo
+## took away under it (squares). The image is never changed once set: shared between copies.
+var keep_mask: Image = null
+var keep_origin := Vector2.ZERO
+var _keep_png := PackedByteArray()
+var _keep_tex: ImageTexture = null
+
+
+func keep_png() -> PackedByteArray:
+	if _keep_png.is_empty() and keep_mask:
+		_keep_png = keep_mask.save_png_to_buffer()
+	return _keep_png
+
+
+func keep_texture() -> ImageTexture:
+	if _keep_tex == null and keep_mask:
+		_keep_tex = ImageTexture.create_from_image(keep_mask)
+	return _keep_tex
+
+
 var bake_dropped := false  # its bake was let go for the budget (Layer.trim_bakes): made again when needed
 var bounds := Rect2()
 var _chunks: Array[Rect2] = []
@@ -322,6 +344,10 @@ func blank() -> Stroke:
 	s.tip_opts = tip_opts.duplicate(true)
 	s.tip_turn = tip_turn
 	s.is_copy = is_copy
+	s.keep_mask = keep_mask
+	s.keep_origin = keep_origin
+	s._keep_png = _keep_png
+	s._keep_tex = _keep_tex
 	return s
 
 
@@ -491,7 +517,7 @@ func scatters() -> bool:
 func translucent() -> bool:
 	if erase:  # a partial erase: taken away once, at its opacity, however its dabs overlap
 		return opacity < 0.999 and not drawn_whole()
-	return (opacity < 0.999 or grain > 0.02 or not dual.is_empty() or blend != "normal") and not drawn_whole()
+	return (opacity < 0.999 or grain > 0.02 or not dual.is_empty() or blend != "normal" or keep_mask != null) and not drawn_whole()
 
 
 ## The dual brush's line: this one's samples, in white, with the second
@@ -870,6 +896,10 @@ func transformed(xform: Transform2D) -> Stroke:
 	var s := with_samples(pts, pressures)
 	for i in s.azimuths.size():  # the lean turned (or mirrored) with the stroke
 		s.azimuths[i] = xform.basis_xform(Vector2.from_angle(s.azimuths[i])).angle()
+	if xform.basis_xform(Vector2.RIGHT) == Vector2.RIGHT and xform.basis_xform(Vector2.DOWN) == Vector2.DOWN:
+		s.keep_origin = keep_origin + xform.origin
+	else:
+		s.keep_mask = null  # turned or scaled: its cut no longer fits it
 	var k := sqrt(absf(xform.determinant()))
 	s.width = width * k
 	s.taper_in = taper_in * k
@@ -881,7 +911,9 @@ func translated(by: Vector2) -> Stroke:
 	var pts := points.duplicate()
 	for i in pts.size():
 		pts[i] += by
-	return with_samples(pts, pressures)
+	var s := with_samples(pts, pressures)
+	s.keep_origin = keep_origin + by
+	return s
 
 
 ## A position along the stroke: the integer part picks the segment, the
