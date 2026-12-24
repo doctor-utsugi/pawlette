@@ -8157,6 +8157,20 @@ func _apply(snap: Dictionary) -> void:
 	if _panel_signature() != panel_before or snap.has("frames") or snap.has("cels"):
 		_refresh_layers()  # (the thumbnails are live textures: a stroke's undo needs no rebuild)
 	_log_op("history")
+	_check_undo_shown()
+
+
+## A second after undo or redo, what could still show the step taken away: for the tablet's log
+## (PENUNDOCHECK) when an undo seems not to reach the screen.
+func _check_undo_shown() -> void:
+	await get_tree().create_timer(1.0).timeout
+	var cached := ""
+	for which in _stack:
+		if current in _stack[which]["layers"]:
+			cached = which
+	print("PENUNDOCHECK layer=%s settled=%s wet=%s wet_until_flush=%s laying=%s ink_update=%d stack=%s sharp=%s visible=%s" % [
+		current.title, current.settled(), wet_sprite.visible, wet_until_flush != null, current.laying(),
+		current.ink.render_target_update_mode, cached, current.sharp != null and current.sharp_sprite.visible, current.sprite.visible])
 
 
 # --- Frame --------------------------------------------------------------------

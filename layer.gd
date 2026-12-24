@@ -558,6 +558,53 @@ func settled() -> bool:
 	return not (_full or dirty.size != Vector2.ZERO or painter.is_busy() or region.is_busy())
 
 
+var _stalled := 0  # frames in a row with a repaint still owed (dirty, a full paint, or the sharp image)
+
+
+## A repaint owed for over a second is stuck on something (a bake never made, a queue never
+## drained): it says what (PENSTALL) and makes again whatever bake it waits on, so the layer
+## catches up instead of showing a step that undo already took away.
+func _watch_stall() -> void:
+	var owed := _full or dirty.size != Vector2.ZERO or _sharp_pending.has_area() or painter.backlog() or region.backlog()
+	if not owed:
+		_stalled = 0
+		return
+	_stalled += 1
+	if _stalled < 60 or _stalled % 120 != 60:
+		return
+	var area := dirty if dirty.size != Vector2.ZERO else _sharp_pending
+	var gone := 0
+	var unready := 0
+	var dropped := 0
+	var sharp_unready := 0
+	for s in strokes:
+		if not s.translucent() or not (_full or s.bounds.grow(s.ink_margin() + 4.0).intersects(area)):
+			continue
+		if not is_instance_valid(s.bake):
+			gone += 1
+			s.bake = null
+			s.bake_ready = false
+			s.bake_dropped = false
+			_ensure_bake(s)
+		elif not s.bake_ready:
+			unready += 1
+		if s.bake_dropped:
+			dropped += 1
+		if _sharp_bakes.has(s):
+			var b: Array = _sharp_bakes[s]
+			if not is_instance_valid(b[0]):
+				_sharp_bakes.erase(s)  # made again on the next try
+				sharp_unready += 1
+			elif not b[2]:
+				sharp_unready += 1
+	print("PENSTALL layer=%s frames=%d full=%s dirty=%s sharp_pending=%s sharp=%s laying=%s painter_busy=%s painter_backlog=%s region_busy=%s region_backlog=%s bake_gone=%d bake_unready=%d bake_dropped=%d sharp_unready=%d" % [
+		title, _stalled, _full, dirty, _sharp_pending, _sharp_state, _laying != null, painter.is_busy(), painter.backlog(),
+		region.is_busy(), region.backlog(), gone, unready, dropped, sharp_unready])
+	if _stalled >= 180 and _sharp_pending.has_area() and dirty.size == Vector2.ZERO:
+		drop_sharp()  # the sharp image never caught up: the layer's own ink, already right, shows instead
+		_sharp_pending = Rect2()
+
+
 ## Once a frame (main.gd): a viewport with nothing left to paint for a few frames rests.
 func tick() -> void:
 	if pose_view:
@@ -567,6 +614,7 @@ func tick() -> void:
 		if _quiet >= 3 and ink.render_target_update_mode == SubViewport.UPDATE_ALWAYS:
 			ink.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
+	_watch_stall()
 	if _sharp_pending.has_area() and dirty.size == Vector2.ZERO:
 		var r := _sharp_pending
 		_sharp_pending = Rect2()
@@ -717,9 +765,11 @@ func flush() -> void:
 	# a second part over an unfinished one would also move its clip.
 	if painter.backlog() or region.backlog() or _laying:
 		return
+	# The same reach as RegionRepaint draws with: a stroke whose box lies outside the part but
+	# whose ink reaches in was drawn with no bake made for it, and held the layer's repaints.
 	var waiting := false
 	for s in strokes:
-		if s.translucent() and not _baked(s) and s.bounds.intersects(dirty):
+		if s.translucent() and s.bounds.grow(s.ink_margin() + 4.0).intersects(dirty) and not _baked(s):
 			if s.bake_dropped:
 				s.bake_dropped = false
 				_ensure_bake(s)
