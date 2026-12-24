@@ -124,6 +124,7 @@ static func pack_pages(pages: Array) -> Variant:
 ## A packed drawing (pack_pages) written to `path`: plain data and files only, so a worker
 ## thread can do it while drawing goes on.
 static func write_packed(path: String, job: Dictionary) -> Error:
+	_keep_previous(path)
 	var doc: Dictionary = job["doc"]
 	if path.get_extension().to_lower() in ["paw", "can"]:
 		return _save_can(path, doc, job["manifest"])
@@ -155,6 +156,33 @@ static func _save_can(path: String, doc: Dictionary, manifest: Dictionary) -> Er
 	if err != OK:
 		return err
 	return DirAccess.rename_absolute(tmp, path)
+
+
+const PREVIOUS := "user://previous"  # each drawing as it was before its last save
+
+
+## Where the drawing at `path` is kept as it was before its last save.
+static func previous_of(path: String) -> String:
+	return PREVIOUS.path_join("%08x.%s" % [path.hash(), path.get_extension()])
+
+
+## Before a drawing is written over, the file as it is (if it reads) is kept in the app's data:
+## a reboot right after a save could leave the new file unreadable, and the old one gone with it.
+## Drafts and recovery copies are copies already.
+static func _keep_previous(path: String) -> void:
+	if path.begins_with("user://unsaved") or path.begins_with("user://recovery") or not FileAccess.file_exists(path):
+		return
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_length() < 8:
+		return
+	var head := f.get_buffer(4)
+	f = null
+	if head.count(0) == 4:  # zeros: nothing worth keeping (and a good copy may be there already)
+		return
+	DirAccess.make_dir_recursive_absolute(PREVIOUS)
+	var keep := previous_of(path)
+	if DirAccess.copy_absolute(path, keep + ".tmp") == OK:
+		DirAccess.rename_absolute(keep + ".tmp", keep)
 
 
 ## A .can file's drawing, as the .dgc's Variant, or null.

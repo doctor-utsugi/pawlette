@@ -1310,6 +1310,12 @@ func _load_document(path: String) -> bool:
 		draft = false
 		doc = Document.load(path)
 	unsaved = draft
+	if doc.is_empty() and FileAccess.file_exists(Document.previous_of(path)):
+		doc = Document.load(Document.previous_of(path))
+		if not doc.is_empty():  # the file is damaged: the drawing as it was before its last save, to save over it
+			unsaved = true
+			_toast.call_deferred("This drawing's file was damaged: it opened as it was before its last save. Save to keep it", "triangle-alert")
+			print("PENLOAD damaged=%s opened_previous" % path)
 	if doc.is_empty():
 		if FileAccess.file_exists(path):  # unreadable: what follows saves as a new drawing, never over this file
 			doc_path = _new_doc_path()
@@ -8337,6 +8343,7 @@ func _process(delta: float) -> void:
 	if pose_shown:
 		pose_handles.view = current.pose_view
 		current.pose_view.light_tool = pose_tool == "light"
+		current.pose_view.follow = bool(settings.get_value("interface", "pose_pull"))
 		pose_handles.held = pose_grab
 		pose_handles.whole = tool == Tool.SELECT and not (posing and paint_3d) and pose_tool != "light"
 		pose_handles.ui_scale = ui_scale / view.zoom
@@ -23640,7 +23647,17 @@ func _keep_3d_paint() -> void:
 
 
 var _right_moving := false  # the right button down on a 3D layer: the figure follows it
-var pose_tool := "pose"  # the 3D bar's mode: "pose", "light" (the sun shows), "paint" or "camera" (drags only orbit)
+var pose_tool := "pose"  # the 3D bar's mode: "pose", "light" (the sun shows), "paint", "move" and "turn" (any drag
+		# moves or turns the figure) or "camera" (drags only orbit)
+
+
+## The 3D bar's Pull: a joint dragged pulls what it hangs from (on) or only turns its own bone (off).
+func _toggle_pose_pull() -> void:
+	settings.set_value("interface", "pose_pull", not bool(settings.get_value("interface", "pose_pull")))
+	if pose_shell:
+		pose_shell.refresh()
+	_hint("Pull on: a hand or foot dragged brings the arm or leg and the body after it" if settings.get_value("interface", "pose_pull")
+			else "Pull off: a joint dragged turns only the bone it hangs from")
 
 
 func _set_pose_tool(t: String) -> void:
@@ -23701,6 +23718,10 @@ func _pose_down(at: Vector2) -> void:
 		_checkpoint()
 		return
 	var grab := "" if pose_tool == "camera" else current.pose_view.handle_at(at, 28.0 * ui_scale / view.zoom)
+	if pose_tool in ["move", "turn"] and not grab.begins_with("ring:"):
+		grab = "move" if pose_tool == "move" else "spin"  # anywhere: the whole figure
+	elif grab == "" and pose_tool != "camera":
+		grab = "none"  # nothing under the pen: nothing moves (the camera tool or fingers turn the view)
 	pose_grab = grab if grab != "" else "orbit"
 	pose_last = at
 	pose_start = at
@@ -23724,7 +23745,8 @@ func _pose_move(at: Vector2) -> void:
 			_set_pose(next)
 		pose_last = at
 		return
-	_set_pose(current.pose_view.dragged(current.pose(), pose_grab, pose_last, at))
+	if pose_grab != "none":
+		_set_pose(current.pose_view.dragged(current.pose(), pose_grab, pose_last, at))
 	pose_last = at
 
 
@@ -23753,7 +23775,7 @@ func _pose_up() -> void:
 		pv.ring_target = "bone:" + pose_bone  # its rotate rings, as PoseForge's gizmo on a picked bone
 	elif pose_grab.begins_with("prop:") or pose_grab.begins_with("axis:"):
 		pv.ring_target = "prop:" + pose_grab.split(":")[-1]
-	elif pose_grab == "orbit" and pose_start.distance_to(pose_last) < 6.0 * ui_scale / view.zoom:
+	elif pose_grab in ["orbit", "none"] and pose_start.distance_to(pose_last) < 6.0 * ui_scale / view.zoom:
 		pv.ring_target = ""  # a tap on nothing: the rings go
 	pose_handles.queue_redraw()
 	pose_grab = ""

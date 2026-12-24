@@ -34,7 +34,8 @@ const VIEWS := ["front", "three_quarter", "side", "back"]
 const VIEW_NAMES := ["Front", "3/4", "Side", "Back"]
 const SHADER_NAMES := ["Real", "Toon", "Toon + ink", "Flat", "Clay"]
 const MODE_TIPS := {"pose": "Pose: drag joints and objects", "light": "Light: drag the sun round the figure",
-		"paint": "Paint on 3D objects with the pen", "camera": "Camera: every drag turns the view"}
+		"paint": "Paint on 3D objects with the pen", "move": "Move: every drag moves the figure",
+		"turn": "Turn: every drag turns the figure round", "camera": "Camera: every drag turns the view"}
 ## Fit sliders of each worn part: [words, suffix, low, high, key, the slider's numbers per one of the pose's]
 const FITS := {
 	"hair": [["Size", "%", 50.0, 180.0, "size", 100.0], ["Height", "%", -60.0, 60.0, "up", 100.0], ["Forward", "%", -60.0, 60.0, "forward", 100.0],
@@ -227,7 +228,8 @@ func build(canvas: Node, scale: float, row_height: float) -> Dictionary:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", roundi(4 * scale))
 	bar.add_child(row)
-	for t: Array in [["Pose", "person-standing", "pose"], ["Light", "sun", "light"], ["Paint", "brush", "paint"], ["Camera", "camera", "camera"]]:
+	for t: Array in [["Pose", "person-standing", "pose"], ["Move", "move", "move"], ["Turn", "rotate-3d", "turn"], ["Light", "sun", "light"],
+			["Paint", "brush", "paint"], ["Camera", "camera", "camera"]]:
 		var mode: String = t[2]
 		var b := _button(row, t[0], t[1], "PoseBar_" + t[0])
 		b.size_flags_horizontal = Control.SIZE_FILL
@@ -236,6 +238,12 @@ func build(canvas: Node, scale: float, row_height: float) -> Dictionary:
 		b.tooltip_text = MODE_TIPS[mode]
 		b.pressed.connect(func() -> void: main._set_pose_tool(mode))
 		_lit.append([b, func(_p: Dictionary) -> bool: return main.pose_tool == mode])
+	var pull := _button(row, "Pull", "link", "PoseBar_Pull")
+	pull.autowrap_mode = TextServer.AUTOWRAP_OFF
+	pull.toggle_mode = true
+	pull.tooltip_text = "Pull: a hand or foot dragged brings the arm or leg and the body after it"
+	pull.pressed.connect(main._toggle_pose_pull)
+	_lit.append([pull, func(_p: Dictionary) -> bool: return bool(main.settings.get_value("interface", "pose_pull"))])
 	var aim := _button(row, "Look at figure", "locate-fixed", "PoseBar_Look_at_figure")
 	aim.autowrap_mode = TextServer.AUTOWRAP_OFF
 	aim.pressed.connect(func() -> void: main._run_action("pose_refocus"))

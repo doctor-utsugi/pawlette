@@ -89,6 +89,14 @@ const JOINT_LIMITS := [["spine", 40.0], ["chest", 35.0], ["neck", 50.0], ["head"
 		["lowerarm", 150.0], ["arm", 160.0], ["hand", 80.0], ["upleg", 120.0], ["thigh", 120.0], ["leg", 150.0], ["shin", 150.0],
 		["foot", 60.0], ["toe", 45.0], ["", 120.0]]
 var joints := {}  # name -> Node3D
+## The pen pulls the figure (Magic Poser's and DesignDoll's IK drag): a joint dragged is reached
+## for by the chain above it, the limb most and the body a little; off, the bone it hangs from turns.
+var follow := false
+## How much of a reach each part of a pulled chain takes, by a word in its name: the limb all of
+## it, the shoulder and the body a share, so the figure leans after the hand rather than snapping.
+const FOLLOW_SHARE := [["forearm", 1.0], ["elbow", 1.0], ["shoulder_", 1.0], ["arm", 1.0], ["upleg", 1.0], ["hip_", 1.0],
+		["knee", 1.0], ["leg", 1.0], ["shoulder", 0.3], ["wrist", 0.25], ["hand", 0.25], ["foot", 0.25], ["ankle", 0.25],
+		["neck", 0.5], ["head", 0.5], ["chest", 0.18], ["spine", 0.12]]
 var parent_of := {}
 
 ## PoseForge's figure (see PoseLibrary): a pose with "model" (its id) and
@@ -1498,11 +1506,21 @@ func dragged(pose: Dictionary, grab: String, a: Vector2, b: Vector2) -> Dictiona
 		return _bone_dragged(next, grab.substr(5), a, b)
 	if grab.begins_with("ring:"):
 		return _ring_dragged(next, grab, a, b)
-	if grab == "hips":
+	if grab == "spin":  # the Turn tool: the figure round its own upright
+		var by := (b.x - a.x) * 0.01
+		if next.has("model"):
+			next["turn"] = wrapf(float(next.get("turn", 0.0)) + by, -PI, PI)
+		else:
+			var hips: Quaternion = next["joints"].get("hips", Quaternion.IDENTITY)
+			next["joints"]["hips"] = Quaternion(Vector3.UP, by) * hips
+		return next
+	if grab == "hips" or grab == "move":
 		var at: Vector3 = joints["hips"].global_position
 		var depth := -(camera.global_transform.affine_inverse() * at).z
 		next["offset"] = pose["offset"] + camera.project_position(b, depth) - camera.project_position(a, depth)
 		return next
+	if follow:
+		return _pulled_joints(next, grab, a, b)
 	var pivot: String = parent_of[grab]
 	var node: Node3D = joints[pivot]
 	var p := joint_at(pivot)
@@ -1523,6 +1541,8 @@ func dragged(pose: Dictionary, grab: String, a: Vector2, b: Vector2) -> Dictiona
 ## about the line of sight, so the handle follows the pen on the page.
 func _bone_dragged(next: Dictionary, handle: String, a: Vector2, b: Vector2) -> Dictionary:
 	var locked: Array = next.get("locked", [])
+	if follow and PF_HANDLES.get(handle, "") != "":
+		return _pulled_bones(next, handle, a, b)
 	if PF_IK.has(handle) and _bone.has(PF_IK[handle][0]) and _bone.has(PF_IK[handle][1]):
 		if PF_IK[handle][0] in locked or PF_IK[handle][1] in locked:
 			return next  # CSP's fixed joint: the limb does not move
@@ -1621,6 +1641,85 @@ func _limited(next: Dictionary, names: Array) -> Dictionary:
 				skeleton.set_bone_pose_rotation(_bone[n], Basis.from_euler(held, EULER_ORDER_XYZ).get_rotation_quaternion())
 	next["bones"] = turns
 	return next
+
+
+static func _share(name: String) -> float:
+	var low := name.to_lower()
+	for row: Array in FOLLOW_SHARE:
+		if low.contains(row[0]):
+			return row[1]
+	return 0.5
+
+
+## Where `end` (now at `at`) is pulled to: under the pen, at its own depth. The pen itself, not the
+## end moved by the pen's step: out of reach, the end would fall further behind it each step.
+func _pull_target(at: Vector3, _a: Vector2, b: Vector2) -> Vector3:
+	return camera.project_position(b, -(camera.global_transform.affine_inverse() * at).z)
+
+
+## CCD IK on the mannequin: each joint up from the end, to the hips, turns by its share
+## (FOLLOW_SHARE) to swing the end towards the pen, a few rounds.
+func _pulled_joints(next: Dictionary, grab: String, a: Vector2, b: Vector2) -> Dictionary:
+	var locked: Array = next.get("locked", [])
+	var chain := []
+	var j: String = parent_of.get(grab, "")
+	while j != "" and j != "hips" and chain.size() < 5:
+		if j not in locked:
+			chain.append(j)
+		j = parent_of.get(j, "")
+	var end: Node3D = joints[grab]
+	var target := _pull_target(end.global_position, a, b)
+	for _k in 6:
+		for name: String in chain:
+			var node: Node3D = joints[name]
+			var from := end.global_position - node.global_position
+			var to := target - node.global_position
+			if from.length() < 0.001 or to.length() < 0.001:
+				continue
+			var turn := Quaternion.IDENTITY.slerp(Quaternion(from.normalized(), to.normalized()), _share(name))
+			var turned := Basis(turn) * node.global_basis.orthonormalized()
+			node.quaternion = ((node.get_parent() as Node3D).global_basis.orthonormalized().inverse() * turned).get_rotation_quaternion()
+	for name: String in chain:
+		next["joints"][name] = (joints[name] as Node3D).quaternion
+	return next
+
+
+## The same pull on a PoseForge figure's bones, from the bone the handle hangs from up to the hips;
+## joint limits (when on) hold each bone in its range.
+func _pulled_bones(next: Dictionary, handle: String, a: Vector2, b: Vector2) -> Dictionary:
+	var locked: Array = next.get("locked", [])
+	var hips: int = _bone.get("mixamorigHips", -1)
+	var names := {}
+	for n: String in _bone:
+		names[_bone[n]] = n
+	var chain := []  # [index, name]
+	var i: int = _bone.get(String(PF_HANDLES.get(handle, "")), -1)
+	while i >= 0 and i != hips and chain.size() < 5:
+		if names.has(i) and String(names[i]) not in locked:
+			chain.append([i, names[i]])
+		i = skeleton.get_bone_parent(i)
+	if chain.is_empty() or not _bone.has(handle):
+		return next
+	var end: int = _bone[handle]
+	var target := _pull_target(_bone_global(end).origin, a, b)
+	var turns: Dictionary = next.get("bones", {}).duplicate()
+	for _k in 6:
+		for link: Array in chain:
+			var bi: int = link[0]
+			var at := _bone_global(bi).origin
+			var from := _bone_global(end).origin - at
+			var to := target - at
+			if from.length() < 0.001 or to.length() < 0.001:
+				continue
+			var turn := Quaternion.IDENTITY.slerp(Quaternion(from.normalized(), to.normalized()), _share(link[1]))
+			var turned := Basis(turn) * _bone_global(bi).basis.orthonormalized()
+			var parent := skeleton.get_bone_parent(bi)
+			var above := (_bone_global(parent).basis if parent >= 0 else skeleton.global_basis).orthonormalized()
+			var local := above.inverse() * turned
+			skeleton.set_bone_pose_rotation(bi, local.get_rotation_quaternion())
+			turns[link[1]] = local.get_euler(EULER_ORDER_XYZ)
+	next["bones"] = turns
+	return _limited(next, chain.map(func(l: Array) -> String: return l[1]))
 
 
 ## Two-bone IK: the limb's end moved as the pen moved (in the plane facing

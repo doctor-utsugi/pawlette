@@ -18,6 +18,7 @@ const DEFAULTS := {
 		"support_never": false,  # "Don't show this again" on that ask
 		"recent_materials": [],  # [name, path, category] of the materials last used, newest first
 		"theme": "Pearl",  # the app's colours: a name from UiTheme.THEMES
+		"pose_pull": true,  # a joint dragged on a 3D figure pulls the limb and body after it (PoseView.follow)
 		"left_handed": false,  # tools on the right, layers and colours on the left
 		"show_hud": false,
 		"cycle_widget": true,  # a key with several actions shows them as it goes through them
