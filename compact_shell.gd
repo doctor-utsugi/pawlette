@@ -962,6 +962,14 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 		eye.custom_minimum_size = Vector2(40, 40) * ui_scale
 		eye.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(eye)
+		row.add_child(main._layer_grip(layer, b))
+	else:  # the shut column: a thin grip down the thumbnail's left edge
+		var grip: Control = main._layer_grip(layer, b)
+		grip.custom_minimum_size = Vector2.ZERO
+		grip.texture = UiTheme.tinted("equal", Color(UiTheme.TEXT, 0.45), roundi(12 * ui_scale))
+		grip.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+		grip.offset_right = 16 * ui_scale
+		b.add_child(grip)
 	b.pressed.connect(func() -> void:
 		if main.layer_held:  # the release of a long press: a drag, or the menu
 			main.layer_held = false

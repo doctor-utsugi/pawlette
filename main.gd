@@ -4190,8 +4190,8 @@ var _letting_go := false  # the synthetic release passing through _input
 ## drag to reach the list, and the buttons a list is made of keep it; past a few
 ## px up or down the list takes over and the pressed button is let go unpressed.
 func _drag_scroll(e: InputEvent) -> bool:
-	if _letting_go:
-		return false
+	if _letting_go or _drag_layer:
+		return false  # (a layer carried by its grip: the drag is its own, the list does not scroll under it)
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			_scrolling = false
@@ -9646,8 +9646,7 @@ func _on_layer_row_input(e: InputEvent, layer: Layer, row: Button) -> void:
 			# A toggle button's button_pressed is its state, not the press: the release clears layer_press_ms.
 			if layer_press_ms == at and is_instance_valid(row) and _held_still(row, from):
 				layer_held = true  # the release that follows is not a tap
-				_drag_held = true
-				_start_layer_drag(layer, row)
+				_layer_context.call_deferred(layer)  # held: its menu (a layer moves by its grip)
 		else:
 			layer_press_ms = 0
 			if _drag_layer:
@@ -9685,8 +9684,52 @@ var _drag_at := Vector2.ZERO  # where the carried layer is, for the scroll at th
 var _drag_scroll_left := 0.0
 
 
+## The grip at a row's end: pressed, the layer lifts at once and follows the finger or pen; the
+## rest of the row scrolls the list, picks the layer, or (held) opens its menu.
+func _layer_grip(layer: Layer, row: Control) -> Control:
+	var grip := TextureRect.new()
+	grip.texture = UiTheme.tinted("equal", Color(UiTheme.TEXT, 0.55), roundi(20 * ui_scale))
+	grip.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	grip.custom_minimum_size = Vector2(30, 30) * ui_scale
+	grip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grip.mouse_filter = Control.MOUSE_FILTER_STOP
+	grip.mouse_default_cursor_shape = Control.CURSOR_VSIZE
+	grip.tooltip_text = "Drag to move the layer"
+	grip.set_meta("ui_name", "Grip_" + layer.title.replace(" ", "_"))
+	grip.gui_input.connect(_on_layer_grip_input.bind(layer, row, grip))
+	return grip
+
+
+func _on_layer_grip_input(e: InputEvent, layer: Layer, row: Control, grip: Control) -> void:
+	var at := Vector2.INF
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT or e is InputEventScreenTouch:
+		grip.accept_event()
+		if e.pressed and _drag_layer == null:
+			layer_press_ms = 0
+			layer_held = true  # the row's own release is no tap
+			_drag_held = false
+			_start_layer_drag(layer, row)
+			_follow_layer_drag(grip.get_global_transform_with_canvas() * e.position)
+		elif not e.pressed and _drag_layer:
+			_end_layer_drag()
+	elif (e is InputEventMouseMotion or e is InputEventScreenDrag) and _drag_layer:
+		grip.accept_event()
+		at = grip.get_global_transform_with_canvas() * e.position
+		_follow_layer_drag(at)
+
+
+var _drop_into: Layer = null  # the folder the carried layer will go into, when over one's middle
+var _row_shift := {}  # row -> how far it is being slid aside (px) to open the gap the layer will land in
+var _row_home := {}  # row -> its own y in its list when the drag began
+
+
 func _start_layer_drag(layer: Layer, row: Control) -> void:
 	_drag_layer = layer
+	_drop_into = null
+	_row_shift.clear()
+	_row_home.clear()
+	for r: Array in _live_drop_rows():
+		_row_home[r[0]] = (r[0] as Control).position.y
 	_drag_from = -1
 	var live := _live_drop_rows()
 	for k in live.size():
@@ -9733,8 +9776,8 @@ func _start_layer_drag(layer: Layer, row: Control) -> void:
 	_drag_row = row
 	row.pivot_offset = row.size * 0.5
 	var leave := row.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	leave.tween_property(row, "scale", Vector2(0.9, 0.9), 0.15)
-	leave.tween_property(row, "modulate:a", 0.35, 0.15)
+	leave.tween_property(row, "scale", Vector2(0.96, 0.96), 0.12)
+	leave.tween_property(row, "modulate:a", 0.0, 0.12)  # its place is the gap; the carried copy is under the finger
 	_drag_ghost.pivot_offset = Vector2(0, _drag_ghost.size.y * 0.5)
 	_drag_ghost.scale = Vector2(0.6, 0.6)
 	_drag_ghost.modulate.a = 0.0
@@ -9742,7 +9785,7 @@ func _start_layer_drag(layer: Layer, row: Control) -> void:
 	pop.tween_property(_drag_ghost, "scale", Vector2.ONE, 0.22)
 	pop.tween_property(_drag_ghost, "modulate:a", 1.0, 0.12)
 	_follow_layer_drag(row.get_global_rect().get_center())
-	_hint("Drag up or down, let go where the line is")
+	_hint("Let go where the gap is, or on a folder to put it inside")
 	print("PENLAYERDRAG start=%s" % layer.title.replace(" ", "_"))
 
 
@@ -9781,38 +9824,66 @@ func _follow_layer_drag(at: Vector2) -> void:
 	var live := _live_drop_rows()
 	if live.is_empty():
 		return
+	# Where each row stands unslid: the gap and the folder are found there, not where it slid to.
+	var base := live.map(func(r: Array) -> Rect2:
+		var g: Rect2 = r[0].get_global_rect()
+		g.position.y -= (r[0] as Control).position.y - float(_row_home.get(r[0], (r[0] as Control).position.y))  # mid-slide too
+		return g)
+	var into: Layer = null
+	for k in live.size():
+		var l: Layer = live[k][1]
+		var g: Rect2 = base[k]
+		if l.kind == "folder" and l != _drag_layer and not _inside(l, _drag_layer) \
+				and at.y > g.position.y + g.size.y * 0.25 and at.y < g.end.y - g.size.y * 0.25:
+			into = l
 	var gap := 0
-	for r: Array in live:
-		if at.y > r[0].get_global_rect().get_center().y:
+	for g: Rect2 in base:
+		if at.y > g.get_center().y:
 			gap += 1
 	_drop_at = gap
-	var first: Rect2 = live[0][0].get_global_rect()
-	var y: float
-	if gap == 0:
-		y = first.position.y
-	elif gap >= live.size():
-		y = live[-1][0].get_global_rect().end.y
-	else:
-		y = (live[gap - 1][0].get_global_rect().end.y + live[gap][0].get_global_rect().position.y) * 0.5
-	var thick := 5.0 * ui_scale
-	var to := Vector2(first.position.x, y - thick * 0.5)
-	var showing := _drop_at != _drag_from and _drop_at != _drag_from + 1  # its own place: nowhere to go
-	_drop_line.size = Vector2(first.size.x, thick)
-	if showing and _drop_line.visible and _drop_line.position.distance_to(to) > 1.0:
-		if _drop_line_tween == null or not _drop_line_tween.is_running() or _drop_line.get_meta("to", Vector2.INF) != to:
-			if _drop_line_tween:
-				_drop_line_tween.kill()
-			_drop_line.set_meta("to", to)
-			_drop_line_tween = _drop_line.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			_drop_line_tween.tween_property(_drop_line, "position", to, 0.1)  # it slides to the new gap
-	elif not _drop_line.visible or not showing:
-		_drop_line.position = to
-	_drop_line.visible = showing
+	if into != _drop_into:
+		for r: Array in live:
+			if r[1] == _drop_into or r[1] == into:
+				(r[0] as Control).modulate = Color(1.25, 1.25, 1.6) if r[1] == into else Color.WHITE
+		_drop_into = into
+	_slide_rows(live, -1 if into else gap)
+	_drop_line.visible = false
+
+
+## The rows between where the carried layer was and the gap slide over by its height, so the
+## list shows itself as it will be once it is let go. `gap` -1: none open (over a folder).
+func _slide_rows(live: Array, gap: int) -> void:
+	var h := 0.0
+	if is_instance_valid(_drag_row):
+		h = _drag_row.size.y + float(_drag_row.get_parent().get_theme_constant("separation")) if _drag_row.get_parent() is BoxContainer else _drag_row.size.y
+	for k in live.size():
+		var row: Control = live[k][0]
+		if row == _drag_row:
+			continue
+		var by := 0.0
+		if gap >= 0 and _drag_from >= 0:
+			if k > _drag_from and k < gap:
+				by = -h
+			elif k >= gap and k < _drag_from:
+				by = h
+		if not _row_home.has(row) or is_equal_approx(float(_row_shift.get(row, 0.0)), by):
+			continue
+		_row_shift[row] = by
+		if row.has_meta("slide"):
+			(row.get_meta("slide") as Tween).kill()
+		var t := row.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		t.tween_property(row, "position:y", float(_row_home[row]) + by, 0.12)
+		row.set_meta("slide", t)
 
 
 func _end_layer_drag() -> void:
 	var layer := _drag_layer
+	var into := _drop_into
+	print("PENLAYERDRAG end gap=%d from=%d into=%s" % [_drop_at, _drag_from, into.title.replace(" ", "_") if into else ""])
 	_drag_layer = null
+	_drop_into = null
+	_row_shift.clear()
+	_row_home.clear()
 	_drop_line.visible = false
 	_drag_ghost.visible = false
 	if is_instance_valid(_drag_row):  # in place again, when the rows are not rebuilt
@@ -9820,6 +9891,9 @@ func _end_layer_drag() -> void:
 		_drag_row.modulate.a = 1.0
 	_drag_row = null
 	var live := _live_drop_rows()
+	if into:
+		_move_layer_into(layer, into)
+		return
 	if _drop_at < 0 or _drop_at == _drag_from or _drop_at == _drag_from + 1 or live.is_empty():
 		_refresh_layers()
 		if _drag_held:
@@ -9860,6 +9934,24 @@ func _move_layer_to(layer: Layer, target: Layer, above: bool) -> void:
 	current = layer
 	_refresh_layers()
 	_hint("Moved")
+	_log_op("move_layer")
+
+
+## A layer let go over a folder: inside it, at its top; a folded folder stays folded and says so.
+func _move_layer_into(layer: Layer, folder: Layer) -> void:
+	if folder == layer or _inside(folder, layer) or layer.folder == folder and layers.find(layer) == layers.find(folder) - 1:
+		_refresh_layers()
+		return
+	_checkpoint()
+	layers.erase(layer)
+	layer.folder = folder
+	layers.insert(layers.find(folder), layer)  # just under the folder: its topmost
+	_normalize_layers()
+	current = layer
+	if folder.collapsed:
+		folder.collapsed = false  # opened, so the layer is seen where it went
+	_refresh_layers()
+	_hint("Moved into \"%s\"" % folder.title)
 	_log_op("move_layer")
 
 
@@ -10169,6 +10261,7 @@ func _refresh_layers() -> void:
 		layer_list.add_child(row)
 		studio_rows.append([row, layer, "studio"])
 		_build_layer_row(row, layer)
+		row.add_child(_layer_grip(layer, row))
 
 	_set_drop_rows("studio", studio_rows)
 	layer_opacity.set_value_quietly(current.opacity * 100.0)
