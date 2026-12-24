@@ -1591,6 +1591,7 @@ func lay_on_top(s: Stroke) -> void:
 		_live = null
 	_ensure_bake(s)
 	painter.paint(s, 0, s.points.size() - 1)
+	region.follow(s, 0, s.points.size() - 1)
 	_laying = s
 
 
@@ -1615,11 +1616,13 @@ func paint_live(s: Stroke, from: int, to: int, samples := false) -> void:
 	_live_to = to
 	_grow_to(_reach(s))
 	painter.paint(s, from, to, samples)
+	region.follow(s, from, to, samples)
 	_drop_sharp_back()
 	if sharp_painter and _sharp_state == "shown":
 		# The shown sharp image takes the same dabs: it is up to date, and the pen's lift
 		# need not paint the whole view again (what the lift changes is marked dirty).
 		sharp_painter.paint(s, from, to)
+		_sharp_region.follow(s, from, to)
 	else:
 		_sharp_outdated()
 
