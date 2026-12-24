@@ -426,6 +426,7 @@ impl Raster {
             (false, _) => mask,
             (true, 1) => dilate_round(&mask, w, h, grow as usize),
             (true, 2) => grow_to_darkest(&mask, px, w, h, grow as usize),
+            (true, 3) => grow_under_lines(&mask, px, w, h, grow as usize),
             _ => dilate(&mask, w, h, grow as usize),
         };
 
@@ -554,6 +555,54 @@ fn grow_to_darkest(mask: &[bool], px: &[u8], w: usize, h: usize, r: usize) -> Ve
                 let j = yy as usize * w + xx as usize;
                 if !cur[j] && ink(j) + 4 >= ink(i) {
                     cur[j] = true;
+                    next_front.push(j);
+                }
+            }
+        }
+        if next_front.is_empty() {
+            break;
+        }
+        front = next_front;
+    }
+    cur
+}
+
+/// The magic wand's reach in under the lines: out from the area across paper (near white or
+/// clear: the unpainted gap a fill leaves by a line) and up any slope of ink, until the darkest of
+/// the line is passed (its middle), at most `r` px. `grow_to_darkest` stopped at the first lighter
+/// pixel, so a gap of paper before the line, or a textured colour, kept it out of the line.
+fn grow_under_lines(mask: &[bool], px: &[u8], w: usize, h: usize, r: usize) -> Vec<bool> {
+    const LINE: i32 = 110; // ink (0 paper .. 255 black) from which a pixel is part of a line
+    const SLACK: i32 = 14; // how far below the darkest seen a pixel may be and still be climbed
+    let ink = |i: usize| -> i32 {
+        let lum = (px[i * 4] as i32 * 30 + px[i * 4 + 1] as i32 * 59 + px[i * 4 + 2] as i32 * 11) / 100;
+        px[i * 4 + 3] as i32 * (255 - lum) / 255
+    };
+    let paper = |i: usize| -> bool { ink(i) < 24 };
+    let mut cur = mask.to_vec();
+    let mut peak = vec![0i32; w * h]; // the darkest ink on the way from the area to each pixel taken
+    let mut front: Vec<usize> = (0..w * h).filter(|&i| mask[i]).collect();
+    for &i in &front {
+        peak[i] = ink(i);
+    }
+    for _ in 0..r {
+        let mut next_front = Vec::new();
+        for &i in &front {
+            let (x, y) = ((i % w) as i64, (i / w) as i64);
+            for (dx, dy) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
+                let (xx, yy) = (x + dx, y + dy);
+                if xx < 0 || yy < 0 || xx >= w as i64 || yy >= h as i64 {
+                    continue;
+                }
+                let j = yy as usize * w + xx as usize;
+                if cur[j] {
+                    continue;
+                }
+                let (k, top) = (ink(j), peak[i]);
+                let take = if top >= LINE { k + SLACK >= top } else { k + 4 >= ink(i) || paper(j) };
+                if take {
+                    cur[j] = true;
+                    peak[j] = top.max(k);
                     next_front.push(j);
                 }
             }

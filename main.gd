@@ -26824,10 +26824,10 @@ func _marquee_shape() -> PackedVector2Array:
 ## or on everything shown when the bucket refers to all layers).
 func _wand_at(p: Vector2) -> void:
 	var ref := _fill_reference(false)  # the colours shown: the colouring brush's line layer alone made every tap select between its lines
-	# With no grow set, the area reaches in under the lines round it to their middle (deepening ink
-	# only): painted after, no ring of the old colour is left between the colour and the line.
+	# With no grow set, the area reaches across the paper gap by a line and in under it to its
+	# middle: painted after, no ring is left between the colour and the line.
 	var got: Dictionary = Raster.flood_fill_ex(ref.get_data(), ref.get_width(), ref.get_height(), int(p.x), int(p.y),
-			wand_tolerance, wand_grow if wand_grow > 0 else WAND_LINE_REACH, 0, Color.WHITE, true, 0 if wand_grow > 0 else 2)
+			wand_tolerance, wand_grow if wand_grow > 0 else WAND_LINE_REACH, 0, Color.WHITE, true, 0 if wand_grow > 0 else 3)
 	if got.is_empty():
 		return
 	var m := Masks.from_patch(_page_i().x, _page_i().y, got["rect"], got["rgba"])
