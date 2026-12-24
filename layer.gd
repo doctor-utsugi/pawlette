@@ -623,11 +623,20 @@ func tick() -> void:
 	if painter.is_busy() or region.is_busy() or _full or dirty.size != Vector2.ZERO or _laying:
 		# A stroke whose bake went before it was ready held its painter for good: nothing on the
 		# layer repainted again, so an undo stayed on screen.
-		for s in painter.missing_bakes() + region.missing_bakes():
-			print("PENBAKEMISS layer=%s born=%d" % [title, s.born])
+		var lost := region.missing_bakes()
+		for s in painter.missing_bakes() + lost:
+			print("PENBAKEMISS layer=%s born=%d region=%s" % [title, s.born, s in lost])
 			s.bake = null
 			s.bake_ready = false
+			s.bake_dropped = false
 			_ensure_bake(s)
+		if not lost.is_empty():
+			# The part was cleared and half drawn: finished later, it showed as squares. It is done
+			# again whole once every bake is in (flush waits for them).
+			var rects := region.armed.duplicate()
+			region.cancel()
+			for r: Rect2 in rects:
+				mark_dirty_rect(r)
 		wake()
 		return
 	_quiet += 1

@@ -13,6 +13,7 @@ extends Node2D
 const PARTS := 8
 
 var _slots: Array = []  # [eraser, clip, painter] each, drawn in order
+var armed: Array[Rect2] = []  # the page rects of the last repaint, to be done again whole if it cannot finish
 var bake_of: Callable  # set before it enters the tree: where translucent strokes' bakes come from (RunPainter.bake_of)
 var bake_used: Callable
 
@@ -71,11 +72,13 @@ func cancel() -> void:
 ## `rects` (at most PARTS) in page px. More than one only for strokes that all go out in the same
 ## frame: where two overlap by a pixel the later one clears and draws it again, in order.
 func repaint(rects: Array[Rect2], strokes: Array[Stroke]) -> void:
+	armed.clear()
 	for k in mini(rects.size(), PARTS):
 		# Whole pixels outwards: else the clear covers a fractional column the scissor drops,
 		# leaving a one-pixel seam.
 		var lo := rects[k].position.floor()
 		var rect := Rect2(lo, rects[k].end.ceil() - lo)
+		armed.append(rect)
 		_arm(k, rect, Transform2D(0.0, -rect.position), rect, strokes)  # strokes stay in page coordinates
 
 
