@@ -26641,7 +26641,7 @@ func _marquee_up() -> void:
 		return
 	if marquee_kind == "magnetic":
 		# Each point moved onto the strongest edge near it, as CSP's magnetic lasso.
-		var ref := _fill_reference()
+		var ref := _fill_reference(false)
 		pts = Ops.snap_to_edges(ref.get_data(), ref.get_width(), ref.get_height(), pts, 14.0 * ui_scale / view.zoom)
 	if marquee_kind == "shrink":
 		# CSP's shrink selection: a rough lasso round a shape, and what is
@@ -26678,7 +26678,7 @@ func _marquee_shape() -> PackedVector2Array:
 ## The magic wand: the area of like colour under p (on the current layer,
 ## or on everything shown when the bucket refers to all layers).
 func _wand_at(p: Vector2) -> void:
-	var ref := _fill_reference()
+	var ref := _fill_reference(false)  # the colours shown: the colouring brush's line layer alone made every tap select between its lines
 	var got: Dictionary = Raster.flood_fill(ref.get_data(), ref.get_width(), ref.get_height(), int(p.x), int(p.y),
 			wand_tolerance, wand_grow, 0, Color.WHITE)
 	if got.is_empty():
@@ -27895,8 +27895,8 @@ func _row_shown(layer: Layer) -> bool:
 
 
 ## What the bucket and the magic wand look at.
-func _fill_reference() -> Image:
-	if _colour_lines_on() and colour_lines.visible and colour_lines.shown_by_folders:
+func _fill_reference(by_lines := true) -> Image:
+	if by_lines and _colour_lines_on() and colour_lines.visible and colour_lines.shown_by_folders:
 		return _ref_lines_image(_page_i(), [colour_lines] as Array[Layer])  # the line layer picked for colouring, kept between fills
 	match fill_refer:
 		"layer":
@@ -29013,7 +29013,7 @@ func _poly_point(p: Vector2) -> void:
 
 ## CSP's select colour gamut: the colour under p, everywhere on the reference.
 func _gamut_at(p: Vector2) -> void:
-	var ref := _fill_reference()
+	var ref := _fill_reference(false)
 	var c := ref.get_pixelv(Vector2i(p).clamp(Vector2i.ZERO, ref.get_size() - Vector2i.ONE))
 	_combine_selection(Ops.color_gamut(ref.get_data(), c, 0.12))
 
