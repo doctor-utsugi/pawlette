@@ -1386,8 +1386,10 @@ func _apply_page_settings(doc: Dictionary) -> void:
 
 ## A page's layers made from the document's record of them.
 func _make_page_layers(doc: Dictionary) -> void:
+	var page := maxi(doc_pages.find(doc), 0)
 	for saved in doc["layers"]:
 		var layer := _layer_from_saved(saved)
+		layer.use_cached(PixelCache.read(doc_path, page, layers.size(), layer.uid))
 		_insert_layer(layer, layers.size())
 	# Folders, once every layer is there to point at.
 	for i in doc["layers"].size():
@@ -1567,6 +1569,8 @@ func _check_background_save(waited := false) -> void:
 	_save_task = -1
 	var err: int = _save_job["err"]
 	_point_at(_save_job["path"])
+	if err == OK:
+		_cache_pixels.call_deferred()
 	print("PENSAVE err=%d ms=%.1f background=true path=%s" % [err, (Time.get_ticks_usec() - int(_save_job["t0"])) / 1000.0, _save_job["path"]])
 	if _save_again:
 		_save_again = false
@@ -1613,6 +1617,8 @@ func _write_drawing(to: String, kind: String) -> Error:
 	_sync_page()
 	var err := Document.save_pages(to, doc_pages)
 	_point_at(doc_path)
+	if err == OK:
+		_cache_pixels.call_deferred()
 	print("PENSAVE err=%d ms=%.1f strokes=%d layers=%d %s=%s" % [err, (Time.get_ticks_usec() - t0) / 1000.0,
 			_stroke_count(), layers.size(), kind, to])
 	return err
@@ -1749,6 +1755,7 @@ func _notification(what: int) -> void:
 		if save_in >= 0.0:
 			_autosave()
 		if what == NOTIFICATION_APPLICATION_PAUSED:
+			_cache_pixels()
 			_save_thumbnail()
 			_sync_now()
 		if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
@@ -15661,6 +15668,7 @@ func _stash_doc() -> DocState:
 	d.unsaved = unsaved
 	d.view = {"transform": view.transform, "zoom": view.zoom, "angle": view.angle, "fitted": view.fitted, "mirrored": view.mirrored}
 	d.selection = selection.mask.duplicate() if selection.has() else PackedByteArray()
+	_cache_pixels()
 	_clear_canvas(true)
 	doc_pages = []
 	page_index = 0
@@ -15953,6 +15961,28 @@ func _switch_tab(k: int) -> void:
 	_keep_parked(left)
 	_tab_placeholder()
 	_layout()
+
+
+## The layers whose strokes changed since their pixels were last kept, read back and written
+## (PixelCache) on worker threads: the next opening puts them back instead of painting.
+func _cache_pixels() -> void:
+	if no_drawing or doc_path == "" or not is_node_ready():
+		return
+	var wrote := 0
+	for k in layers.size():
+		var l := layers[k]
+		if l.strokes.is_empty() or l.cache_sig == l.signature():
+			continue
+		var d := l.pixels_for_cache()
+		if d.is_empty():
+			continue
+		l.cache_sig = d["sig"]
+		var at := [doc_path, page_index, k, l.uid]
+		WorkerThreadPool.add_task(func() -> void: PixelCache.write(at[0], at[1], at[2], at[3], d))
+		wrote += 1
+	if wrote > 0:
+		print("PENCACHE kept=%d" % wrote)
+		WorkerThreadPool.add_task(PixelCache.prune)
 
 
 func _stash_round_trip() -> void:

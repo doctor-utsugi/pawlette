@@ -573,6 +573,12 @@ func repaint() -> void:
 		frames_painter.set_frames(strokes)
 		wake()
 		return
+	if not _cached.is_empty():
+		var c := _cached
+		_cached = {}
+		if c.get("area") == _area and c.get("sig") == signature() and _put_cached(c):
+			return
+		print("PENCACHE stale layer=%s" % title)
 	for s in strokes:
 		_ensure_bake(s)
 	_full = true
@@ -791,6 +797,8 @@ func flush() -> void:
 		else:
 			_sharp_outdated()
 		flushed.emit(self)
+	if _full and not _cached.is_empty():
+		return  # its kept pixels go back on the repaint attach is about to make: nothing to paint
 	if _full:
 		var waiting := false
 		for s in strokes:
@@ -1945,5 +1953,53 @@ func _redo_over_snap(next: Array[Stroke]) -> bool:
 	if not _sharp_repaint(snap.rect):
 		_sharp_outdated()
 	print("PENREDOSNAP layer=%s" % title)
+	return true
+
+
+# --- Pixels kept between openings (PixelCache) ---
+
+var cache_sig := 0  # the signature of the strokes whose pixels were last kept or put back
+var _cached := {}  # pixels read for this layer, put back by the first repaint if they still fit
+
+
+## The strokes, cheaply: a change to any of them (added, taken away, moved, recoloured) shows.
+func signature() -> int:
+	var h := hash([strokes.size(), kind])
+	for s in strokes:
+		var n := s.points.size()
+		h = hash([h, n, s.points[0] if n else Vector2.ZERO, s.points[n - 1] if n else Vector2.ZERO,
+				s.bounds, s.color, s.width, s.erase, s.get_script().resource_path])  # (the script itself hashes by its id: new each run)
+	return h
+
+
+func use_cached(c: Dictionary) -> void:
+	_cached = c
+
+
+## The ink read back as it is (colour times alpha), for PixelCache, or {} when not worth it.
+func pixels_for_cache() -> Dictionary:
+	if not _snap_capable() or not settled() or _live or _laying or not ink.is_inside_tree() \
+			or not _area.has_area() or Vector2i(ink.size) != _area.size or strokes.is_empty():
+		return {}
+	var img := ink.get_texture().get_image()
+	if img == null or img.get_format() != Image.FORMAT_RGBA8:
+		return {}
+	return {"area": _area, "sig": signature(), "w": img.get_width(), "h": img.get_height(), "bytes": img.get_data()}
+
+
+func _put_cached(c: Dictionary) -> bool:
+	if not _snap_capable() or Vector2i(c["w"], c["h"]) != Vector2i(ink.size):
+		return false
+	var img := Image.create_from_data(c["w"], c["h"], false, Image.FORMAT_RGBA8, c["bytes"])
+	painter.clear()
+	region.cancel()
+	if not region.put_back(Rect2(_area), ImageTexture.create_from_image(img)):
+		return false
+	_full = false
+	dirty = Rect2()
+	cache_sig = c["sig"]
+	wake()
+	_sharp_outdated()
+	print("PENCACHE put layer=%s" % title)
 	return true
 

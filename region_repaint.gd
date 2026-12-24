@@ -74,7 +74,7 @@ func _process(_delta: float) -> void:
 	# After the RunPainters' own (process_priority -100): a stage whose painter has nothing left
 	# has drawn its last in the frame before, so its texture is whole.
 	for slot in _slots:
-		if slot.state == "copying":
+		if slot.state == "copying" and not slot.copy.armed():
 			slot.state = "idle"
 			slot.stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			slot.stage.size = Vector2i.ONE  # its memory goes
@@ -200,17 +200,23 @@ class _Rect:
 	var _texture: Texture2D
 	var _frame := -1
 
+	## Drawn in the next frame rendered, then taken away. (Once by the process frame, an arm made
+	## after a frame was drawn, as a layer opening does, went before any frame drew it.)
 	func arm(r: Rect2, texture: Texture2D = null) -> void:
 		_rect = r
 		_texture = texture
 		_frame = Engine.get_process_frames()
 		queue_redraw()
+		if not RenderingServer.frame_post_draw.is_connected(_drawn):
+			RenderingServer.frame_post_draw.connect(_drawn, CONNECT_ONE_SHOT)
 
-	func _process(_delta: float) -> void:
-		if _frame >= 0 and Engine.get_process_frames() > _frame:
-			_frame = -1
-			_texture = null
-			queue_redraw()
+	func armed() -> bool:
+		return _frame >= 0
+
+	func _drawn() -> void:
+		_frame = -1
+		_texture = null
+		queue_redraw()
 
 	func _draw() -> void:
 		if _frame < 0:

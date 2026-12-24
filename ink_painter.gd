@@ -240,7 +240,7 @@ func _draw() -> void:
 	var took := Time.get_ticks_usec() - began
 	perf_usec += took
 	if took > 30000:  # one painter holding a frame: which, and how much it drew
-		print("PENDRAW ms=%.0f dabs=%d region=%s clip=%dx%d sliced=%s" % [took / 1000.0, perf_dabs - before, clip.has_area() and not sliced, clip.size.x, clip.size.y, sliced])
+		print("PENDRAW ms=%.0f dabs=%d region=%s clip=%dx%d sliced=%s in=%s" % [took / 1000.0, perf_dabs - before, clip.has_area() and not sliced, clip.size.x, clip.size.y, sliced, _where()])
 
 
 func _draw_queue() -> void:
@@ -557,3 +557,13 @@ func _scatter_to(s: Stroke, i: int) -> int:
 			drawn += 1
 	draw_set_transform(Vector2.ZERO, 0.0)
 	return maxi(drawn, 1)
+
+
+## The viewport this painter draws into and its parent, for the log.
+func _where() -> String:
+	var vp := get_viewport()
+	if vp == null:
+		return "?"
+	var up := vp.get_parent()
+	return "%s>%s(%dx%d)" % [up.get_class() if up else "?", vp.name, vp.size.x, vp.size.y] if vp is SubViewport else "root"
+
