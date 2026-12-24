@@ -58,7 +58,7 @@ func _do(c: PackedStringArray) -> void:
 			await _close_dialogs()
 			main.unsaved = false
 			main.save_in = -1.0
-			var path: String = main.DRAWINGS + "/QA " + c[2] + ".can"
+			var path: String = main.DRAWINGS + "/QA " + c[2] + ".paw"
 			Drafts.drop(path)
 			for f in DirAccess.get_files_at(main.RECOVERY):
 				DirAccess.remove_absolute(main.RECOVERY.path_join(f))

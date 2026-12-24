@@ -9,8 +9,12 @@ const DIR := "user://pixel_cache"
 const KEEP := 12  # drawings kept, the least recently written let go
 
 
+static func dir_of(doc: String) -> String:
+	return "%s/%s" % [DIR, doc.md5_text()]
+
+
 static func _file(doc: String, page: int, k: int, uid: int) -> String:
-	return "%s/%s/%d_%d_%d.bin" % [DIR, doc.md5_text(), page, k, uid]
+	return "%s/%d_%d_%d.bin" % [dir_of(doc), page, k, uid]
 
 
 ## {"area", "sig", "w", "h", "bytes"}, or {} when there is none.

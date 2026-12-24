@@ -23,7 +23,7 @@ const CARD := Vector2(210, 250)  # dp
 const PICTURES := ["png", "jpg", "jpeg", "webp"]
 const RECENTS := "recents:"  # not a folder: the drawings last opened or saved, from any place
 const RECENT_MAX := 60
-const SHOWN := ["can", "dgc", "psd", "clip", "ora", "png", "jpg", "jpeg", "webp"]
+const SHOWN := ["paw", "can", "dgc", "psd", "clip", "ora", "png", "jpg", "jpeg", "webp"]
 const BIG_PICTURE := 60 * 1024 * 1024  # past this a picture's card shows no preview
 const PREVIEW_SIZE := 320
 const FOLDER_META := ".pawlette-folder.json"  # a folder's colour, and whether it is an archive
@@ -272,7 +272,7 @@ func _on_dav_arrived(id: String, rel: String) -> void:
 	var path := String(p["path"]).path_join(rel)
 	var touched := [path]
 	if rel.get_extension().to_lower() == "png":  # a drawing's picture: its card shows it now
-		touched.append_array([path.get_basename() + ".can", path.get_basename() + ".dgc"])
+		touched.append_array([path.get_basename() + ".paw", path.get_basename() + ".can", path.get_basename() + ".dgc"])
 	for t: String in touched:
 		if _index.has(t):
 			_items[_index[t]]["pending"] = false
@@ -1097,7 +1097,7 @@ static func _thumbnail(path: String) -> Image:
 		var png := Document.thumbnail_of(path)
 		if FileAccess.file_exists(png):
 			img = Image.load_from_file(png)
-		elif ext == "can":
+		elif ext in ["paw", "can"]:
 			img = Document.embedded_thumbnail(path)
 	elif ext == "ora":
 		img = Document.embedded_thumbnail(path)

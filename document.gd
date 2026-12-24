@@ -9,7 +9,7 @@ extends RefCounted
 ## Version 1 had a single list of strokes; it loads as one layer. Version 2
 ## had one page; version 3 holds a list of pages, and either loads as pages.
 ##
-## The .can file, Pawlette's own and what new drawings are kept in, holds
+## The .paw file (.can until 0.4.12, the same inside), Pawlette's own and what new drawings are kept in, holds
 ## the same drawing in a zip anyone can look inside:
 ##   mimetype        "application/x-pawlette"
 ##   manifest.json   what it is, readable: format, version, the app, and
@@ -18,6 +18,8 @@ extends RefCounted
 ##   thumbnail.png   the gallery's picture of it, when there is one
 ##   document.bin    the drawing whole: the .dgc's Variant (var_to_bytes)
 ## Which a file is goes by its bytes, not its name (a zip starts "PK").
+
+const EXT := "paw"  # new drawings'; .can (its name until 0.4.12) and .dgc still open
 
 const FORMAT := "pawlette"
 const OLD_FORMAT := "digicanva"  # what files saved before the rename carry
@@ -76,9 +78,9 @@ static func embedded_thumbnail(path: String) -> Image:
 	return img
 
 
-## A drawing's file by its name: .can, or the .dgc kept before it.
+## A drawing's file by its name: .paw, the .can it was called before, or the older .dgc.
 static func is_drawing(name: String) -> bool:
-	return name.get_extension().to_lower() in ["can", "dgc"]
+	return name.get_extension().to_lower() in ["paw", "can", "dgc"]
 
 
 ## layers: [{"title": String, "visible": bool, "kind": "vector"|"raster", "strokes": Array[Stroke]}]
@@ -123,7 +125,7 @@ static func pack_pages(pages: Array) -> Variant:
 ## thread can do it while drawing goes on.
 static func write_packed(path: String, job: Dictionary) -> Error:
 	var doc: Dictionary = job["doc"]
-	if path.get_extension().to_lower() == "can":
+	if path.get_extension().to_lower() in ["paw", "can"]:
 		return _save_can(path, doc, job["manifest"])
 	var tmp := path + ".tmp"
 	var f := FileAccess.open_compressed(tmp, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)

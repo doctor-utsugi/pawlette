@@ -617,7 +617,7 @@ func _post() -> void:
 	if _with_shot.button_pressed:
 		_attach(form, edge, "screenshot", "screenshot.png", _shot.save_png_to_buffer())
 	if _with_drawing.button_pressed:
-		_attach(form, edge, "drawing", "drawing.can", _drawing)
+		_attach(form, edge, "drawing", "drawing.paw", _drawing)
 	if not _voice.is_empty():
 		_attach(form, edge, "voice", "voice.wav", _voice)
 	if not _file.is_empty():

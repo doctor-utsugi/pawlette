@@ -1015,6 +1015,7 @@ func _ready() -> void:
 	_layout()
 	_ready_mark("layout")
 	get_tree().quit_on_go_back = false  # see _notification: back closes a panel, not the drawing app
+	_rename_can_to_paw()
 	_sync_now()  # before opening: the drawing may have moved on elsewhere
 	var crashed := FileAccess.file_exists(RUNNING)  # the last run never got to leave cleanly
 	_mark_running(true)
@@ -1157,7 +1158,7 @@ func _show_feedback() -> void:
 	var drawing := PackedByteArray()
 	if not no_drawing:
 		_sync_page()
-		var copy := "user://feedback.can"
+		var copy := "user://feedback.paw"
 		if Document.save_pages(copy, doc_pages) == OK:
 			drawing = FileAccess.get_file_as_bytes(copy)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(copy))
@@ -1648,13 +1649,13 @@ func _new_doc_path() -> String:
 	var dir := _save_dir()
 	DirAccess.make_dir_recursive_absolute(dir)
 	var base := dir + "/Drawing " + Time.get_datetime_string_from_system().replace(":", "-").replace("T", " ")
-	var path := base + ".can"  # Pawlette's own (see Document); drawings kept before it stay .dgc
+	var path := base + "." + Document.EXT  # Pawlette's own (see Document); older ones stay .can or .dgc
 	var k := 2
 	# Nor the name of a drawing open in a tab and not written yet (made in
 	# the same second: two tabs on one file).
 	var taken := tab_docs.map(func(d: DocState) -> String: return d.path) + [doc_path]
 	while FileAccess.file_exists(path) or Drafts.has(path) or path in taken:
-		path = "%s (%d).can" % [base, k]
+		path = "%s (%d).%s" % [base, k, Document.EXT]
 		k += 1
 	return path
 
@@ -15288,10 +15289,10 @@ func _save_duplicate() -> void:
 	_sync_page()
 	var stem := doc_path.get_file().get_basename()
 	var dir := doc_path.get_base_dir() if doc_path != "" else _save_dir()
-	var to := dir.path_join(stem + " copy.can")
+	var to := dir.path_join(stem + " copy." + Document.EXT)
 	var k := 2
 	while FileAccess.file_exists(to):
-		to = dir.path_join("%s copy %d.can" % [stem, k])
+		to = dir.path_join("%s copy %d.%s" % [stem, k, Document.EXT])
 		k += 1
 	var err := Document.save_pages(to, doc_pages)
 	_toast("Kept as \"%s\" beside it" % to.get_file().get_basename() if err == OK else "Could not keep a copy", "copy")
@@ -15961,6 +15962,67 @@ func _switch_tab(k: int) -> void:
 	_keep_parked(left)
 	_tab_placeholder()
 	_layout()
+
+
+## Drawings were .can until 0.4.12, .paw since: the user's own (the gallery's folder, the device
+## folders added to it, and every folder a recent drawing is in) are renamed once, with what the
+## app keeps by their path (thumbnail, preview, draft, kept pixels, Recents, tabs, views). A
+## WebDAV folder is left as it is: a rename there would sync as a delete and a new file.
+func _rename_can_to_paw() -> void:
+	var dirs := {DRAWINGS: true}
+	var dav_roots := []
+	for p: Dictionary in settings.get_value("files", "places"):
+		if DavSync.is_dav(p):
+			dav_roots.append(String(p["path"]).trim_suffix("/") + "/")
+		else:
+			dirs[String(p["path"])] = true
+	for r: String in settings.get_value("files", "recent"):
+		if r.get_extension().to_lower() == "can":
+			dirs[r.get_base_dir()] = true
+	var moved := {}
+	for dir: String in dirs:
+		var at := dir.trim_suffix("/") + "/"
+		if at.begins_with(Dav.DIR.trim_suffix("/") + "/") or dav_roots.any(func(root: String) -> bool: return at.begins_with(root)):
+			continue  # (a WebDAV folder's local copy too, its place forgotten or not)
+		_rename_cans_in(dir, moved, 0)
+	if moved.is_empty():
+		return
+	var recent: Array = (settings.get_value("files", "recent") as Array).map(func(r: String) -> String: return moved.get(r, r))
+	settings.set_value("files", "recent", recent)
+	for file: String in [OPEN_TABS, VIEWS, CURRENT, "user://session.json"]:
+		if not FileAccess.file_exists(file):
+			continue
+		var text := FileAccess.get_file_as_string(file)
+		var was := text
+		for old: String in moved:
+			text = text.replace(JSON.stringify(old).trim_prefix("\"").trim_suffix("\""), JSON.stringify(moved[old]).trim_prefix("\"").trim_suffix("\""))
+		if text != was:
+			var f := FileAccess.open(file + ".tmp", FileAccess.WRITE)
+			if f:
+				f.store_string(text)
+				f.close()
+				DirAccess.rename_absolute(file + ".tmp", file)
+	print("PENRENAME can_to_paw=%d" % moved.size())
+
+
+func _rename_cans_in(dir: String, moved: Dictionary, depth: int) -> void:
+	if depth > 4 or not DirAccess.dir_exists_absolute(dir):
+		return
+	for name in DirAccess.get_files_at(dir):
+		if name.get_extension().to_lower() != "can":
+			continue
+		var old := dir.path_join(name)
+		var new := old.get_basename() + "." + Document.EXT
+		if FileAccess.file_exists(new) or DirAccess.rename_absolute(old, new) != OK:
+			continue
+		moved[old] = new
+		for pair in [[Document.thumbnail_of(old), Document.thumbnail_of(new)], [Document.preview_of(old), Document.preview_of(new)],
+				[Drafts.of(old), Drafts.of(new)], [PixelCache.dir_of(old), PixelCache.dir_of(new)]]:
+			if pair[0] != pair[1] and (FileAccess.file_exists(pair[0]) or DirAccess.dir_exists_absolute(pair[0])):
+				DirAccess.rename_absolute(pair[0], pair[1])
+	for sub in DirAccess.get_directories_at(dir):
+		if not sub.begins_with("."):
+			_rename_cans_in(dir.path_join(sub), moved, depth + 1)
 
 
 ## The layers whose strokes changed since their pixels were last kept, read back and written
@@ -18281,7 +18343,7 @@ func _open_gallery() -> void:
 	_report_buttons.call_deferred()
 
 
-const OPENABLE := ["can", "dgc", "psd", "clip", "ora", "png", "jpg", "jpeg", "webp"]
+const OPENABLE := ["paw", "can", "dgc", "psd", "clip", "ora", "png", "jpg", "jpeg", "webp"]
 
 
 ## Any file Pawlette reads, picked: a drawing opens as itself, the rest as a new drawing.
@@ -18426,7 +18488,7 @@ func _open_save_in() -> void:
 
 
 func _save_in(dir: String, title: String) -> void:
-	var to := dir.path_join(title.validate_filename() + ".can")
+	var to := dir.path_join(title.validate_filename() + "." + Document.EXT)
 	if to != doc_path:
 		_finish_background_save()
 		DirAccess.make_dir_recursive_absolute(dir)

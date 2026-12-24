@@ -11,7 +11,7 @@ signal other_requested
 signal closed
 
 var current := ""  # the drawing's file now: saving over it is no clash
-var ext := "can"
+var ext := Document.EXT
 var heading := "Save in..."
 var action := "Save"
 var anywhere := false
@@ -120,7 +120,7 @@ func open(title: String, places: Array, at: String, ui_scale: float, can_add: bo
 	_say("")
 	var row := HBoxContainer.new()
 	box.add_child(row)
-	for pair in [["Cancel", close, "Save_in_cancel", "x"], [action, _ok, "Save_in_ok", "save" if ext == "can" else "share"]]:
+	for pair in [["Cancel", close, "Save_in_cancel", "x"], [action, _ok, "Save_in_ok", "save" if ext == Document.EXT else "share"]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.icon = UiTheme.icon(pair[3])
@@ -148,7 +148,7 @@ func _ok() -> void:
 		return
 	var to := _target()
 	if to != current and FileAccess.file_exists(to):
-		_say("There is already a %s called \"%s\" there." % ["drawing" if ext == "can" else "file", _target().get_file()], UiTheme.DANGER)
+		_say("There is already a %s called \"%s\" there." % ["drawing" if ext == Document.EXT else "file", _target().get_file()], UiTheme.DANGER)
 		return
 	chosen.emit(_dir, title)
 	close()
@@ -156,7 +156,7 @@ func _ok() -> void:
 
 ## Says what will be written, or why it cannot be.
 func _say(words: String, color := Color.TRANSPARENT) -> void:
-	if words == "" and _field and ext != "can":
+	if words == "" and _field and ext != Document.EXT:
 		words = "Exported as %s, in %s." % [_target().get_file(), _names.get(_dir, _dir)]
 	elif words == "" and _field:
 		words = "Saved as %s, Pawlette's own file, with its picture beside it. To hand it to another app, use Export." % _target().get_file()

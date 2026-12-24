@@ -164,7 +164,7 @@ static func picture_of(path: String) -> Image:
 			img = Image.load_from_file(big)
 		elif small_t > 0:
 			img = Image.load_from_file(small)
-		elif ext == "can":
+		elif ext in ["paw", "can"]:
 			img = Document.embedded_thumbnail(path)
 	elif ext == "ora":
 		img = Document.embedded_thumbnail(path)
