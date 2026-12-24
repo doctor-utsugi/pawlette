@@ -573,6 +573,13 @@ func tick() -> void:
 		if not _sharp_repaint(r):
 			sharp_behind = true
 	if painter.is_busy() or region.is_busy() or _full or dirty.size != Vector2.ZERO or _laying:
+		# A stroke whose bake went before it was ready held its painter for good: nothing on the
+		# layer repainted again, so an undo stayed on screen.
+		for s in painter.missing_bakes() + region.missing_bakes():
+			print("PENBAKEMISS layer=%s born=%d" % [title, s.born])
+			s.bake = null
+			s.bake_ready = false
+			_ensure_bake(s)
 		wake()
 		return
 	_quiet += 1
@@ -784,7 +791,7 @@ func _sharp_repaint(rect: Rect2, parts: Array[Rect2] = []) -> bool:
 ## Whether a stroke's bake is there to lay. A bake goes with the nodes it was made under (a
 ## page left frees them) while the stroke lives on in the page: made again then.
 func _baked(s: Stroke) -> bool:
-	if s.bake_ready and not is_instance_valid(s.bake):
+	if not is_instance_valid(s.bake) and (s.bake_ready or s.bake != null):  # gone, ready or not: made again
 		s.bake = null
 		s.bake_ready = false
 		_ensure_bake(s)

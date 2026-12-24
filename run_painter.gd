@@ -205,6 +205,16 @@ func backlog() -> bool:
 	return not _held.is_empty() or _runs.any(func(r: InkPainter) -> bool: return r.backlog())
 
 
+## See InkPainter.missing_bake.
+func missing_bakes() -> Array[Stroke]:
+	var out: Array[Stroke] = []
+	for r in _runs:
+		var s := r.missing_bake()
+		if s:
+			out.append(s)
+	return out
+
+
 func lays_now(s: Stroke) -> bool:
 	return _runs.any(func(r: InkPainter) -> bool: return r.lays_now(s))
 

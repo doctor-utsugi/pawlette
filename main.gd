@@ -8165,6 +8165,7 @@ var _first_frame := true
 
 
 func _process(delta: float) -> void:
+	_dim_history_buttons()
 	JobDrop.reap()
 	if _drag_layer:
 		_drag_edge_scroll(delta)
@@ -15466,7 +15467,11 @@ func _rename_layer() -> void:
 
 ## Holding Undo or Redo opens the history under the button, instead of the one step
 ## a tap takes.
+var _history_buttons: Array[Button] = []  # undo and redo, dimmed when there is no step their way
+
+
 func _history_on_hold(b: Button) -> void:
+	_history_buttons.append(b)
 	var held := Timer.new()
 	held.one_shot = true
 	held.wait_time = EXPLAIN_AFTER
@@ -15479,6 +15484,20 @@ func _history_on_hold(b: Button) -> void:
 		b.disabled = false
 		_explaining += 1
 		_open_history(b.get_global_rect()))
+
+
+## Undo and redo shown faint at the end of their way; still pressed and held (the history list).
+func _dim_history_buttons() -> void:
+	var back := not undo_stack.is_empty() or poly_pts.size() > 1 or bez.size() > 1 or not pixel_xform.is_empty() or not poly_points.is_empty()
+	var forth := not redo_stack.is_empty() or not pixel_xform.is_empty()
+	for k in range(_history_buttons.size() - 1, -1, -1):
+		var b := _history_buttons[k]
+		if not is_instance_valid(b):
+			_history_buttons.remove_at(k)
+			continue
+		var name: String = b.get_meta("ui_name", "")
+		var can := back if name.to_lower().ends_with("undo") else forth  # Undo, C_undo; Redo, C_redo
+		b.modulate.a = 1.0 if can else 0.35
 
 
 func _open_history(beside := Rect2()) -> void:

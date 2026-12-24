@@ -196,6 +196,15 @@ func backlog() -> bool:
 	return _left_over
 
 
+## The translucent stroke first in line when its bake is gone (freed before it was ready): the queue
+## waits on it for good unless its layer makes it again (Layer.tick). null otherwise.
+func missing_bake() -> Stroke:
+	if _pending.is_empty() or raw or bake_of.is_valid():
+		return null
+	var s: Stroke = _pending[0][0]
+	return s if s.translucent() and not is_instance_valid(s.bake) else null
+
+
 ## Whether this frame's draw lays stroke s from its bake: first in line, its bake ready.
 func lays_now(s: Stroke) -> bool:
 	if _pending.is_empty() or _pending[0][0] != s:

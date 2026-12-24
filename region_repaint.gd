@@ -49,6 +49,14 @@ func is_busy() -> bool:
 	return _slots.any(func(s: Array) -> bool: return s[2].is_busy())
 
 
+## See InkPainter.missing_bake.
+func missing_bakes() -> Array[Stroke]:
+	var out: Array[Stroke] = []
+	for s in _slots:
+		out.append_array(s[2].missing_bakes())
+	return out
+
+
 ## See InkPainter.backlog.
 func backlog() -> bool:
 	return _slots.any(func(s: Array) -> bool: return s[2].backlog())
