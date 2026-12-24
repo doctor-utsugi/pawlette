@@ -92,11 +92,10 @@ var joints := {}  # name -> Node3D
 ## The pen pulls the figure (Magic Poser's and DesignDoll's IK drag): a joint dragged is reached
 ## for by the chain above it, the limb most and the body a little; off, the bone it hangs from turns.
 var follow := false
-## How much of a reach each part of a pulled chain takes, by a word in its name: the limb all of
-## it, the shoulder and the body a share, so the figure leans after the hand rather than snapping.
-const FOLLOW_SHARE := [["forearm", 1.0], ["elbow", 1.0], ["shoulder_", 1.0], ["arm", 1.0], ["upleg", 1.0], ["hip_", 1.0],
-		["knee", 1.0], ["leg", 1.0], ["shoulder", 0.3], ["wrist", 0.25], ["hand", 0.25], ["foot", 0.25], ["ankle", 0.25],
-		["neck", 0.5], ["head", 0.5], ["chest", 0.18], ["spine", 0.12]]
+## How much of a reach each joint of a pulled chain takes, by how far up from the dragged one it
+## is: the nearest all of it, then less and less, so a hand pulled bends the arm and barely the body.
+const FOLLOW_SHARE := [1.0, 0.7, 0.15, 0.05, 0.02]
+const FOLLOW_NEAR := 2  # joints this near the dragged one solve every round; further, once a step
 var parent_of := {}
 
 ## PoseForge's figure (see PoseLibrary): a pose with "model" (its id) and
@@ -1643,14 +1642,6 @@ func _limited(next: Dictionary, names: Array) -> Dictionary:
 	return next
 
 
-static func _share(name: String) -> float:
-	var low := name.to_lower()
-	for row: Array in FOLLOW_SHARE:
-		if low.contains(row[0]):
-			return row[1]
-	return 0.5
-
-
 ## Where `end` (now at `at`) is pulled to: under the pen, at its own depth. The pen itself, not the
 ## end moved by the pen's step: out of reach, the end would fall further behind it each step.
 func _pull_target(at: Vector3, _a: Vector2, b: Vector2) -> Vector3:
@@ -1658,7 +1649,7 @@ func _pull_target(at: Vector3, _a: Vector2, b: Vector2) -> Vector3:
 
 
 ## CCD IK on the mannequin: each joint up from the end, to the hips, turns by its share
-## (FOLLOW_SHARE) to swing the end towards the pen, a few rounds.
+## (FOLLOW_SHARE) to swing the end towards the pen; the near ones a few rounds, the far ones once.
 func _pulled_joints(next: Dictionary, grab: String, a: Vector2, b: Vector2) -> Dictionary:
 	var locked: Array = next.get("locked", [])
 	var chain := []
@@ -1670,13 +1661,16 @@ func _pulled_joints(next: Dictionary, grab: String, a: Vector2, b: Vector2) -> D
 	var end: Node3D = joints[grab]
 	var target := _pull_target(end.global_position, a, b)
 	for _k in 6:
-		for name: String in chain:
+		for n in chain.size():
+			if _k > 0 and n >= FOLLOW_NEAR:
+				break
+			var name: String = chain[n]
 			var node: Node3D = joints[name]
 			var from := end.global_position - node.global_position
 			var to := target - node.global_position
 			if from.length() < 0.001 or to.length() < 0.001:
 				continue
-			var turn := Quaternion.IDENTITY.slerp(Quaternion(from.normalized(), to.normalized()), _share(name))
+			var turn := Quaternion.IDENTITY.slerp(Quaternion(from.normalized(), to.normalized()), FOLLOW_SHARE[n])
 			var turned := Basis(turn) * node.global_basis.orthonormalized()
 			node.quaternion = ((node.get_parent() as Node3D).global_basis.orthonormalized().inverse() * turned).get_rotation_quaternion()
 	for name: String in chain:
@@ -1704,14 +1698,17 @@ func _pulled_bones(next: Dictionary, handle: String, a: Vector2, b: Vector2) -> 
 	var target := _pull_target(_bone_global(end).origin, a, b)
 	var turns: Dictionary = next.get("bones", {}).duplicate()
 	for _k in 6:
-		for link: Array in chain:
+		for n in chain.size():
+			if _k > 0 and n >= FOLLOW_NEAR:
+				break
+			var link: Array = chain[n]
 			var bi: int = link[0]
 			var at := _bone_global(bi).origin
 			var from := _bone_global(end).origin - at
 			var to := target - at
 			if from.length() < 0.001 or to.length() < 0.001:
 				continue
-			var turn := Quaternion.IDENTITY.slerp(Quaternion(from.normalized(), to.normalized()), _share(link[1]))
+			var turn := Quaternion.IDENTITY.slerp(Quaternion(from.normalized(), to.normalized()), FOLLOW_SHARE[n])
 			var turned := Basis(turn) * _bone_global(bi).basis.orthonormalized()
 			var parent := skeleton.get_bone_parent(bi)
 			var above := (_bone_global(parent).basis if parent >= 0 else skeleton.global_basis).orthonormalized()
