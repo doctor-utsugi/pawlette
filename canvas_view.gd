@@ -137,7 +137,7 @@ func pinch(old_a: Vector2, old_b: Vector2, new_a: Vector2, new_b: Vector2) -> vo
 	var apart := minf(old_a.distance_to(old_b), new_a.distance_to(new_b))
 	var by := 0.0 if lock_turn else turn * smoothstep(turn_spread, turn_full, apart)
 	if by != 0.0:
-		angle = wrapf(angle + (-by if mirrored else by), -PI, PI)  # a mirrored page turns the other way
+		angle = wrapf(angle + by, -PI, PI)  # mirrored too: the flip is applied before the turn, so the screen turns as the fingers do
 	_place(anchor, (new_a + new_b) * 0.5)
 
 

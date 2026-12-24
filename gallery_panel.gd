@@ -1131,7 +1131,11 @@ func _more(path: String) -> void:
 		elif choices[k] == "Add to current drawing":
 			add_to_drawing_requested.emit.call_deferred(path)
 		elif choices[k] == "Duplicate":
-			_duplicate(path)
+			var copy := _duplicate(path)
+			if folder == RECENTS and copy != "":  # Recents lists only what it remembers: the copy goes in next to its original
+				var recent: Array = (settings.get_value("files", "recent") as Array).duplicate()
+				recent.insert(maxi(recent.find(path), 0), copy)
+				settings.set_value("files", "recent", recent.slice(0, RECENT_MAX))
 			refresh()
 		elif choices[k] == "Rename...":
 			rename_requested.emit(path)
@@ -1178,7 +1182,8 @@ static func _when(unix: int) -> String:
 	return "%d %s%s" % [at["day"], months[at["month"] - 1], year]
 
 
-static func _duplicate(path: String) -> void:
+## The copy's path, or "" when it could not be made.
+static func _duplicate(path: String) -> String:
 	var base := path.get_basename() + " copy"
 	var ext := path.get_extension()
 	var to := base + "." + ext
@@ -1186,9 +1191,11 @@ static func _duplicate(path: String) -> void:
 	while FileAccess.file_exists(to):
 		to = "%s %d.%s" % [base, k, ext]
 		k += 1
-	DirAccess.copy_absolute(path, to)
+	if DirAccess.copy_absolute(path, to) != OK:
+		return ""
 	if Document.is_drawing(path.get_file()) and FileAccess.file_exists(path.get_basename() + ".png"):
 		DirAccess.copy_absolute(path.get_basename() + ".png", to.get_basename() + ".png")
+	return to
 
 
 func _button(text: String, ui_name: String, box: Control) -> Button:
