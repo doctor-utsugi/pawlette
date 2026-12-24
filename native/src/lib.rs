@@ -4311,6 +4311,9 @@ impl Masks {
                 let mut t = if m.is_empty() { 1.0 } else { m[g] as f32 / 255.0 };
                 if alpha_lock {
                     t *= b[g * 4 + 3] as f32 / 255.0;
+                    if a[g * 4 + 3] < b[g * 4 + 3] {
+                        t = 0.0; // paint taken away (an eraser's): locked, so kept; its colour was the cleared black
+                    }
                 }
                 for c in 0..4 {
                     let v = b[g * 4 + c] as f32 + (a[g * 4 + c] as f32 - b[g * 4 + c] as f32) * t;

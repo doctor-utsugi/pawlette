@@ -4785,6 +4785,11 @@ func _on_pen_down(s: PenSample) -> void:
 		_set_tool(Tool.SELECT)
 	if (not current.visible or current.locked or current.kind in ["adjust", "folder"]) and tool != Tool.RULER:
 		return  # nothing is drawn on, or erased from, a layer you cannot see or have locked (rulers still move, as in CSP)
+	if current.alpha_lock and current.kind == "raster" and (tool == Tool.ERASER or s.eraser):
+		# The lock keeps every pixel's coverage, so an eraser could only darken: it painted black.
+		print("PENERASE refused: transparency locked on %s" % current.title)
+		_warn("Transparency is locked on this layer", "Erasing would take paint away, which the lock keeps. Unlock it in the layer's options to erase.")
+		return
 	if current.kind == "image" and tool not in [Tool.SELECT, Tool.MARQUEE]:  # a selection is the page's, not the picture's
 		print("PENGENERATED refused: an image layer takes Object, to move, scale and turn it")
 		_warn("An image layer keeps its picture as it is", "Move, scale or turn it with the Object tool, select a part of it with Selection, or draw on another layer.")

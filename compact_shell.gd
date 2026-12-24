@@ -908,7 +908,7 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 		holder.add_child(badge)
 	if layer.locked or layer.alpha_lock:  # a lock says so on the thumbnail, as a hidden layer's shut eye does
 		var lock := TextureRect.new()
-		lock.texture = UiTheme.icon("lock")
+		lock.texture = UiTheme.icon("lock" if layer.locked else "grid-3x3")  # the whole layer, or only its transparency
 		lock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		lock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		lock.modulate = UiTheme.ACCENT if layer.locked else UiTheme.DIM  # the whole layer, or only its transparency
