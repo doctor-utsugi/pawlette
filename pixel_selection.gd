@@ -40,6 +40,11 @@ func _init() -> void:
 	add_child(_sprite)
 
 
+## The mask as a page-sized texture (L8), for a shader; null with nothing selected.
+func texture() -> Texture2D:
+	return _sprite.texture if has() else null
+
+
 func has() -> bool:
 	return not mask.is_empty() and rect.size.x > 0
 

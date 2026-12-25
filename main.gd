@@ -5049,6 +5049,8 @@ func _on_pen_down(s: PenSample) -> void:
 				if not got.is_empty():
 					overflow_mask = Masks.from_patch(_page_i().x, _page_i().y, got["rect"], got["rgba"])
 			stroke_before = _cached_pixels(current) if raster and _clips(current) else null
+			if raster and selection.has() and stroke_tool in [Tool.PEN, Tool.ERASER]:
+				_keep_live_begin(current)
 			active = Stroke.new()
 			active.drawing = true
 			laid_to = -1
@@ -6368,6 +6370,8 @@ func _finish_stroke() -> void:
 	current.end_live(done)
 	active = null
 	_log_op("draw")
+	if _keep_live and _keep_live_of == current and not (current.kind == "raster" and _clips(current) and stroke_before and not kept):
+		_keep_live_end(3)  # cut by its keep mask (or not cut at all): shown as it is in a few frames
 	if kept:
 		clip_before.erase(current)  # its pixels changed: read again next time
 		if _line_map_key.size() > 0 and _line_map_key[0] is Layer and _line_map_key[0] == current:
@@ -8522,6 +8526,8 @@ func _draw_prediction() -> void:
 	if not active or active.points.is_empty() or active.erase:
 		return  # (an erasing stroke would show ink here: it waits its one sample)
 	var n := active.points.size()
+	if _keep_live and _keep_live_of == current and not _in_selection(active.points[-1]):
+		return  # drawn into a selection, out of it: nothing shows there, not even its newest stretch
 	var settling := stabilizer.provisional()
 	if not settling.is_empty():
 		# The stabilizer's last stretch, still settling behind the pen (Stabilizer "follow").
@@ -14395,6 +14401,7 @@ func _check_eyedropper_hold() -> void:
 		return
 	var dot := active
 	active = null
+	_keep_live_end(2)
 	current.strokes.erase(dot)
 	current.mark_dirty(dot)
 	for m in mirrors:  # the symmetry ruler's copies of the dot go too
@@ -27185,6 +27192,8 @@ func _page_i() -> Vector2i:
 
 func _set_selection(m: PackedByteArray) -> void:
 	selection.set_mask(m, _page_i())
+	if selection.has() and current and current.kind == "raster" and current._bounded():
+		current._grow_to(Rect2(selection.rect))  # now, not under the next stroke (see _keep_live_begin)
 	print("PENSELECTION rect=%s" % [selection.rect])
 
 
@@ -27680,6 +27689,71 @@ func _keep_inside(s: Stroke) -> bool:
 	return true
 
 
+var _keep_live: SubViewport  # the layer as it was when a stroke into the selection began, on the GPU
+var _keep_live_of: Layer
+
+
+## The stroke drawn into a selection shows cut to it from the first dab (Layer.keep_preview): the
+## layer as it is now is copied on the GPU, page-sized, and shown outside the selection meanwhile.
+func _keep_live_begin(layer: Layer) -> void:
+	_keep_live_end()
+	var tex := layer.ink.get_texture() if layer.ink else null
+	var r := layer.texture_rect()
+	var page := _page_i()
+	if tex == null or page.x <= 0 or page.y <= 0:
+		return
+	if layer._bounded():
+		if not layer._area.encloses(layer._tiles(Rect2(selection.rect))):
+			layer._grow_to(Rect2(selection.rect))  # (being laid again: this stroke is cut on the lift, as before)
+			return
+		layer.keep_bounds = layer._area
+	var vp := SubViewport.new()
+	vp.size = page
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE  # one copy, then it holds
+	var sp := Sprite2D.new()
+	sp.texture = tex
+	sp.centered = false
+	sp.position = Vector2(r.x, r.y)
+	sp.scale = Vector2(r.z, r.w) / Vector2(tex.get_size())
+	sp.material = Layer.premul_material()  # its colour is already times its alpha: copied as it is
+	vp.add_child(sp)
+	add_child(vp)
+	_keep_live = vp
+	_keep_live_of = layer
+	layer.keep_preview(selection.texture(), vp.get_texture())
+	print("PENKEEPLIVE rect=%s" % [layer.keep_bounds])
+
+
+## Back to showing the layer as it is: the lift has cut the stroke (after its frames, so no flash).
+func _keep_live_end(wait := 0) -> void:
+	var vp := _keep_live
+	var layer := _keep_live_of
+	if vp == null:
+		return
+	for i in wait:
+		await RenderingServer.frame_post_draw
+	if _keep_live != vp:
+		return  # a new stroke took it over meanwhile
+	_keep_live = null
+	_keep_live_of = null
+	if is_instance_valid(layer):
+		layer.keep_preview(null, null)
+		layer.keep_bounds = Rect2i()
+	vp.queue_free()
+
+
+func _in_selection(p: Vector2) -> bool:
+	var page := _page_i()
+	var x := int(p.x)
+	var y := int(p.y)
+	if x < 0 or y < 0 or x >= page.x or y >= page.y or selection.mask.size() < page.x * page.y:
+		return false
+	return selection.mask[y * page.x + x] > 0
+
+
 func _clips(layer: Layer) -> bool:
 	return selection.has() or layer.alpha_lock or (layer == current and (inside_stroke or not overflow_mask.is_empty()))
 
@@ -27705,11 +27779,13 @@ func _clip_stroke(layer: Layer, stroke: Stroke, before: Image, overflow := Packe
 	await RenderingServer.frame_post_draw
 	var k := layer.strokes.find(stroke)
 	if k < 0:
+		_keep_live_end()
 		return  # undone meanwhile
 	var after := _layer_page_bytes(layer)
 	var page := Rect2i(Vector2i.ZERO, _page_i())
 	var r := Rect2i(stroke.bounds.grow(stroke.width + 4.0)).intersection(page)
 	if r.size.x <= 0 or r.size.y <= 0:
+		_keep_live_end()
 		return
 	var mask: PackedByteArray = selection.mask if selection.has() else PackedByteArray()
 	if not overflow.is_empty():  # anti-overflow: only within the area the stroke began in (and the selection)
@@ -27729,6 +27805,8 @@ func _clip_stroke(layer: Layer, stroke: Stroke, before: Image, overflow := Packe
 	clip_before[layer] = before
 	if _line_map_key.size() > 0 and _line_map_key[0] is Layer and _line_map_key[0] == layer:
 		_line_map_changed()  # its walls are its own pixels, now with this stroke in
+	if _keep_live and _keep_live_of == layer:
+		_keep_live_end(2)  # the cut patch is in: once drawn, the layer shows as it is
 	print("PENCLIP rect=%s alpha_lock=%s selection=%s" % [r, layer.alpha_lock, selection.has()])
 
 
