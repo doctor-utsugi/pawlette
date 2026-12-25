@@ -15,6 +15,7 @@ var _favourites: Array = []
 var _settings: Settings
 var _scale := 1.0
 var _sample := ""  # the text being written, shown in each face beside its name
+var _fills := 0  # each fill's number: an older one still adding rows stops
 
 
 ## `same`: a first row that chooses "same" (the Latin face of a mixing font: none of its own).
@@ -76,10 +77,20 @@ func open(current: String, settings: Settings, ui_scale: float, sample := "", he
 	UiTheme.place(self, panel, "dialog")
 
 
+## Rows go in a few per frame (each loads its face); the system's faces join once a worker has listed them.
 func _fill() -> void:
+	_fills += 1
+	var fill := _fills
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
+	if not Fonts.system_ready():
+		var wait := Label.new()
+		wait.text = "Loading the system's fonts..."
+		wait.custom_minimum_size.y = 44 * _scale
+		wait.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_list.add_child(wait)
+		_fill_when_listed(fill)
 	var find := _search.text.strip_edges().to_lower()
 	var faces := Fonts.all().filter(func(f: Array) -> bool: return find == "" or String(f[1]).to_lower().contains(find))
 	var recent: Array = _settings.get_value("text", "recent_fonts")
@@ -87,7 +98,13 @@ func _fill() -> void:
 		var r := recent.find(id)
 		return r if r >= 0 else (100 if _favourites.has(id) else 1000)
 	faces.sort_custom(func(a: Array, b: Array) -> bool: return rank.call(a[0]) < rank.call(b[0]))
+	var made := 0
 	for f: Array in faces.slice(0, 200):  # a long system list: the search narrows it
+		made += 1
+		if made % 16 == 0:
+			await get_tree().process_frame
+			if fill != _fills or not is_inside_tree():
+				return
 		var row := HBoxContainer.new()
 		_list.add_child(row)
 		var star := Button.new()
@@ -127,6 +144,14 @@ func _fill() -> void:
 			chosen.emit(f[0])
 			close())
 		row.add_child(b)
+
+
+func _fill_when_listed(fill: int) -> void:
+	while not Fonts.system_ready():
+		await get_tree().process_frame
+		if fill != _fills or not is_inside_tree():
+			return
+	_fill()
 
 
 func close() -> void:

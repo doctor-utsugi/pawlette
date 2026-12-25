@@ -16699,6 +16699,7 @@ func _item_at(p: Vector2, kind: String) -> Stroke:
 func _show_text_style() -> void:
 	if text_box == null:
 		return
+	Fonts.warm()  # the font list's system faces, listed on a worker before it is opened
 	text_size_slider.set_value_quietly(text_size)
 	var face: String = text_style.get("font", "")
 	text_font_button.text = "Font: " + Fonts.name_of(Fonts.main_of(face))
