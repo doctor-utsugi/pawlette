@@ -28311,8 +28311,8 @@ func paint_keep() -> String:
 
 ## The three ways listed (compact's option bar): the layer's lock and the brush's setting kept apart.
 func _pick_paint_keep() -> void:
-	PickPanel.of(self, "Where the paint lands", ["anywhere", "on_paint", "area"],
-			["Anywhere", "Only on paint already there (lock transparency)", "Inside the area where the stroke starts (it can start on empty space)"],
+	var pick := PickPanel.of(self, "Where the paint lands", ["anywhere", "on_paint", "area"],
+			["Anywhere", "Only on paint", "Inside the area"],
 			paint_keep(), func(v: String) -> void:
 		if current.alpha_lock != (v == "on_paint"):
 			_toggle_alpha_lock()
@@ -28320,6 +28320,9 @@ func _pick_paint_keep() -> void:
 		_keep_brush_edits()  # the brush keeps it, as its settings' switch does
 		_refresh_alpha_lock_button()
 		print("PENPAINTKEEP %s" % v))
+	var keys := ["anywhere", "on_paint", "area"]
+	for k in 3:
+		pick.set_row_icon(k, UiTheme.icon(["brush", "lock", "lasso"][k]), Color.WHITE if keys[k] == paint_keep() else UiTheme.ACCENT)
 
 
 ## Shown with the pen on a raster layer, where the lock takes effect, and pressed as the layer has it.
