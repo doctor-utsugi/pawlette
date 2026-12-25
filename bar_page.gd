@@ -13,6 +13,7 @@ var _more: VBoxContainer  # what can be added, by section, under the search
 var _search: LineEdit
 var _short := {}  # action -> the name without its explanation, where no other shares it
 var _icons := {}
+var _fills := 0  # each fill of the chips counted: one still adding them stops when a newer starts
 
 
 func build(h: SettingsPanel, page: String, setting: String, about: String) -> void:
@@ -45,7 +46,7 @@ func build(h: SettingsPanel, page: String, setting: String, about: String) -> vo
 	var holder := HBoxContainer.new()
 	holder.add_child(_more)
 	host._line(add, holder)
-	_refresh(about)
+	_refresh(about, true)
 
 
 static func _cut(label: String) -> String:
@@ -63,7 +64,7 @@ func _empty(box: Container) -> void:
 
 
 ## The shown ones, in their order, each with up, down and out.
-func _refresh(about := "") -> void:
+func _refresh(about := "", gradual := false) -> void:
 	if about != "":
 		_list.set_meta("about", about)
 	_empty(_list)
@@ -90,11 +91,14 @@ func _refresh(about := "") -> void:
 			b.pressed.connect(e[2])
 			row.add_child(b)
 	host._action(_list, "Back to the defaults", _reset, "Toolbar_reset")
-	_fill_more()
+	_fill_more(gradual)
 
 
 ## What can be added: by section, those matching the search; a section with none is left out.
-func _fill_more() -> void:
+## `gradual` (the page's first showing): a section's chips a frame, so the page shows at once.
+func _fill_more(gradual := false) -> void:
+	_fills += 1
+	var fill := _fills
 	_empty(_more)
 	var shown := _shown()
 	var full := most > 0 and shown.size() >= most
@@ -114,9 +118,15 @@ func _fill_more() -> void:
 			if not by_section.has(section):
 				by_section[section] = []
 			by_section[section].append(item)
+	var made := 0
 	for section: String in ToolbarSections.ORDER:
 		if not by_section.has(section):
 			continue
+		if gradual and made > 0:
+			await get_tree().process_frame
+			if fill != _fills or not is_instance_valid(_more):
+				return
+		made += 1
 		var group := VBoxContainer.new()
 		group.add_theme_constant_override("separation", roundi(6 * host.ui_scale))
 		var cap := Label.new()
