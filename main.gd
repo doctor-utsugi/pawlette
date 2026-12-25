@@ -250,7 +250,7 @@ const EYEDROPPER_HOLD_MS := 500  # a pen held this still this long picks the col
 ## An entry is [label, action or "@command", ui_name].
 const MENU_SECTIONS := [
 	["FILE", [
-		["Drawing", [["New drawing...", "new_page", "New_page"], ["Gallery", "gallery", "Gallery"], ["Open file...", "open_file", "M_open_file"], ["New from clipboard", "new_from_clipboard", "M_new_clip"], ["Save duplicate", "save_duplicate", "M_save_dup"], ["Revert", "revert", "M_revert"], ["Pages", "pages", "Pages"], ["Save", "save", "M_save"], ["Save in...", "save_in", "M_save_in"]]],
+		["Drawing", [["New drawing...", "new_page", "New_page"], ["Gallery", "gallery", "Gallery"], ["Open file...", "open_file", "M_open_file"], ["New from clipboard", "new_from_clipboard", "M_new_clip"], ["Save duplicate", "save_duplicate", "M_save_dup"], ["Back to the last save", "revert_saved", "M_revert_saved"], ["Revert", "revert", "M_revert"], ["Pages", "pages", "Pages"], ["Save", "save", "M_save"], ["Save in...", "save_in", "M_save_in"]]],
 		["Share", [["Export...", "export", "Export"], ["Sync now", "sync", "Sync"], ["Print...", "print", "M_print"], ["Submit as Pawlette loader...", "submit_loader", "M_loader"]]],
 		["Import", [["Import image (also .psd, .clip)...", "@import", "Import"], ["Reference image...", "reference_image", "Reference"], ["Materials", "materials", "M_materials"], ["Open Photoshop file (.psd)...", "import_psd", "M_psd"], ["Open Clip Studio drawing (.clip)...", "import_clip", "M_clip"], ["Import SVG...", "import_svg", "M_import_svg"], ["Import frames (image sequence)...", "import_frames", "M_import_frames"], ["Import movie (to rotoscope)...", "import_video", "M_import_video"], ["New drawing from a movie...", "new_from_movie", "M_new_from_movie"]]],
 		["App", [["Settings", "settings", "Settings"], ["Adjust pen pressure...", "adjust_pressure", "M_pressure"], ["Keys and shortcuts", "@shortcuts", "Shortcuts"], ["Interface presets...", "workspaces", "M_workspaces"], ["Command bar...", "command_bar_edit", "M_command_bar"], ["Quick access...", "quick_access_edit", "M_quick_access"], ["Menu quick buttons...", "menu_quick_edit", "M_menu_quick"], ["Phone as remote...", "remote", "M_remote"]]],
@@ -317,7 +317,7 @@ static var TOOLBAR_ITEMS := [  # installed plugins add theirs (_load_plugins)
 	["next_frame", "chevron-right"], ["prev_frame", "chevron-left"], ["play", "play"], ["history", "history"],
 	["pages", "files"], ["gallery", "images"], ["export", "share"], ["save", "save"],
 	["marquee", "square-dashed"], ["select_all", "square-dashed-mouse-pointer"], ["deselect", "square-x"], ["invert_selection", "flip-horizontal"],
-	["fill_selection", "paint-bucket"], ["brush_tool", "brush"], ["airbrush_tool", "wind"], ["pencil_tool", "pencil-line"], ["decoration_tool", "sparkles"], ["toggle_panels", "maximize"], ["toggle_tools", "panel-left"], ["toggle_layers", "panel-right"], ["add_frame", "plus"], ["duplicate_frame", "copy-plus"], ["paper_color", "palette"], ["paper_toggle", "square-dashed"], ["stroke_selection", "square"], ["balloon_around_text", "message-circle"], ["import_frames", "images"], ["import_video", "film"], ["new_from_movie", "clapperboard"], ["new_from_clipboard", "clipboard-paste"], ["save_duplicate", "copy-plus"], ["save_in", "folder-input"], ["revert", "history"], ["import_svg", "spline"], ["copy_svg", "copy"], ["paste_here", "clipboard-paste"], ["eyedrop_source", "pipette"], ["eyedrop_area", "pipette"], ["eyedrop_skip", "pipette"], ["unit", "ruler"], ["proof_intent", "printer"], ["smart_shape", "shapes"], ["undo_steps", "history"], ["show_paths", "spline"], ["camera_path", "spline-pointer"], ["field_guides", "focus"], ["webtoon_screen", "smartphone"], ["focus_target", "locate-fixed"], ["draw_along_ruler", "pencil-line"], ["snap_menu", "magnet"], ["ruler_from_line", "ruler"], ["navigator_frame", "scan"], ["show_tones", "grid-3x3"], ["print_size", "printer"], ["grid_divisions", "grid-3x3"], ["grid_offset", "grid-3x3"], ["tone_offset", "move"], ["export_colors", "share"], ["submit_loader", "image-plus"], ["grid_size", "grid-3x3"], ["snap_grid", "magnet"], ["snap_objects", "magnet"], ["blend_next", "blend"], ["frame_gutter", "unfold-horizontal"], ["frame_border", "square"], ["pick_layer_at", "mouse-pointer-click"], ["polygon_sides", "shapes"], ["tone_from_selection", "grid-3x3"], ["tone_density", "blend"], ["clear_pixels", "eraser"], ["transform_pixels", "scaling"], ["mesh_transform", "grid-3x3"], ["puppet_warp", "person-standing"],
+	["fill_selection", "paint-bucket"], ["brush_tool", "brush"], ["airbrush_tool", "wind"], ["pencil_tool", "pencil-line"], ["decoration_tool", "sparkles"], ["toggle_panels", "maximize"], ["toggle_tools", "panel-left"], ["toggle_layers", "panel-right"], ["add_frame", "plus"], ["duplicate_frame", "copy-plus"], ["paper_color", "palette"], ["paper_toggle", "square-dashed"], ["stroke_selection", "square"], ["balloon_around_text", "message-circle"], ["import_frames", "images"], ["import_video", "film"], ["new_from_movie", "clapperboard"], ["new_from_clipboard", "clipboard-paste"], ["save_duplicate", "copy-plus"], ["save_in", "folder-input"], ["revert", "history"], ["revert_saved", "rotate-ccw"], ["import_svg", "spline"], ["copy_svg", "copy"], ["paste_here", "clipboard-paste"], ["eyedrop_source", "pipette"], ["eyedrop_area", "pipette"], ["eyedrop_skip", "pipette"], ["unit", "ruler"], ["proof_intent", "printer"], ["smart_shape", "shapes"], ["undo_steps", "history"], ["show_paths", "spline"], ["camera_path", "spline-pointer"], ["field_guides", "focus"], ["webtoon_screen", "smartphone"], ["focus_target", "locate-fixed"], ["draw_along_ruler", "pencil-line"], ["snap_menu", "magnet"], ["ruler_from_line", "ruler"], ["navigator_frame", "scan"], ["show_tones", "grid-3x3"], ["print_size", "printer"], ["grid_divisions", "grid-3x3"], ["grid_offset", "grid-3x3"], ["tone_offset", "move"], ["export_colors", "share"], ["submit_loader", "image-plus"], ["grid_size", "grid-3x3"], ["snap_grid", "magnet"], ["snap_objects", "magnet"], ["blend_next", "blend"], ["frame_gutter", "unfold-horizontal"], ["frame_border", "square"], ["pick_layer_at", "mouse-pointer-click"], ["polygon_sides", "shapes"], ["tone_from_selection", "grid-3x3"], ["tone_density", "blend"], ["clear_pixels", "eraser"], ["transform_pixels", "scaling"], ["mesh_transform", "grid-3x3"], ["puppet_warp", "person-standing"],
 	["canvas_size", "crop"], ["rotate_left", "rotate-ccw"], ["rotate_right", "rotate-cw"], ["new_folder", "folder-plus"],
 	["brush_settings", "brush"], ["tool_sections", "eye"], ["cels_interval", "repeat"], ["split_clip", "scissors"], ["subtool_duplicate", "copy-plus"], ["subtool_rename", "pencil-line"], ["subtool_save", "save"], ["subtool_reset", "rotate-ccw"], ["subtool_delete", "trash-2"], ["taper_unit", "ruler"], ["turn_lock", "lock"], ["ruler_linear", "ruler"], ["ruler_radial", "focus"], ["ruler_ellipse", "circle"], ["ruler_rectangle", "square"], ["ruler_radial_curve", "wind"], ["ruler_multiple_curve", "waves"], ["themes", "palette"], ["workspaces", "layout-dashboard"], ["folio", "hash"], ["story", "book-open"], ["restyle_texts", "brush"], ["story_info", "info"], ["goto_page", "hash"], ["inner_border", "square-dashed"], ["canvas_band", "unfold-vertical"], ["preflight", "list-checks"], ["book_preview", "book-open"], ["special_chars", "omega"], ["layer_search", "search"], ["pick_several", "layers"], ["layer_keys", "key-round"], ["layer_comps", "layers-2"], ["remote", "smartphone"], ["pose_props", "box"], ["pose_body", "sun"], ["pose_scan", "camera"], ["colorize_hints", "sparkles"], ["pose_scan_hand", "hand"], ["file_object", "file-image"], ["print", "printer"], ["file_objects_reload", "refresh-cw"], ["item_bank", "archive"], ["timesheet", "grid-3x3"], ["shade_assist", "lamp"], ["pose_library", "library"], ["spread_view", "book-open"], ["fit_toggle", "scan"], ["tab_next", "chevron-right"], ["tab_prev", "chevron-left"], ["tab_close", "x"], ["brush_reset", "rotate-ccw"], ["about", "info"], ["tool_help", "lightbulb"], ["manual", "book-open"], ["feedback", "message-square"], ["brush_feel_ink", "pen-tool"], ["brush_feel_liner", "pencil-line"], ["brush_feel_brushpen", "brush"], ["brush_feel_sketch", "pencil-line"], ["brush_feel_marker", "highlighter"], ["reselect", "history"], ["expand_selection", "expand"],
 	["shrink_selection", "shrink"], ["border_selection", "circle-dashed"], ["blur_selection", "droplet"], ["delete_outside", "crop"],
@@ -347,7 +347,7 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"flip_view": "Flip the view", "color_mode": "The drawing's colour mode: colour, grey or monochrome (black and white out)", "cmyk_proof": "CMYK proof: the page as it would print", "proof_profile": "CMYK proof: the printer profile (.icc) it goes through", "proof_intent": "CMYK proof: rendering intent", "palette": "Popup palette", "radial_menu": "Radial menu: eight commands round the pen", "palette_from_picture": "Colour set from a picture", "eyedropper": "Eyedropper (under the pen)", "eyedrop_tap": "Eyedropper: tap or drag on the picture to pick a colour", "fast_palette": "Fast palette: collect colours off the picture", "toggle_timeline": "Animation timeline", "hand_tool": "Hand: drag the page with one finger or the pen",
 	"add_layer": "New layer", "delete": "Delete selection", "export": "Export...", "submit_loader": "Submit as Pawlette loader...",
 	"copy": "Copy", "cut": "Cut", "paste": "Paste", "paste_here": "Paste to shown position", "copy_svg": "Copy vectors as SVG", "import_svg": "Import SVG as vector lines", "align_left": "Align left", "align_hcentre": "Align centres across", "align_right": "Align right", "align_top": "Align tops", "align_vcentre": "Align middles", "align_bottom": "Align bottoms", "spread_h": "Distribute across", "spread_v": "Distribute up and down", "paste_image": "Paste a picture from the system clipboard", "duplicate": "Duplicate", "shape": "Shape tool",
-	"history": "Undo history", "new_page": "New page", "revert": "Revert to the drawing as it was opened", "save_duplicate": "Save a duplicate beside the drawing", "save_in": "Save in... (a name and a gallery place)", "new_from_clipboard": "New drawing from the clipboard's picture", "gallery": "Gallery", "open_file": "Open file...",
+	"history": "Undo history", "new_page": "New page", "revert": "Revert to the drawing as it was opened", "revert_saved": "Back to the last save: the changes since go", "save_duplicate": "Save a duplicate beside the drawing", "save_in": "Save in... (a name and a gallery place)", "new_from_clipboard": "New drawing from the clipboard's picture", "gallery": "Gallery", "open_file": "Open file...",
 	"next_page": "Next page", "prev_page": "Previous page", "pages": "Pages",
 	"settings": "Settings", "shortcuts": "Keys and shortcuts", "menu_quick_edit": "Edit the quick buttons at the top of the menu",
 	"next_frame": "Next frame", "prev_frame": "Previous frame", "play": "Play / stop animation",
@@ -1064,6 +1064,15 @@ func _ready() -> void:
 
 ## Startup: how long each part of _ready took (PENSTART), to find what makes launching slow.
 var _ready_t := 0
+var startup_step: Callable  # boot's launcher.step(text, value, draw) while _ready runs; else empty
+## Each part of _ready: where the launch bar stands once it is done, and what comes after it.
+## The shares follow the parts' times on a tablet; the drawing's own share is told layer by layer.
+const READY_PARTS := {"": [0.40, "Reading the settings"], "pre_ui": [0.42, "Building the menus"],
+		"timeline": [0.43, "Building the menus"], "menu_bar": [0.44, "Building the menus"],
+		"top_bar": [0.47, "Loading the brushes"], "rail": [0.57, "Building the panels"],
+		"layer_panel": [0.58, "Building the panels"], "tab_bar": [0.59, "Building the panels"],
+		"layout": [0.60, "Building the panels"], "settings": [0.62, "Reading the drawing"],
+		"restore": [0.95, "Showing the drawing"], "fit_tabs": [0.96, "Showing the drawing"]}
 
 
 func _ready_mark(part: String) -> void:
@@ -1071,6 +1080,8 @@ func _ready_mark(part: String) -> void:
 	if _ready_t > 0:
 		print("PENSTART part=%s ms=%.1f" % [part, (now - _ready_t) / 1000.0])
 	_ready_t = now
+	if startup_step.is_valid() and READY_PARTS.has(part):
+		startup_step.call(READY_PARTS[part][1], READY_PARTS[part][0], true)
 
 
 const SUPPORT_EVERY := 20  # launches between the desktop's asks for support
@@ -1307,6 +1318,8 @@ func _load_document(path: String) -> bool:
 	_discarded_path = ""
 	var draft := Drafts.has(path)
 	var doc := Document.load(Drafts.of(path) if draft else path)
+	if startup_step.is_valid():
+		startup_step.call("Opening the layers", 0.70, true)
 	if draft and doc.is_empty():  # a broken draft is set aside, the saved file opens
 		DirAccess.rename_absolute(Drafts.of(path), Drafts.of(path) + ".unreadable")
 		draft = false
@@ -1397,7 +1410,10 @@ func _apply_page_settings(doc: Dictionary) -> void:
 ## A page's layers made from the document's record of them.
 func _make_page_layers(doc: Dictionary) -> void:
 	var page := maxi(doc_pages.find(doc), 0)
+	var count: int = doc["layers"].size()
 	for saved in doc["layers"]:
+		if startup_step.is_valid():  # the launch bar's last stretch, a layer at a time
+			startup_step.call("Layer %d of %d" % [layers.size() + 1, count], 0.70 + 0.25 * layers.size() / maxf(count, 1.0), true)
 		var layer := _layer_from_saved(saved)
 		layer.use_cached(PixelCache.read(doc_path, page, layers.size(), layer.uid))
 		_insert_layer(layer, layers.size())
@@ -4125,6 +4141,16 @@ func _clear_guides() -> void:
 ## the page moves and zooms there as it always does, but is not drawn on.
 func _previewing(p: Vector2) -> bool:
 	return (modal is ExtractPanel or modal is FilterPanel or modal is ShadingPanel or modal is PluginTunePanel) and not modal.covers(p)
+
+
+## Something up over the page that a tap beside it only closes (the radial menu, a palette, a
+## picker, a window): _process marks it each frame, so the closing tap draws nothing (_over_ui).
+func _popup_up() -> bool:
+	if radial or palette or size_palette or (layer_menu and layer_menu.visible) or (stab_popup and stab_popup.visible):
+		return true
+	if compact and compact.visible and compact.color_pop and compact.color_pop.visible:
+		return true
+	return PickPanel.is_open(get_tree())  # (a window: when it closes, _on_modal_closed; some take the page while up)
 
 
 func _over_ui(p: Vector2, modal_too := true) -> bool:
@@ -8237,6 +8263,8 @@ func _process(delta: float) -> void:
 	for w in get_viewport().get_embedded_subwindows():
 		if w.visible and w is Popup:
 			_popup_seen_ms = Time.get_ticks_msec()
+	if _popup_up():
+		_popup_seen_ms = Time.get_ticks_msec()  # the tap that closes it must not land on the page as a dot
 	if _first_frame:
 		_first_frame = false
 		print("PENSTART first_frame_ms=%d ready_ms=%d" % [Time.get_ticks_msec(), Time.get_ticks_msec() - started_ms])
@@ -11594,7 +11622,37 @@ func _commands() -> Dictionary:
 	return _command_table
 
 
+## Actions that can hold the app a while on a big drawing (a read back from the GPU, a whole page
+## built again, a panel of hundreds of rows): the busy card shows, and is drawn, before the work,
+## so a long wait never looks like a hang. None of them asks anything on the way.
+const SLOW_ACTIONS := {
+	"save": "Saving...", "save_duplicate": "Saving a copy...", "sync": "Syncing...",
+	"merge_visible": "Merging the layers...", "merge_visible_new": "Merging the layers...", "flatten": "Flattening...",
+	"rasterize": "Rasterizing...", "selection_to_layer": "Working...", "selection_from_layer": "Working...",
+	"delete_outside": "Working...", "apply_mask": "Working...", "brightness_to_opacity": "Working...",
+	"recolor_layer": "Recolouring...", "colorize_hints": "Colouring...", "duplicate_layer": "Duplicating...",
+	"crop_to_selection": "Cropping...", "rotate_canvas_cw": "Turning the canvas...", "rotate_canvas_ccw": "Turning the canvas...",
+	"canvas_band": "Working...", "transform_pixels": "Getting ready...", "mesh_transform": "Getting ready...",
+	"puppet_warp": "Getting ready...", "filter_layer": "Opening the filters...", "vectorize": "Tracing...",
+	"next_page": "Opening the page...", "prev_page": "Opening the page...", "tab_next": "Opening...", "tab_prev": "Opening...",
+	"brush_settings": "Opening the brush settings...", "manual": "Opening the manual...", "settings": "Opening the settings...",
+	"print": "Preparing to print...", "materials": "Opening the materials...",
+}
+
+
 func _run_action(action: String) -> void:
+	if SLOW_ACTIONS.has(action) and canvas_busy == null and not _replaying:
+		if action in ["next_page", "prev_page"]:
+			_sync_page()
+			_remember_page_thumb()  # from the screen: before the card covers it
+		_busy_canvas(SLOW_ACTIONS[action])
+		if action in ["tab_next", "tab_prev", "next_page", "prev_page", "settings", "manual"]:
+			canvas_busy.where = func() -> Rect2: return get_viewport_rect()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await _run_action(action)  # the card is up: this time straight to the work
+		_free_canvas()
+		return
 	if action != "fast_palette":
 		_fast_off()
 	_record_step(action)
@@ -11685,6 +11743,7 @@ func _run_action(action: String) -> void:
 		"pages": _open_pages()
 		"new_page": _open_new_page()
 		"revert": _revert()
+		"revert_saved": _revert_to_saved()
 		"save_duplicate": _save_duplicate()
 		"save_in": _open_save_in()
 		"new_from_clipboard": _new_from_clipboard()
@@ -13020,6 +13079,10 @@ func _apply_theme(name: String) -> void:
 
 ## The interface built again from the settings (a theme, a scale): the drawing is written first.
 func _restart_interface() -> void:
+	_busy_canvas("Applying...")  # the old frame would stand frozen while the app is built again
+	canvas_busy.where = func() -> Rect2: return get_viewport_rect()
+	await get_tree().process_frame
+	await get_tree().process_frame
 	if save_in >= 0.0:
 		_autosave()
 	_mark_running(false)
@@ -13093,6 +13156,7 @@ func _open_settings(page := "") -> void:
 		_reopen_settings = true
 		_apply_theme(name))
 	panel.workspace_chosen.connect(_apply_workspace)
+	panel.arrange_compact.connect(_arrange_compact)
 	panel.panels = panels
 	panel.workspace_export.connect(_export_workspace)
 	panel.workspace_import.connect(func() -> void:
@@ -13144,6 +13208,36 @@ func _free_canvas() -> void:
 	if canvas_busy:
 		canvas_busy.queue_free()
 		canvas_busy = null
+
+
+## The busy card up and drawn, then `again` (the caller, bound) run under it: true when it was, so
+## the caller stops there; false when a card is up already and the caller goes on with the work.
+## Its first line: `if await _busy_first("Opening...", _this.bind(args)): return`.
+func _busy_first(words: String, again: Callable, whole := false) -> bool:
+	if canvas_busy:
+		return false
+	_busy_canvas(words)
+	if whole:
+		canvas_busy.where = func() -> Rect2: return get_viewport_rect()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await again.call()
+	_free_canvas()
+	return true
+
+
+## `work` run under the busy card, drawn first (as it is when a card is up already).
+func _busy_while(words: String, work: Callable, whole := false) -> void:
+	if canvas_busy:
+		await work.call()
+		return
+	_busy_canvas(words)
+	if whole:
+		canvas_busy.where = func() -> Rect2: return get_viewport_rect()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await work.call()
+	_free_canvas()
 
 
 var _cycle_widget: CycleWidget  # what a key with several functions went to, shown as it goes
@@ -13340,6 +13434,7 @@ func _ask_tester_code(clear_of := Vector2(-1, -1)) -> void:
 
 func _on_modal_closed() -> void:
 	modal = null
+	_popup_seen_ms = Time.get_ticks_msec()  # a tap beside it that closed it: no dot on the page
 	_report_buttons.call_deferred()
 
 
@@ -13400,6 +13495,11 @@ func _on_setting_changed(section: String, key: String) -> void:
 			if compact:
 				compact.refresh_tools()
 				_layout()
+		["interface", "compact_hide"], ["interface", "compact_main_at"], ["interface", "compact_options_at"], \
+				["interface", "compact_sliders_at"], ["interface", "compact_spots"]:
+			if compact:
+				_layout()
+				_report_buttons.call_deferred()
 		["interface", "remote"]:
 			_apply_remote()
 		["interface", "remote_buttons"]:
@@ -15437,6 +15537,9 @@ func _revert() -> void:
 		modal = null
 		if answer != "revert":
 			return
+		_busy_canvas("Reverting...")
+		await get_tree().process_frame
+		await get_tree().process_frame  # on screen before the reload holds the frame
 		var f := FileAccess.open(doc_path, FileAccess.WRITE)
 		f.store_buffer(opened_copies[doc_path])
 		f.close()
@@ -15449,10 +15552,82 @@ func _revert() -> void:
 		_fit()
 		unsaved = false
 		_refresh_layers()
+		_free_canvas()
 		_toast("Back to the drawing as it was opened", "history")
 		print("PENREVERT %s" % path.get_file()))
 	ask.open("Revert \"%s\"?" % doc_path.get_file().get_basename(), "Everything done since it was opened goes, undo history too.",
 			[["Revert", "revert", "Revert_ok", "history"], ["Cancel", "cancel", "Revert_cancel", "x"]], ui_scale, "cancel")
+	_report_buttons.call_deferred()
+
+
+## Settings > Compact layout > Arrange on the screen: the settings close and the compact parts
+## can be dragged where they should stay (CompactArrange); in the studio interface it switches first.
+func _arrange_compact() -> void:
+	if modal:
+		modal.close()
+	if compact == null or not compact.visible:
+		await _toggle_ui_mode()
+		await get_tree().process_frame
+	if compact == null or not compact.visible:
+		return
+	var arrange := CompactArrange.new()
+	add_child(arrange)
+	arrange.open(compact, self, ui_scale)
+	arrange.done.connect(func() -> void: _toast("Layout kept", "check"))
+	_report_buttons.call_deferred()
+
+
+## The drawing as it was last saved: the changes kept since (its draft, and what is not even
+## in the draft yet) go, undo history too. `path` another drawing: only its draft goes.
+func _revert_to_saved(path := "", after := Callable()) -> void:
+	if path == "":
+		path = doc_path
+	var open := path == doc_path
+	if path == "" or not FileAccess.file_exists(path):
+		_warn("Not saved yet: there is no save to go back to")
+		return
+	if not Drafts.has(path) and not (open and unsaved):
+		_toast("No changes since the last save", "history")
+		return
+	if modal and modal != null and open:
+		modal.close()
+	var ask := ChoicePanel.new()
+	var under: Node = modal if modal and not open else null
+	if under == null:
+		modal = ask
+	add_child(ask)
+	ask.chosen.connect(func(answer: String) -> void:
+		if under == null:
+			modal = null
+		if answer != "revert":
+			return
+		if not open:
+			Drafts.drop(path)
+			DirAccess.remove_absolute(Document.preview_of(path))  # it showed the draft: the saved one is drawn again
+			print("PENREVERTSAVED other %s" % path.get_file())
+			if after.is_valid():
+				after.call()
+			return
+		_busy_canvas("Going back to the last save...")
+		await get_tree().process_frame
+		await get_tree().process_frame  # on screen before the reload holds the frame
+		_finish_background_save()
+		Drafts.drop(path)
+		_clear_canvas()
+		doc_pages = []
+		_load_document(path)
+		_fit()
+		unsaved = false
+		_refresh_layers()
+		_retitle(doc_path)
+		_free_canvas()
+		_save_thumbnail()
+		_toast("Back to the last save", "history")
+		print("PENREVERTSAVED %s" % path.get_file())
+		if after.is_valid():
+			after.call())
+	ask.open("Back to the last save of \"%s\"?" % path.get_file().get_basename(), "The changes since it was saved go, undo history too.",
+			[["Go back", "revert", "Revert_saved_ok", "history"], ["Cancel", "cancel", "Revert_saved_cancel", "x"]], ui_scale, "cancel")
 	_report_buttons.call_deferred()
 
 
@@ -15718,11 +15893,16 @@ func _open_history(beside := Rect2()) -> void:
 	add_child(panel)
 	panel.closed.connect(_on_modal_closed)
 	panel.jump.connect(func(steps: int) -> void:
-		for i in absi(steps):
-			if steps < 0:
-				_undo()
-			else:
-				_redo()
+		var walk := func() -> void:  # one block: nothing may run between the steps
+			for i in absi(steps):
+				if steps < 0:
+					_undo()
+				else:
+					_redo()
+		if absi(steps) > 3:
+			await _busy_while("Going back in the history..." if steps < 0 else "Going forward in the history...", walk)
+		else:
+			walk.call()
 		_report_buttons.call_deferred())
 	panel.open(func() -> Array: return [undo_stack, redo_stack], ui_scale, beside)
 	print("PENHISTORY open steps=%d undone=%d" % [undo_stack.size(), redo_stack.size()])
@@ -15738,7 +15918,8 @@ func _open_new_page() -> void:
 	modal = panel
 	add_child(panel)
 	panel.closed.connect(_on_modal_closed)
-	panel.chosen.connect(_new_page)
+	panel.chosen.connect(func(page: Vector2, comic := false, options := {}) -> void:
+		_busy_while("Making the drawing...", _new_page.bind(page, comic, options), true))
 	panel.open(ui_scale, desktop, not no_drawing)
 	_report_buttons.call_deferred()
 
@@ -16150,6 +16331,8 @@ func _leave_for_new_tab() -> void:
 
 func _switch_tab(k: int) -> void:
 	if k == tab_index or k < 0 or k >= tab_docs.size():
+		return
+	if await _busy_first("Opening...", _switch_tab.bind(k), true):
 		return
 	_cancel_pixel_xform()
 	_finish_inline_text()
@@ -16851,6 +17034,8 @@ func _open_text_style() -> void:
 ## PoseForge's galleries over a pose layer with its figure: a body pose
 ## set on it, a hand pose on its hands alone, or another figure (the pose kept).
 func _open_pose_browser(start: String) -> void:
+	if await _busy_first("Opening the 3D library...", _open_pose_browser.bind(start)):
+		return
 	if current.kind != "pose" or current.pose() == null or (start != "props" and not current.pose().has("model")):
 		_hint("PoseForge's poses go on a 3D pose layer with its figure")
 		return
@@ -18190,6 +18375,8 @@ func _fill_layer(layer: Layer, img: Image) -> void:
 ## the raster layers it reaches (the picked ones, else the one below it), and the adjustment
 ## layer gone; CSP 5.0 does several layers at once.
 func _apply_adjust() -> void:
+	if await _busy_first("Applying...", _apply_adjust):
+		return
 	var adj := current
 	if adj.kind != "adjust":
 		_warn("Pick an adjustment layer: its correction goes into the layers below it")
@@ -18516,9 +18703,16 @@ func _liquify_live_end() -> void:
 func _open_gallery() -> void:
 	if modal:
 		modal.close()
+	if canvas_busy:
+		return  # busy with something else, or already on its way
+	_busy_canvas("Opening the gallery...")  # saving and listing the drawings take a while
+	canvas_busy.where = func() -> Rect2: return get_viewport_rect()  # the whole screen, as the gallery will be
+	await get_tree().process_frame
+	await get_tree().process_frame  # on screen before the work holds the frame
 	_autosave()
 	await _save_thumbnail(true)  # the drawing open shows as it is now, saved or not
 	if modal is GalleryPanel:
+		_free_canvas()
 		return  # opened twice while the picture was drawn
 	_sync_now()
 	var panel := GalleryPanel.new()
@@ -18538,6 +18732,12 @@ func _open_gallery() -> void:
 	panel.move_folder_requested.connect(func(from: String, to: String) -> void: _move_folder(from, to, panel))
 	panel.open_file_requested.connect(_open_file)
 	panel.open_path_requested.connect(_open_file_path)
+	panel.revert_requested.connect(func(path: String) -> void:
+		if path == doc_path:
+			panel.close()
+			_revert_to_saved(path)
+		else:
+			_revert_to_saved(path, panel.refresh))
 	panel.add_place_requested.connect(func() -> void: _add_place(panel.go))
 	panel.add_to_drawing_requested.connect(func(path: String) -> void:
 		panel.close()
@@ -18546,6 +18746,7 @@ func _open_gallery() -> void:
 	panel.can_add = not no_drawing and not layers.is_empty()
 	panel.open(DRAWINGS, doc_path, ui_scale, settings)
 	panel.size = get_viewport_rect().size
+	_free_canvas()
 	_report_buttons.call_deferred()
 
 
@@ -18589,6 +18790,8 @@ func _open_file_path(path: String) -> void:
 
 ## A picture as a new drawing of its size.
 func _open_picture(path: String) -> void:
+	if await _busy_first("Opening the picture...", _open_picture.bind(path)):
+		return
 	var img := _decode_image(path)
 	if img == null:
 		_toast("That picture could not be read", "triangle-alert")
@@ -18694,6 +18897,8 @@ func _open_save_in() -> void:
 
 
 func _save_in(dir: String, title: String) -> void:
+	if await _busy_first("Saving...", _save_in.bind(dir, title)):
+		return
 	var to := dir.path_join(title.validate_filename() + "." + Document.EXT)
 	if to != doc_path:
 		_finish_background_save()
@@ -19736,7 +19941,7 @@ func _import_frames() -> void:
 	DisplayServer.file_dialog_show("Import frames", "", "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_FILES,
 			PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp"]), func(ok: bool, paths: PackedStringArray, _filter: int) -> void:
 				if ok and not paths.is_empty():
-					_place_frames(paths))
+					_busy_while("Bringing in the frames...", _place_frames.bind(paths)))
 
 
 const VIDEO_FRAMES_MAX := 240  # a movie brought in for rotoscoping: as many frames, at most
@@ -19746,16 +19951,19 @@ const VIDEO_FRAMES_MAX := 240  # a movie brought in for rotoscoping: as many fra
 ## image sequence on a layer of its own (Android's decoder, or ffmpeg on a desktop).
 func _import_video() -> void:
 	_pick_file("Movie", PackedStringArray(["*.mp4", "*.mov", "*.webm", "*.mkv", "*.avi", "*.3gp"]), func(path: String) -> void:
-		_hint("Reading the movie's frames...")
+		_busy_canvas("Reading the movie's frames...")
+		await get_tree().process_frame
 		await get_tree().process_frame
 		var paths := _video_frames(path)
 		if paths.is_empty():
+			_free_canvas()
 			_warn("This device cannot decode this movie (try one in plain H.264 or VP9)")
 			return
 		_place_frames(paths)
 		current.title = _picked_name(path, "Movie")  # the layer named after the movie, not its first frame
 		_movie_sound(path)
 		_refresh_layers()
+		_free_canvas()
 		for p in paths:
 			DirAccess.remove_absolute(p)
 		_hint("%d frames from the movie, at %d a second" % [paths.size(), anim_fps]))
@@ -19941,7 +20149,7 @@ func _pick_image_layers() -> void:
 	DisplayServer.file_dialog_show("Pictures as layers", "", "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_FILES, PackedStringArray(["*.png", "*.jpg", "*.jpeg", "*.webp"]),
 			func(ok: bool, paths: PackedStringArray, _f: int) -> void:
 				if ok and not paths.is_empty():
-					_image_layers_from(paths))
+					_busy_while("Bringing in the pictures...", _image_layers_from.bind(paths)))
 
 
 ## Pictures dragged onto the window from the file manager: an image layer each, in the drawing open.
@@ -19957,7 +20165,7 @@ func _on_files_dropped(paths: PackedStringArray) -> void:
 	if no_drawing or layers.is_empty():
 		_warn("Open a drawing first", "The pictures go on layers of the drawing open.")
 		return
-	_image_layers_from(pictures)
+	await _busy_while("Bringing in the pictures...", _image_layers_from.bind(pictures))
 	_toast("%d picture%s added as layers" % [pictures.size(), "" if pictures.size() == 1 else "s"], "image-plus")
 
 
@@ -20890,6 +21098,8 @@ func _page_thumbs() -> Array:
 
 
 func _remember_page_thumb() -> void:
+	if canvas_busy:
+		return  # the screen shows the busy card, not the page (taken before it, see _run_action)
 	if not doc_pages.is_empty() and page_index < doc_pages.size():
 		var img := _page_thumb(0)
 		if img:
@@ -21389,6 +21599,14 @@ func _open_pages() -> void:
 	add_child(panel)
 	panel.closed.connect(_on_modal_closed)
 	panel.action.connect(func(what: String, k: int) -> void:
+		var busy: bool = what in ["goto", "add", "add_before", "duplicate", "delete", "spread"] and canvas_busy == null
+		if busy:
+			_sync_page()
+			_remember_page_thumb()  # from the screen: before the busy card covers it
+			_busy_canvas("Opening the page...")
+			canvas_busy.where = func() -> Rect2: return get_viewport_rect()
+			await get_tree().process_frame
+			await get_tree().process_frame
 		match what:
 			"goto": _goto_page(k)
 			"add": _add_page()
@@ -21402,6 +21620,8 @@ func _open_pages() -> void:
 			"up": _move_page(-1)
 			"down": _move_page(1)
 			"spread": _split_spread() if doc_pages[page_index]["extra"].get("spread", false) else _join_spread()
+		if busy:
+			_free_canvas()
 		panel.covers = range(doc_pages.size()).filter(_is_cover)
 		panel.refresh(_page_thumbs(), page_index))
 	panel.right_bound = _bound_right()
@@ -26256,10 +26476,22 @@ func _ensure_fast_bar() -> void:
 		fast_bar = FastPalette.new()
 		add_child(fast_bar)
 		fast_bar.setup(self, ui_scale)
-		fast_bar.beside_of = func() -> Array:  # compact: after the top left buttons when there is room
+		fast_bar.beside_of = func() -> Array:  # compact: left of the menu's bar, at the top right, when there is room
 			if compact == null or not compact.visible:
 				return []
-			return [compact.top_left.get_global_rect(), compact.top_right.get_global_rect().position.x]
+			var right: Rect2 = compact.top_right.get_global_rect()
+			var left := 0.0  # what it must stay right of
+			for c: Control in [compact.top_left, compact.opts_pill]:
+				if not c.is_visible_in_tree():
+					continue
+				var r := c.get_global_rect()
+				if r.position.y > right.end.y:
+					continue  # not on the top row
+				if r.end.x <= right.position.x + 1.0 and r.position.x > left and absf(r.position.x - (right.position.x - r.size.x)) < 32.0 * ui_scale:
+					right = r  # the main buttons beside the menu: it goes left of them
+				elif r.position.x < right.position.x:
+					left = maxf(left, r.end.x)
+			return [right, left]
 
 
 ## A drawing opened (or a page shown) with its Fast palette: the bar is out with its colours,
@@ -26447,6 +26679,8 @@ func _toast(text: String, icon_name := "") -> void:
 
 
 func _toggle_ui_mode() -> void:
+	if await _busy_first("Switching the interface...", _toggle_ui_mode, true):
+		return
 	var to := "studio" if settings.get_value("interface", "ui_mode") == "compact" else "compact"
 	settings.set_value("interface", "ui_mode", to)
 	_apply_ui_mode()
@@ -26470,7 +26704,7 @@ func _mute_mode_tips() -> void:
 ## Compact (CSP's simple mode) or studio (the docked panels): the same tools,
 ## the same canvas; only where things sit, and which, changes.
 ## The menu in the compact interface: the everyday commands only (a section left with none goes).
-const COMPACT_MENU := ["new_page", "open_file", "new_from_clipboard", "save_duplicate", "save_in", "revert", "gallery", "@import", "reference_image", "export", "print",
+const COMPACT_MENU := ["new_page", "open_file", "new_from_clipboard", "save_duplicate", "save_in", "revert_saved", "revert", "gallery", "@import", "reference_image", "export", "print",
 	"sync", "settings", "adjust_pressure",
 	"cut", "copy", "paste", "paste_image", "history", "canvas_size", "crop_to_selection", "rotate_canvas_cw", "rotate_canvas_ccw", "flip_canvas_h", "flip_canvas_v",
 	"merge_visible", "flatten", "rasterize", "vectorize", "selection_from_layer", "paper_color", "paper_toggle", "shade_assist",
@@ -26542,6 +26776,8 @@ func _apply_ui_mode() -> void:
 	if not on:
 		toolbar.move_child(size_slider, slider_home)
 		toolbar.move_child(opacity_slider, slider_home + 1)
+		size_slider.visible = true  # compact may have put them away (compact_hide)
+		opacity_slider.visible = true
 	# Compact: CSP's slim tracks, finger-tall to touch; studio: Krita's filled bars.
 	size_slider.custom_minimum_size = Vector2(340 if on else 160, 48 if on else 0) * ui_scale
 	opacity_slider.custom_minimum_size = Vector2(340 if on else 145, 48 if on else 0) * ui_scale
@@ -28321,7 +28557,7 @@ func _open_canvas_size() -> void:
 	panel.closed.connect(_on_modal_closed)
 	panel.chosen.connect(func(new_size: Vector2, anchor: Vector2, scale: bool, every_page: bool, dpi: float) -> void:
 		Masks.set_interpolation(panel.smoothing)
-		_resize_canvas(new_size, anchor, scale, every_page, dpi))
+		_busy_while("Resizing the canvas...", _resize_canvas.bind(new_size, anchor, scale, every_page, dpi)))
 	panel.open(view.page_size, ui_scale, float(manuscript.get("dpi", 300.0)))
 	_report_buttons.call_deferred()
 
@@ -29260,6 +29496,8 @@ func _subtool_file(these: Array[Brush]) -> PackedByteArray:
 ## under fresh names (two files may both carry a "tip_1"), brushes under
 ## Mine, erasers in the eraser list.
 func _import_subtools(path: String) -> void:
+	if await _busy_first("Reading the brushes...", _import_subtools.bind(path)):
+		return
 	var copy := "user://import.dgbrush"  # ZIPReader opens a real file, and a picked content:// one is not
 	var f := FileAccess.open(copy, FileAccess.WRITE)
 	if f == null:
@@ -29886,6 +30124,8 @@ func _import_abr() -> void:
 ## Krita's preset (.kpp) or bundle, a GIMP tip (.gbr), or one of SAI's
 ## grey .bmp shapes and textures.
 func _load_brush_file(path: String) -> void:
+	if await _busy_first("Reading the brushes...", _load_brush_file.bind(path)):
+		return
 	match path.get_extension().to_lower():
 		"kpp":
 			_add_krita_brushes([[_picked_name(path, "Krita brush"), FileAccess.get_file_as_bytes(path)]], {})
@@ -30136,6 +30376,8 @@ static func _is_open_raster(path: String) -> bool:
 
 
 func _load_ora(path: String) -> void:
+	if await _busy_first("Opening the OpenRaster file...", _load_ora.bind(path)):
+		return
 	var got := OpenRaster.read(path)
 	if got["error"] != "" or got["layers"].is_empty():
 		_warn("Cannot open that OpenRaster file: %s" % (got["error"] if got["error"] != "" else "no layers"))
@@ -30148,6 +30390,8 @@ func _load_ora(path: String) -> void:
 ## A Photoshop file opened as a new drawing, as _load_clip does: its pixel
 ## layers (8 or 16 bits, RGB or greyscale) and its folders.
 func _load_psd(path: String) -> void:
+	if await _busy_first("Opening the Photoshop file...", _load_psd.bind(path)):
+		return
 	var got: Dictionary = Formats.psd_read(FileAccess.get_file_as_bytes(path))
 	if got["error"] != "":
 		_warn("Cannot open that Photoshop file: %s" % got["error"])
@@ -30172,6 +30416,8 @@ func _import_clip() -> void:
 ## and the paper are left out, and said so. A vector layer on top, empty,
 ## to draw on.
 func _load_clip(path: String) -> void:
+	if await _busy_first("Opening the Clip Studio drawing...", _load_clip.bind(path)):
+		return
 	# Read from a real file: a picked content:// one is copied first.
 	var copy := "user://import.clip"
 	var f := FileAccess.open(copy, FileAccess.WRITE)
@@ -30198,6 +30444,8 @@ func _import_sut() -> void:
 ## user://textures, listed under Mine. What Pawlette has no equal for (dual
 ## brushes, watercolour mixing, CSP's pressure curves) is left out, and said so.
 func _load_sut(path: String) -> void:
+	if await _busy_first("Reading the brushes...", _load_sut.bind(path)):
+		return
 	# SQLite opens a real file, and a picked content:// one is not: a copy is.
 	var copy := "user://import.sut"
 	var f := FileAccess.open(copy, FileAccess.WRITE)

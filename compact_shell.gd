@@ -21,6 +21,7 @@ var color_box: VBoxContainer
 var top_left: HBoxContainer
 var opts_pill: PanelContainer  # beside undo and redo: the basic controls of the tool in use and of what is picked
 var _opts_row: HBoxContainer
+var _opts_any := false  # the tool in use has buttons of its own to show
 var _opts_key := ""  # what the bar shows now; rebuilt when it changes
 var _lit_was := ""
 var _last_tool_slot := ""  # the tool bar's entry tapped last: the one a sub tool assigned to the bar takes the place of
@@ -125,7 +126,6 @@ func build(canvas: Node, scale: float) -> void:
 	hint.theme_type_variation = "Caption"
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_box.add_child(hint)
-	top_right.add_child(_round("Gallery", "images", "C_gallery", main._run_action.bind("gallery")))  # where CSP's simple mode has it
 	top_right.add_child(_round("Menu", "ellipsis", "C_menu", main._toggle_menu))
 
 	bottom = HBoxContainer.new()
@@ -468,7 +468,8 @@ func _refresh_opts() -> void:
 			b.toggle_mode = true
 			b.set_pressed_no_signal(e[4] == 1)
 		_opts_row.add_child(b)
-	opts_pill.visible = not o.is_empty()
+	_opts_any = not o.is_empty()
+	_show_options()
 	main._layout.call_deferred()  # the bar grew or shrank: what sits beside it moves
 
 
@@ -496,6 +497,9 @@ func _erase_mode(mode: String) -> void:
 
 
 func refresh_buttons() -> void:
+	if opts_pill and opts_pill.get_parent() == self:  # at the top centre: built again with the rest
+		remove_child(opts_pill)
+		opts_pill.queue_free()
 	for c in top_left.get_children():
 		c.get_parent().remove_child(c)
 		c.queue_free()
@@ -1321,14 +1325,30 @@ func layout(size: Vector2) -> Rect2:
 	if not _held_handle and (main.layers_drawer_open != _drawer_to \
 			or (_drawer_tween == null and _drawer != (1.0 if _drawer_to else 0.0))):
 		_slide_drawer(main.layers_drawer_open)
-	for c in [tool_pill, top_left, top_right, bottom, layer_col, mode_button, color_pop]:
+	_seat_options()
+	var hide: Array = main.settings.get_value("interface", "compact_hide")
+	layer_col.visible = not "layers" in hide
+	drawer_handle.visible = layer_col.visible
+	main.size_slider.visible = not "size" in hide
+	main.opacity_slider.visible = not "opacity" in hide
+	bottom.visible = main.size_slider.visible or main.opacity_slider.visible
+	for c in [tool_pill, top_left, top_right, bottom, layer_col, mode_button, color_pop, opts_pill]:
 		c.reset_size()
-	top_left.position = Vector2(m, m)
 	top_right.position = Vector2(size.x - top_right.size.x - m, m)
+	mode_button.position = Vector2(m, size.y - mode_button.size.y - m)
+	var main_at: String = main.settings.get_value("interface", "compact_main_at")
+	match main_at:
+		"top_right":
+			top_left.position = Vector2(top_right.position.x - top_left.size.x - m, m)
+		"bottom_left":
+			top_left.position = Vector2(mode_button.position.x + mode_button.size.x + m, size.y - top_left.size.y - m)
+		_:
+			top_left.position = Vector2(m, m)
+	if opts_pill.get_parent() == self:  # at the top centre, apart from the main buttons
+		opts_pill.position = Vector2(roundf((size.x - opts_pill.size.x) * 0.5), m)
 	if hint_box.visible:
 		_place_hint()
 	var top := top_right.position.y + top_right.size.y + m
-	mode_button.position = Vector2(m, size.y - mode_button.size.y - m)
 	# Shrunk to fit between the top buttons and the mode button, which keeps its corner.
 	var room := mode_button.position.y - m - top
 	tool_pill.scale = Vector2.ONE * minf(1.0, room / tool_pill.size.y)
@@ -1342,18 +1362,71 @@ func layout(size: Vector2) -> Rect2:
 	drawer_handle.size = Vector2(44, 88) * ui_scale  # a finger wide, a little taller than the tab
 	_place_drawer()
 	var lo := tool_pill.position.x + tool_pill.size.x * tool_pill.scale.x + m
-	var hi := size.x - _closed_w - m - 14.0 * ui_scale  # the open drawer lies over the page, as CSP's
-
-	bottom.position = Vector2(lo + (hi - lo - bottom.size.x) * 0.5, size.y - bottom.size.y - m)
+	var hi := size.x - (_closed_w + m + 14.0 * ui_scale if layer_col.visible else m)  # the open drawer lies over the page, as CSP's
+	var low := size.y - m  # the work area's foot
+	if main_at == "bottom_left":
+		low = top_left.position.y - m
+	var sliders_top: bool = main.settings.get_value("interface", "compact_sliders_at") == "top"
+	if sliders_top:
+		bottom.position = Vector2(lo + (hi - lo - bottom.size.x) * 0.5, top)
+		if bottom.visible:
+			top = bottom.position.y + bottom.size.y + m
+	else:
+		var from := lo if main_at != "bottom_left" else maxf(lo, top_left.position.x + top_left.size.x + m)
+		bottom.position = Vector2(from + (hi - from - bottom.size.x) * 0.5, size.y - bottom.size.y - m)
+		if bottom.visible:
+			low = minf(low, bottom.position.y - m)
 	# The wheel opens beside the colours, kept clear of the sliders below.
 	color_pop.position = Vector2(lo, clampf(color_box.get_global_rect().position.y - color_pop.size.y * 0.5,
-			top, bottom.position.y - color_pop.size.y - m))
-	return Rect2(lo, top, hi - lo, bottom.position.y - m - top)
+			top, low - color_pop.size.y))
+	_put_moved(size)
+	return Rect2(lo, top, hi - lo, low - top)
+
+
+## The parts the user moved by hand (Arrange on the screen), where they were left: kept on screen.
+const MOVABLE := ["main", "options", "sliders", "tools"]
+
+
+func part_node(part: String) -> Control:
+	match part:
+		"main": return top_left
+		"options": return opts_pill if opts_pill.get_parent() == self else null
+		"sliders": return bottom
+		"tools": return tool_pill
+	return null
+
+
+func _put_moved(window: Vector2) -> void:
+	var spots: Dictionary = main.settings.get_value("interface", "compact_spots")
+	for part: String in spots:
+		var c := part_node(part)
+		if c == null or not c.visible or not (spots[part] is Array) or spots[part].size() < 2:
+			continue
+		var at := Vector2(float(spots[part][0]) * window.x, float(spots[part][1]) * window.y)
+		var room := window - c.size * c.scale
+		c.position = Vector2(clampf(at.x, 0.0, maxf(room.x, 0.0)), clampf(at.y, 0.0, maxf(room.y, 0.0))).round()
+
+
+## The tool's own buttons: in the main buttons' bar, or a pill of their own at the top centre.
+func _seat_options() -> void:
+	var apart: bool = main.settings.get_value("interface", "compact_options_at") == "top_centre"
+	var want: Node = self if apart else top_left
+	if opts_pill.get_parent() != want:
+		opts_pill.get_parent().remove_child(opts_pill)
+		want.add_child(opts_pill)
+		if not apart:
+			top_left.move_child(opts_pill, mini(1, top_left.get_child_count() - 1))  # after undo and redo
+	_show_options()
+
+
+func _show_options() -> void:
+	opts_pill.visible = _opts_any \
+			and not "options" in main.settings.get_value("interface", "compact_hide")
 
 
 ## Whether a screen point is over any of the shell's controls.
 func covers(p: Vector2) -> bool:
-	for c in [tool_pill, top_left, top_right, bottom, layer_col, drawer_handle, mode_button, color_pop]:
+	for c in [tool_pill, top_left, top_right, bottom, layer_col, drawer_handle, mode_button, color_pop, opts_pill]:
 		if c.visible and c.get_global_rect().has_point(p):
 			return true
 	return false

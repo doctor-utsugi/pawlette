@@ -17,6 +17,7 @@ signal closed
 signal deleted(path: String)
 signal move_requested(paths: Array, to_dir: String)  # drawings into one of the app's own folders
 signal move_folder_requested(from: String, to: String)
+signal revert_requested(path: String)  # back to the drawing's last save: its unsaved changes go
 signal add_to_drawing_requested(path: String)  # a picture as a layer of the drawing open
 
 const CARD := Vector2(210, 250)  # dp
@@ -1121,6 +1122,8 @@ func _more(path: String) -> void:
 	if can_add and path.get_extension().to_lower() in PICTURES:
 		choices.append("Add to current drawing")
 	choices.append_array(["Duplicate", "Rename..."])
+	if Drafts.has(path) and FileAccess.file_exists(path):
+		choices.append("Back to the last save...")
 	if mine:
 		choices.append_array(["Move to...", "Select"])
 	if path != current:  # the drawing open is not deleted from under itself
@@ -1139,6 +1142,8 @@ func _more(path: String) -> void:
 			refresh()
 		elif choices[k] == "Rename...":
 			rename_requested.emit(path)
+		elif choices[k] == "Back to the last save...":
+			revert_requested.emit.call_deferred(path)
 		elif choices[k] == "Move to...":
 			_move_one.call_deferred(path)
 		elif choices[k] == "Select":

@@ -30,6 +30,11 @@ const DEFAULTS := {
 		# CSP's simple mode, tool for tool, and the ruler.
 		"compact_tools": ["pen", "pencil_tool", "brush_tool", "eraser", "select", "marquee", "fill", "shape", "text", "eyedropper"],
 		"compact_buttons": ["tool_help", "fit", "flip_view"],  # the compact shell's round buttons at the top left (Export is in the menu)
+		"compact_hide": [],  # compact parts put away: "layers", "size", "opacity", "options"
+		"compact_main_at": "top_left",  # undo, redo and the round buttons: "top_left", "top_right" or "bottom_left"
+		"compact_options_at": "beside",  # the tool's own buttons: "beside" the main ones or at the "top_centre"
+		"compact_sliders_at": "bottom",  # size and opacity: "bottom" or "top"
+		"compact_spots": {},  # parts moved by hand on the screen: part -> [x, y] as shares of the window
 		"radial_menu": ["undo", "redo", "pen", "eraser", "eyedropper", "fill", "flip_view", "fit"],  # clockwise from the top
 		"remote": false,  # the phone remote (remote_control.gd), off until turned on
 		"remote_buttons": ["undo", "redo", "pen", "eraser", "select", "fill", "eyedropper", "size_down", "size_up", "swap_colors",

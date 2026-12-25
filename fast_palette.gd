@@ -24,7 +24,7 @@ var _held_k := -1
 var _held_ms := 0
 var _area := Rect2()
 var _spot := Vector2(INF, INF)  # where it was dragged to; INF until it is
-var beside_of: Callable  # -> [the bar to sit after, the x it must stay left of], or [] for the top centre
+var beside_of: Callable  # -> [the bar to sit before, the x it must stay right of], or [] for the top centre
 
 
 func setup(owner_main: Node, scale: float) -> void:
@@ -116,7 +116,7 @@ func place(area: Rect2) -> void:
 	_put.call_deferred()  # the rows' height is known once they are laid out
 
 
-## Where it was left; else after the bar beside_of names when it fits there, or at the top
+## Where it was left; else just left of the bar beside_of names when it fits there, or at the top
 ## centre of the work area; kept on screen.
 func _put() -> void:
 	reset_size()
@@ -126,8 +126,8 @@ func _put() -> void:
 		if not b.is_empty():
 			var bar: Rect2 = b[0]
 			var gap := 8.0 * ui_scale
-			var x := bar.end.x + gap
-			if x + size.x <= float(b[1]) - gap:  # it fits before what is on the right
+			var x := bar.position.x - gap - size.x
+			if x >= float(b[1]) + gap:  # it fits after what is on the left
 				at = Vector2(x, bar.position.y + maxf(0.0, (bar.size.y - size.y) * 0.5))  # level with it, never above it
 	var room := get_viewport_rect().size - size
 	position = Vector2(clampf(at.x, 0.0, maxf(room.x, 0.0)), clampf(at.y, 0.0, maxf(room.y, 0.0))).round()

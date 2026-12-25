@@ -11,6 +11,7 @@ signal workspace_chosen(name: String)
 signal workspace_saved(name: String)
 signal workspace_export(with_keys: bool)
 signal workspace_import
+signal arrange_compact  # Compact layout > Arrange on the screen: the settings close, the parts can be dragged
 
 var settings: Settings
 var ui_scale := 1.0
@@ -147,6 +148,8 @@ func _build() -> void:
 	keys = KeysPage.new()
 	add_child(keys)
 	keys.build(self)
+	box = _card("Toolbars", "Compact interface")
+	_page_action(box, "Compact layout", "Compact layout", _compact_page, "Which parts show and where they go")
 	box = _card("Toolbars", "Bars")
 	for bar: Array in BARS.slice(0, 5):
 		_bar_page(box, bar)
@@ -831,6 +834,40 @@ func _remote_card(box: VBoxContainer) -> void:
 
 
 ## A row opening the page where one bar's buttons are picked and put in order.
+## Compact layout: each part of the compact interface shown or put away, and where it goes.
+func _compact_page(page: String) -> void:
+	var box := _card(page, "Parts")
+	for part: Array in [["layers", "Layers", "Put away: the layer menu still opens them"], ["size", "Size slider", ""],
+			["opacity", "Opacity slider", ""], ["options", "Tool options", "The tool in use's own buttons, beside undo and redo"]]:
+		var b := SwitchButton.of(not part[0] in settings.get_value("interface", "compact_hide"),
+				(Vector2(42, 24) if _desktop else Vector2(54, 32)) * ui_scale)
+		b.set_meta("ui_name", "Set_compact_show_" + part[0])
+		b.toggled.connect(func(on: bool) -> void:
+			var hide: Array = (settings.get_value("interface", "compact_hide") as Array).duplicate()
+			hide.erase(part[0])
+			if not on:
+				hide.append(part[0])
+			settings.set_value("interface", "compact_hide", hide))
+		_row(box, part[1], part[2]).add_child(b)
+	box = _card(page, "Where")
+	_choice(box, "Main buttons", "interface", "compact_main_at", ["top_left", "top_right", "bottom_left"],
+			["Top left", "Top right", "Bottom left"], "Undo, redo, paste and your round buttons")
+	_choice(box, "Tool options", "interface", "compact_options_at", ["beside", "top_centre"], ["Beside them", "Top centre"])
+	_choice(box, "Size and opacity", "interface", "compact_sliders_at", ["bottom", "top"], ["Bottom", "Top"])
+	box = _card(page, "Buttons")
+	_bar_page(box, BARS[0])
+	_bar_page(box, BARS[1])
+	box = _card(page, "On the screen")
+	_action(box, "Arrange on the screen", func() -> void: arrange_compact.emit(), "Compact_arrange", "",
+			"Drag the parts where you want them, over your drawing")
+	_action(box, "Back to the defaults", func() -> void:
+		for key in ["compact_hide", "compact_main_at", "compact_options_at", "compact_sliders_at", "compact_spots"]:
+			settings.set_value("interface", key, (Settings.DEFAULTS["interface"][key] as Variant).duplicate() \
+					if Settings.DEFAULTS["interface"][key] is Array or Settings.DEFAULTS["interface"][key] is Dictionary \
+					else Settings.DEFAULTS["interface"][key])
+		rebuild(), "Compact_defaults")
+
+
 func _bar_page(box: VBoxContainer, bar: Array) -> void:
 	_page_action(box, bar[1], bar[1], func(page: String) -> void:
 		var editor := BarPage.new()
