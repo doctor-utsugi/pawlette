@@ -32,6 +32,7 @@ var bottom: HBoxContainer
 var layer_col: PanelContainer
 var thumbs: VBoxContainer
 var drawer_handle: Button
+var _handle_arrow: TextureRect  # on the handle's tab: left to open, right once open
 var layer_top: HBoxContainer  # the add buttons over the layers; the folder and menu ones only while open
 var layer_strip: VBoxContainer  # the open drawer's right edge: the current layer's commands
 var _open_only := []  # what shows only while the drawer is open
@@ -190,27 +191,43 @@ func build(canvas: Node, scale: float) -> void:
 		var b := _flat(spec[0], spec[1], spec[2], _strip_action.bind(spec[3]))
 		layer_strip.add_child(b)
 		_strip_buttons[spec[3]] = b
-	# The drawer's handle: a slim bar on the column's inner edge, as CSP has,
-	# and the one way to the layers' details and options (the column's own
-	# "more" button is gone): tap it, or pull it left to open and push it
-	# right to close; it travels with the drawer's edge.
+	# The drawer's handle: a small tab on the column's inner edge, the one way to the
+	# layers' details and options: tap it, or pull it left to open and push it right
+	# to close; it travels with the drawer's edge. Its arrow says which way it goes.
 	drawer_handle = Button.new()
 	drawer_handle.focus_mode = Control.FOCUS_NONE
 	drawer_handle.tooltip_text = "Pull out the layers"
 	drawer_handle.set_meta("ui_name", "C_layers_handle")
 	drawer_handle.gui_input.connect(_on_handle_input)
-	# Slim to look at, as CSP's, but a finger-sized place to tap.
+	# Slim to look at, but a finger's size to tap: the tab is the right edge of it.
 	var clear := StyleBoxEmpty.new()
 	for state in ["normal", "hover", "pressed", "focus"]:
 		drawer_handle.add_theme_stylebox_override(state, clear)
-	var bar := ColorRect.new()
-	bar.color = UiTheme.DIM
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.set_anchors_preset(Control.PRESET_CENTER)
-	bar.custom_minimum_size = Vector2(6, 56) * scale
-	bar.size = bar.custom_minimum_size
-	bar.position = -bar.size * 0.5
-	drawer_handle.add_child(bar)
+	var tab := Panel.new()
+	tab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var look := StyleBoxFlat.new()
+	look.bg_color = Color(UiTheme.PANEL, 1.0)
+	look.corner_radius_top_left = roundi(8 * scale)
+	look.corner_radius_bottom_left = roundi(8 * scale)
+	tab.add_theme_stylebox_override("panel", look)
+	tab.anchor_left = 1.0
+	tab.anchor_right = 1.0
+	tab.anchor_top = 0.5
+	tab.anchor_bottom = 0.5
+	tab.offset_left = -14.0 * scale
+	tab.offset_top = -32.0 * scale  # 64 tall, the touch a little taller round it
+	tab.offset_bottom = 32.0 * scale
+	drawer_handle.add_child(tab)
+	_handle_arrow = TextureRect.new()
+	_handle_arrow.texture = UiTheme.icon("chevron-left")
+	_handle_arrow.modulate = UiTheme.DIM
+	_handle_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_handle_arrow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_handle_arrow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_handle_arrow.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_handle_arrow.offset_left = 1.0 * scale
+	_handle_arrow.offset_right = -1.0 * scale
+	tab.add_child(_handle_arrow)
 	add_child(drawer_handle)
 
 	mode_button = _round("Studio interface", "monitor", "C_mode", main._toggle_ui_mode)
@@ -625,8 +642,9 @@ func _place_drawer() -> void:
 	if not _drawer_full:
 		_closed_w = layer_col.size.x
 	layer_col.position.x = _window.x - layer_col.size.x - m
-	drawer_handle.position = Vector2(layer_col.position.x - drawer_handle.size.x - m * 0.5,
-			layer_col.position.y + (layer_col.size.y - drawer_handle.size.y) * 0.5)
+	drawer_handle.position = Vector2(layer_col.position.x - drawer_handle.size.x,
+			layer_col.position.y + (layer_col.size.y - drawer_handle.size.y) * 0.5)  # the tab against the column
+	_handle_arrow.flip_h = out > 0.5
 
 
 ## The open drawer's rows part way out: at 0 each looks as in the shut column, so nothing
@@ -1321,10 +1339,10 @@ func layout(size: Vector2) -> Rect2:
 	if _closed_w == 0.0:
 		_closed_w = 80.0 * ui_scale
 	layer_col.position.y = top
-	drawer_handle.size = Vector2(28, 110) * ui_scale
+	drawer_handle.size = Vector2(44, 88) * ui_scale  # a finger wide, a little taller than the tab
 	_place_drawer()
 	var lo := tool_pill.position.x + tool_pill.size.x * tool_pill.scale.x + m
-	var hi := size.x - _closed_w - m * 1.5 - drawer_handle.size.x  # the open drawer lies over the page, as CSP's
+	var hi := size.x - _closed_w - m - 14.0 * ui_scale  # the open drawer lies over the page, as CSP's
 
 	bottom.position = Vector2(lo + (hi - lo - bottom.size.x) * 0.5, size.y - bottom.size.y - m)
 	# The wheel opens beside the colours, kept clear of the sliders below.
