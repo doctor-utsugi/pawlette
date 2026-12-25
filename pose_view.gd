@@ -124,6 +124,8 @@ const PF_IK := {"mixamorigLeftHand": ["mixamorigLeftArm", "mixamorigLeftForeArm"
 const PF_HEIGHT := 1.75  # PoseForge sets every model 1.75 m tall, on the ground
 var model_id := ""
 var model: Node3D
+var _latest: Variant = null  # the last pose asked for, applied again once its figure is read
+var _awaiting_model := false
 var skeleton: Skeleton3D
 var _bone := {}  # PoseForge's bone name (prefix as "mixamorig") -> index in `skeleton`
 var _ground := 0.0  # the model's feet at rest, scaled: lifted by this to stand on y = 0
@@ -782,6 +784,7 @@ func _bone_global(b: int) -> Transform3D:
 
 ## Puts the figure in `pose` (or hides it, for null) and renders once.
 func apply(pose: Variant) -> void:
+	_latest = pose
 	_picked = int(pose.get("picked", -1)) if pose != null else -1
 	var modelled: bool = pose != null and pose.has("model") and PoseLibrary.has_models()
 	figure.visible = pose != null and pose.get("figure", true) and not modelled
@@ -794,7 +797,9 @@ func apply(pose: Variant) -> void:
 		_render()
 		return
 	_sync_props(pose.get("props", []))
-	if modelled:
+	if modelled and not (pose["model"] == model_id and model) and not PoseLibrary.scene_ready(pose["model"]):
+		_apply_once_read()  # the figure is read on ResourceLoader's threads: the rest shows meanwhile
+	elif modelled:
 		_ensure_model(pose["model"])
 		if model and skeleton:
 			model.visible = pose.get("figure", true)
@@ -1795,6 +1800,17 @@ func _reached(next: Dictionary, handle: String, a: Vector2, b: Vector2) -> Dicti
 	skeleton.set_bone_pose_rotation(upper, local_upper.get_rotation_quaternion())
 	skeleton.set_bone_pose_rotation(lower, local_lower.get_rotation_quaternion())
 	return next
+
+
+func _apply_once_read() -> void:
+	if _awaiting_model:
+		return
+	_awaiting_model = true
+	var tree := Engine.get_main_loop() as SceneTree  # (the layer's viewport may be parked off the tree)
+	while _latest is Dictionary and _latest.has("model") and not PoseLibrary.scene_ready(_latest["model"]):
+		await tree.process_frame
+	_awaiting_model = false
+	apply(_latest)
 
 
 ## Turns the camera to a named view: "front", "side", "back", "three_quarter".

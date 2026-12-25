@@ -17068,6 +17068,8 @@ func _open_text_style() -> void:
 func _open_pose_browser(start: String) -> void:
 	if await _busy_first("Opening the 3D library...", _open_pose_browser.bind(start)):
 		return
+	while not PoseLibrary.index_ready():  # the poses' index read on a worker, the card turning
+		await get_tree().process_frame
 	if current.kind != "pose" or current.pose() == null or (start != "props" and not current.pose().has("model")):
 		_hint("PoseForge's poses go on a 3D pose layer with its figure")
 		return
