@@ -4,12 +4,15 @@ extends Control
 ## Settings > Compact layout > Arrange on the screen: over the compact interface, each part that
 ## moves outlined; dragged, it stays where it is let go (interface/compact_spots, as shares of the
 ## window, so a turned screen keeps it). The eye on a part puts it away; the bar on top brings
-## back what is away, puts every part back in its place, and ends.
+## back what is away, puts every part back in its place, and ends. Dragged near an edge, a corner
+## or the middle of the window, a part snaps to it, a light line showing where.
 
 signal done
 
-const EYED := {"main": "", "options": "options", "sliders": "sliders", "tools": "", "layers": "layers"}
-const NAMES := {"main": "Main buttons", "options": "Tool options", "sliders": "Size and opacity", "tools": "Tools", "layers": "Layers"}
+const EYED := {"main": "", "undo": "", "options": "options", "sliders": "sliders", "tools": "", "layers": "layers", "fast": "fast"}
+const NAMES := {"main": "Main buttons", "undo": "Undo and redo", "options": "Tool options", "sliders": "Size and opacity",
+		"tools": "Tools", "layers": "Layers", "fast": "Fast palette"}
+const SNAP := 16.0  # dp: this near an edge, a corner or a middle line, a part snaps to it
 
 var shell: Node  # CompactShell
 var main: Node
@@ -19,6 +22,7 @@ var _away_row: HBoxContainer
 var _eyes := {}  # part -> Button
 var _held := ""
 var _grab := Vector2.ZERO
+var _guides := []  # [x or NAN, y or NAN]: the lines the held part snapped to
 
 
 func open(compact: Node, canvas: Node, scale: float) -> void:
@@ -92,7 +96,7 @@ func _node(part: String) -> Control:
 
 func _rect(part: String) -> Rect2:
 	var c := _node(part)
-	return c.get_global_rect() if c else Rect2()
+	return shell.screen_rect(c) if c else Rect2()
 
 
 func _process(_delta: float) -> void:
@@ -110,6 +114,12 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
+	if _held != "":
+		var guide := Color(UiTheme.ACCENT, 0.45)
+		if not is_nan(_guides[0]):
+			draw_line(Vector2(_guides[0], 0), Vector2(_guides[0], size.y), guide, maxf(1.0, ui_scale))
+		if not is_nan(_guides[1]):
+			draw_line(Vector2(0, _guides[1]), Vector2(size.x, _guides[1]), guide, maxf(1.0, ui_scale))
 	for part: String in NAMES:
 		var r := _rect(part)
 		if not r.has_area():
@@ -139,13 +149,15 @@ func _gui_input(e: InputEvent) -> void:
 				var r := _rect(part).grow(6 * ui_scale)
 				if r.has_point(e.position):
 					_held = part
-					_grab = e.position - _node(part).position
+					_grab = e.position - _rect(part).position
+					_guides = [NAN, NAN]
 					break
 		elif _held != "":
 			var c := _node(_held)
 			if c:
+				var at: Vector2 = _rect(_held).position
 				var spots: Dictionary = (main.settings.get_value("interface", "compact_spots") as Dictionary).duplicate()
-				spots[_held] = [c.position.x / size.x, c.position.y / size.y]
+				spots[_held] = [at.x / size.x, at.y / size.y]
 				main.settings.set_value("interface", "compact_spots", spots)  # laid out again, kept on screen
 				print("PENARRANGE %s %.2f %.2f" % [_held, spots[_held][0], spots[_held][1]])
 			_held = ""
@@ -153,9 +165,27 @@ func _gui_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and _held != "":
 		var c := _node(_held)
 		if c:
-			var room := size - c.size * c.scale
-			c.position = (e.position - _grab).clamp(Vector2.ZERO, room.max(Vector2.ZERO)).round()
+			var box := _rect(_held)
+			var at: Vector2 = (e.position - _grab).clamp(Vector2.ZERO, (size - box.size).max(Vector2.ZERO))
+			var x := _snap(at.x, box.size.x, size.x)
+			var y := _snap(at.y, box.size.y, size.y)
+			_guides = [x[1], y[1]]
+			shell.place_part(c, Vector2(x[0], y[0]))
 		accept_event()
+
+
+## `from`, the start of a part `span` long in a window `whole` long, snapped to the near edge
+## (a margin in), the far edge or the middle when it comes within SNAP: [where, the guide's line or NAN].
+func _snap(from: float, span: float, whole: float) -> Array:
+	var m := 12.0 * ui_scale
+	var best := SNAP * ui_scale
+	var out := [from, NAN]
+	for spot: Array in [[m, 0.0], [whole - m - span, whole], [(whole - span) * 0.5, whole * 0.5]]:
+		var d := absf(from - float(spot[0]))
+		if d <= best:
+			best = d
+			out = [float(spot[0]), float(spot[1])]
+	return out
 
 
 ## `what` away: "sliders" are both of them.
