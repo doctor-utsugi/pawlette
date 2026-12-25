@@ -35,6 +35,14 @@ fn main() {
                     println!("cargo::rustc-link-lib=framework={fw}");
                 }
             }
+            // ncnn's Vulkan on Metal: MoltenVK, put beside the frameworks as libMoltenVK.a
+            if dir.join("libMoltenVK.a").exists() {
+                println!("cargo::rustc-link-search=native={}", dir.display());
+                println!("cargo::rustc-link-lib=static=MoltenVK");
+                for fw in ["Metal", "IOSurface", "QuartzCore", "CoreGraphics", "IOKit", "Foundation", "AppKit"] {
+                    println!("cargo::rustc-link-lib=framework={fw}");
+                }
+            }
             println!("cargo::rustc-link-lib=c++");
         }
         _ => {

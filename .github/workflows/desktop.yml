@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           curl -sSfLo ncnn.zip https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-windows-vs2022.zip
-          unzip -q ncnn.zip -d "$RUNNER_TEMP"
+          7z x -bd -o"$RUNNER_TEMP" ncnn.zip > /dev/null
           echo "NCNN_DIR=$RUNNER_TEMP/ncnn-20261020-windows-vs2022/x64" >> "$GITHUB_ENV"
       - name: Native library
         working-directory: native
@@ -78,6 +78,9 @@ jobs:
         run: |
           curl -sSfLo ncnn.zip https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-macos-vulkan.zip
           mkdir -p "$RUNNER_TEMP/ncnn" && unzip -q ncnn.zip -d "$RUNNER_TEMP/ncnn"
+          curl -sSfLo mvk.tar https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar
+          tar xf mvk.tar MoltenVK/MoltenVK/static/MoltenVK.xcframework/macos-arm64_x86_64/libMoltenVK.a
+          mv MoltenVK/MoltenVK/static/MoltenVK.xcframework/macos-arm64_x86_64/libMoltenVK.a "$RUNNER_TEMP/ncnn/"
           echo "NCNN_DIR=$RUNNER_TEMP/ncnn" >> "$GITHUB_ENV"
       - name: Native library (universal)
         working-directory: native

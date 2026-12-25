@@ -18,6 +18,14 @@ apply to them, not Pawlette's licence.
 
 ## Code
 
+- **ncnn** 20261020 by Tencent (BSD-3-Clause), linked into the native library to run the
+  image models on the GPU through Vulkan; source at https://github.com/Tencent/ncnn. It
+  includes **glslang** (BSD-3-Clause and others, https://github.com/KhronosGroup/glslang).
+  On macOS **MoltenVK** 1.4.2 (Apache-2.0, https://github.com/KhronosGroup/MoltenVK) runs
+  Vulkan on Metal. OpenMP comes from LLVM (Apache-2.0 with LLVM exception) on Android and
+  macOS, from GCC's libgomp (GPL with the GCC runtime exception) on Linux, and from
+  Microsoft's `vcomp140.dll` and `msvcp140.dll` (Visual C++ redistributable) on Windows.
+
 - **spectral.js** by Ronald van Wijnen (MIT): the spectral pigment mixing
   tables in `native/src/pigment.rs` and `pigment_shader.gd` are taken from it.
 
