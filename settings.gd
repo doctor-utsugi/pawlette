@@ -28,7 +28,7 @@ const DEFAULTS := {
 		"control_size": "standard",  # buttons and rows: "compact" (31 dp), "standard" (40) or "large" (48); applies on restart
 		"ui_mode": "studio",  # "compact" (CSP's simple mode) or "studio" (docked panels)
 		# CSP's simple mode, tool for tool, and the ruler.
-		"compact_tools": ["pen", "pencil_tool", "brush_tool", "eraser", "select", "marquee", "fill", "shape", "eyedropper"],
+		"compact_tools": ["pen", "pencil_tool", "brush_tool", "eraser", "select", "marquee", "fill", "shape", "text", "eyedropper"],
 		"compact_buttons": ["tool_help", "fit", "flip_view"],  # the compact shell's round buttons at the top left (Export is in the menu)
 		"radial_menu": ["undo", "redo", "pen", "eraser", "eyedropper", "fill", "flip_view", "fit"],  # clockwise from the top
 		"remote": false,  # the phone remote (remote_control.gd), off until turned on
@@ -337,7 +337,8 @@ func _migrate() -> void:
 				["pen", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper", "mixer", "ruler"],
 				["pen", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper"],  # the mixer back, 27 Nov
 				["pen", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper", "mixer"],  # Pencil and Brush tools, 9 Dec
-				["pen", "pencil_tool", "brush_tool", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper", "mixer"]],  # no mixer or transform, 9 Dec
+				["pen", "pencil_tool", "brush_tool", "eraser", "select", "marquee", "fill", "transform_pixels", "shape", "eyedropper", "mixer"],  # no mixer or transform, 9 Dec
+				["pen", "pencil_tool", "brush_tool", "eraser", "select", "marquee", "fill", "shape", "eyedropper"]],  # Text back, 25 Dec
 		"compact_buttons": [["gallery", "export", "fit", "flip_view"],  # the gallery moved to the top right, 10 Oct 2026
 				["export", "tool_help", "fit", "flip_view"]],  # Export left to the menu, 25 Dec 2026
 		"command_bar": [["save", "gallery", "export", "select_all", "deselect", "clear_layer"]],
