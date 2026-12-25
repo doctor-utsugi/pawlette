@@ -12399,7 +12399,7 @@ func _send_cloud(provider: String, model: String, key: String, prompt: String, a
 			_lay_cloud_page(result)
 		else:
 			_lay_plugin_layer(result, source, at, str(action["name"]), " (AI)"))
-	var error := service.send(provider, model, key, prompt, input)
+	var error: String = await service.send(provider, model, key, prompt, input)  # (encoded on a worker)
 	if error != "":
 		service.queue_free()
 		_warn("It could not be sent", error)
@@ -12895,7 +12895,8 @@ func _lay_flats(result: Image, source: Layer, at: Vector2i) -> void:
 
 func _save_plugin_picture(img: Image, scale: int) -> void:
 	var name := "%s-%dx.png" % [doc_path.get_file().get_basename() if doc_path != "" else "drawing", scale]
-	var data := img.save_png_to_buffer()
+	var job := {}
+	var task := WorkerThreadPool.add_task(func() -> void: job["png"] = img.save_png_to_buffer())  # encoded while the choice is made
 	if modal:
 		modal.close()
 	var ask := ChoicePanel.new()
@@ -12903,8 +12904,11 @@ func _save_plugin_picture(img: Image, scale: int) -> void:
 	add_child(ask)
 	ask.chosen.connect(func(what: String) -> void:
 		modal = null
+		while not WorkerThreadPool.is_task_completed(task):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(task)
 		if what == "save":
-			_save_upscaled(name, data))
+			_save_upscaled(name, job["png"]))
 	ask.open("The %dx picture is ready" % scale,
 			"%d × %d px, %d times the page. It is too big for this drawing, so it is saved as a PNG of its own; the drawing stays as it is." % [img.get_width(), img.get_height(), scale],
 			[["Save the PNG...", "save", "Upscaled_save", ""], ["Drop it", "drop", "Upscaled_drop", ""]], ui_scale, "drop")
