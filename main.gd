@@ -1648,9 +1648,13 @@ func _point_at(path: String) -> void:
 
 ## The desktop window's name, with a dot while the drawing has changes not saved.
 func _retitle(path: String) -> void:
-	if not OS.has_feature("mobile") and path != "":
-		DisplayServer.window_set_title("%s%s - Pawlette%s" % ["• " if unsaved else "", path.get_file().get_basename(),
-				" Android" if UiTheme.android_look else ""])
+	if OS.has_feature("mobile"):
+		return
+	var android := " Android" if UiTheme.android_look else ""
+	if path == "":  # no drawing open: the last one closed must not stay named
+		DisplayServer.window_set_title("Pawlette" + android)
+		return
+	DisplayServer.window_set_title("%s%s - Pawlette%s" % ["• " if unsaved else "", path.get_file().get_basename(), android])
 
 
 ## A fresh drawing's file name, by when it was made.
@@ -2487,6 +2491,8 @@ func _white_when_picked(row: Button, preview: BrushPreview, label: Label) -> voi
 func _name_tool_options() -> void:
 	if tool_options_title:
 		tool_options_title.text = "Tool options · " + (PEN_KINDS[pen_kind][0] if tool == Tool.PEN else TOOL_NAMES[tool])
+	if Time.get_ticks_msec() - _hint_said > 4000:  # a word just said stays its 4 s
+		_show_tool_info()  # the top bar names the same tool
 
 
 func _build_rail() -> void:
@@ -8866,6 +8872,7 @@ func _build_layer_panel() -> void:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	dock_scroll.add_child(box)
+	layer_box = box
 	# CSP's layer palette toolbar: new layers of each kind and a layer mask
 	# above; moving, clipping, locking, deleting and the rest below.
 	# CSP's navigator, folded away under its header until wanted.
@@ -8943,6 +8950,14 @@ func _build_layer_panel() -> void:
 	var title := Label.new()
 	title.text = "Layers"
 	layers_bar.add_child(title)
+	no_drawing_layers = Label.new()
+	no_drawing_layers.text = "No drawing open"
+	no_drawing_layers.theme_type_variation = "Caption"
+	no_drawing_layers.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	no_drawing_layers.custom_minimum_size.y = 48.0 * ui_scale
+	no_drawing_layers.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	no_drawing_layers.visible = false
+	box.add_child(no_drawing_layers)
 	var adds := HBoxContainer.new()  # one line: the two everyday kinds, the rest under "more"
 	box.add_child(adds)
 	for a in [["New vector layer", _run_action.bind("add_layer"), "Add_layer"], ["New raster layer", _run_action.bind("add_raster_layer"), "Add_raster_layer"]]:
@@ -10252,6 +10267,10 @@ func _layer_notes(layer: Layer) -> String:
 
 ## Rebuilds the list, top layer first; the current one is marked.
 func _refresh_layers() -> void:
+	if no_drawing:
+		(func() -> void:  # after this refresh, whatever it showed; unless a drawing came in meanwhile
+			if no_drawing:
+				_blank_docks(true)).call_deferred()
 	_refresh_alpha_lock_button()
 	if posing and (current.kind != "pose" or current.pose() == null):
 		_exit_pose_mode.call_deferred()  # another layer picked in the dock, or the 3D one deleted
@@ -14474,6 +14493,9 @@ func _refresh_view_marks() -> void:
 func _show_info() -> void:
 	if info_label == null or not info_label.visible:
 		return
+	if no_drawing:
+		info_label.text = "No drawing open"
+		return
 	var at := _length_text(_info_at.x) + ", " + _length_text(_info_at.y)
 	var t := int(work_seconds)
 	info_label.text = "Pen at %s\nLast line %s long\nWorked on this page %d h %02d min" % [at, _length_text(last_line_length), t / 3600, (t / 60) % 60]
@@ -15684,7 +15706,7 @@ func _open_new_page() -> void:
 	add_child(panel)
 	panel.closed.connect(_on_modal_closed)
 	panel.chosen.connect(_new_page)
-	panel.open(ui_scale, desktop)
+	panel.open(ui_scale, desktop, not no_drawing)
 	_report_buttons.call_deferred()
 
 
@@ -15919,6 +15941,33 @@ func _save_tabs() -> void:
 ## written stays on the canvas, covered, so the tools have something to hold.
 var no_drawing := false
 var no_drawing_view: ColorRect
+var layer_box: VBoxContainer  # the layer dock's column: the sections, then the Layers bar and its controls
+var no_drawing_layers: Label  # in the layer dock while no drawing is open
+
+
+## With no drawing open the docks say so, instead of showing the blank page
+## kept under the cover as if it were a drawing with a layer.
+func _blank_docks(blank: bool) -> void:
+	if layer_box == null:
+		return
+	var past := false
+	for c in layer_box.get_children():
+		if c == layers_bar:
+			past = true
+			continue
+		if not past or c == no_drawing_layers or not c is Control:
+			continue
+		if blank:
+			if not c.has_meta("shown_before_blank"):
+				c.set_meta("shown_before_blank", c.visible)
+			c.visible = false
+		elif c.has_meta("shown_before_blank"):
+			c.visible = c.get_meta("shown_before_blank")
+			c.remove_meta("shown_before_blank")
+	no_drawing_layers.visible = blank
+	if navigator:
+		navigator.queue_redraw()
+	_show_info()
 
 
 func _close_to_empty() -> void:
@@ -15948,6 +15997,7 @@ func _show_no_drawing() -> void:
 	if no_drawing_view == null:
 		_build_no_drawing_view()
 	no_drawing_view.visible = true
+	_retitle("")
 	_save_tabs()
 	_refresh_tabs()
 	_layout()
@@ -16045,6 +16095,7 @@ func _leave_for_new_tab() -> void:
 	if no_drawing:  # nothing to keep: the newcomer gets the first tab
 		no_drawing = false
 		no_drawing_view.visible = false
+		_blank_docks(false)
 		_clear_canvas()
 		tab_docs.assign([DocState.new()])
 		tab_index = 0
@@ -26305,7 +26356,8 @@ func _warn(text: String, more := "") -> void:
 ## The tool info box at rest: the tool in use and the way to its help.
 func _show_tool_info() -> void:
 	if hint_label:
-		hint_label.text = "%s  ·  %s for help" % [ToolHelp.of(tool)[0], "click" if desktop else "tap"]
+		var name: String = PEN_KINDS[pen_kind][0] if tool == Tool.PEN else ToolHelp.of(tool)[0]  # the kind picked, as Tool options names it
+		hint_label.text = "%s  ·  %s for help" % [name, "click" if desktop else "tap"]
 
 
 ## A word that something happened (a save), shown briefly at the top of the

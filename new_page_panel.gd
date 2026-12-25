@@ -35,7 +35,7 @@ var _binding_right: Button
 var _cmyk: SwitchButton
 
 
-func open(ui_scale: float, desktop := false) -> void:
+func open(ui_scale: float, desktop := false, drawing_open := true) -> void:
 	_scale = ui_scale
 	_touch = (38.0 if desktop else 50.0) * ui_scale
 	position = Vector2.ZERO
@@ -70,7 +70,8 @@ func open(ui_scale: float, desktop := false) -> void:
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(titles)
 	titles.add_child(_label("New page", "Heading"))
-	titles.add_child(_dim("The drawing open stays in the gallery."))
+	if drawing_open:  # with none open there is nothing to stay anywhere
+		titles.add_child(_dim("The drawing open stays in the gallery."))
 	var shut := _button("", "x", "Page_close")
 	shut.tooltip_text = "Close"
 	shut.custom_minimum_size = Vector2(_touch, _touch)

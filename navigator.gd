@@ -35,6 +35,12 @@ func _page_rect() -> Rect2:
 func _draw() -> void:
 	if main == null:
 		return
+	if main.no_drawing:  # the blank page under the cover is no drawing to show
+		var font := get_theme_default_font()
+		var fs := get_theme_default_font_size()
+		var w := font.get_string_size("No drawing open", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(font, Vector2((size.x - w) * 0.5, size.y * 0.5 + fs * 0.35), "No drawing open", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.DIM)
+		return
 	var r := _page_rect()
 	draw_rect(r, CanvasView.PAPER)
 	for layer in main.layers:
