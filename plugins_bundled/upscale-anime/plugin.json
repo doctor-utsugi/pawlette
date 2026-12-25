@@ -6,10 +6,50 @@
   "licence": "BSD-3-Clause",
   "icon": "icon.png",
   "engine": "tiled_image",
-  "model": {"file": "model.onnx", "scale": 4, "tile": 192, "overlap": 8},
-  "files": ["plugin.json", "model.onnx", "LICENSE"],
+  "model": {
+    "file": "model.onnx",
+    "scale": 4,
+    "tile": 192,
+    "overlap": 8,
+    "ncnn": {
+      "param": "model.ncnn.param",
+      "bin": "model.ncnn.bin",
+      "tile": 256
+    }
+  },
+  "files": [
+    "plugin.json",
+    "model.onnx",
+    "LICENSE",
+    "model.ncnn.param",
+    "model.ncnn.bin"
+  ],
   "actions": [
-    {"id": "clean", "name": "Clean the picture", "icon": "sparkles", "input": "layer", "params": {"out_scale": 1}, "slots": ["menu", "toolbar"]},
-    {"id": "upscale", "name": "Upscale 2x", "icon": "scaling", "input": "page", "params": {"out_scale": 2}, "slots": ["menu", "toolbar"]}
+    {
+      "id": "clean",
+      "name": "Clean the picture",
+      "icon": "sparkles",
+      "input": "layer",
+      "params": {
+        "out_scale": 1
+      },
+      "slots": [
+        "menu",
+        "toolbar"
+      ]
+    },
+    {
+      "id": "upscale",
+      "name": "Upscale 2x",
+      "icon": "scaling",
+      "input": "page",
+      "params": {
+        "out_scale": 2
+      },
+      "slots": [
+        "menu",
+        "toolbar"
+      ]
+    }
   ]
 }

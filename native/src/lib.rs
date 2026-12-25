@@ -18,6 +18,8 @@ mod pose_scan;
 mod icc;
 mod effects;
 mod upscale;
+#[cfg(ncnn)]
+mod gpu;
 mod flats;
 mod inpaint;
 mod matte;
@@ -29,7 +31,14 @@ use godot::prelude::*;
 struct PawletteCore;
 
 #[gdextension]
-unsafe impl ExtensionLibrary for PawletteCore {}
+unsafe impl ExtensionLibrary for PawletteCore {
+    #[cfg(ncnn)]
+    fn on_stage_deinit(stage: InitStage) {
+        if stage == InitStage::Scene {
+            gpu::shutdown();
+        }
+    }
+}
 
 const CELL: f32 = 32.0;
 /// Segment index marking a single-sample stroke, which has a point but no segment.

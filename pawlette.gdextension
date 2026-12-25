@@ -14,3 +14,7 @@ windows.debug.x86_64 = "res://bin/pawlette_core.windows.x86_64.dll"
 windows.release.x86_64 = "res://bin/pawlette_core.windows.x86_64.dll"
 macos.debug = "res://bin/libpawlette_core.macos.dylib"
 macos.release = "res://bin/libpawlette_core.macos.dylib"
+
+[dependencies]
+
+windows.x86_64 = {"res://bin/vcomp140.dll": "", "res://bin/msvcp140.dll": ""}

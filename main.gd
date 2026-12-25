@@ -12363,12 +12363,18 @@ func _run_plugin(key: String) -> void:
 		_warn("The plugin could not start")
 		return
 	job["started"] = Time.get_ticks_msec()
+	if _engine_retry.is_valid():
+		job["retry"] = _engine_retry
 	_plugin_job = job
 	_plugin_cancel = _cancel_button("Cancel " + str(job["name"]).to_lower(), func() -> void: Upscale.cancel(_plugin_job.get("id", 0)))
 	print("PENPLUGIN start %s size=%dx%d" % [key, input.get_width(), input.get_height()])
 
 
+var _engine_retry := Callable()  # the job again on tract, should ncnn fail on this device
+
+
 func _start_engine(plugin: Dictionary, action: Dictionary, input: Image, out: int) -> int:
+	_engine_retry = Callable()
 	var w := input.get_width()
 	var h := input.get_height()
 	if plugin["engine"] == "flats":
@@ -12380,8 +12386,21 @@ func _start_engine(plugin: Dictionary, action: Dictionary, input: Image, out: in
 		var std: Array = model["std"]
 		return Upscale.start_matte(weights, input.get_data(), w, h, int(model["tile"]),
 				Vector3(mean[0], mean[1], mean[2]), Vector3(std[0], std[1], std[2]))
-	return Upscale.start(weights, input.get_data(), w, h, int(model["tile"]), int(model["overlap"]),
-			int(model["scale"]), out, maxi(1, OS.get_processor_count() - 1))  # one core left for drawing
+	var threads := maxi(1, OS.get_processor_count() - 1)  # one core left for drawing
+	var on_tract := func() -> int:
+		return Upscale.start(weights, input.get_data(), w, h, int(model["tile"]), int(model["overlap"]), int(model["scale"]), out, threads)
+	var nc: Dictionary = model.get("ncnn", {})
+	if not nc.is_empty() and not Upscale.device() in ["", "cpu"]:  # on the GPU, as Upscayl (ncnn on the CPU is no quicker than tract)
+		var dir := str(plugin["dir"])
+		var graph := FileAccess.get_file_as_string(dir.path_join(nc["param"]))
+		var bin := FileAccess.get_file_as_bytes(dir.path_join(nc["bin"]))
+		if graph != "" and not bin.is_empty():
+			var id := Upscale.start_ncnn(graph, bin, input.get_data(), w, h, int(nc.get("tile", model["tile"])), int(model["overlap"]), int(model["scale"]), out, threads)
+			if id != 0:
+				print("PENPLUGIN ncnn on %s" % Upscale.device())
+				_engine_retry = on_tract
+				return id
+	return on_tract.call()
 
 
 ## A cloud action runs at once once its plugin is set up; until then, its setup first.
@@ -12838,6 +12857,14 @@ func _poll_plugin() -> void:
 		_plugin_cancel.move_to_front()
 		return
 	var failed := part < 0.0
+	if failed and _plugin_job.has("retry"):  # ncnn could not run it here: tract does, slower
+		Upscale.take(id)
+		var again: int = _plugin_job["retry"].call()
+		_plugin_job.erase("retry")
+		if again != 0:
+			print("PENPLUGIN ncnn failed: again on tract")
+			_plugin_job["id"] = again
+			return
 	var data: PackedByteArray = Upscale.take(id)
 	var job := _plugin_job
 	_plugin_job = {}

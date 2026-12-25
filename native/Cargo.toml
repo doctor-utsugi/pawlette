@@ -21,6 +21,9 @@ ureq = { version = "2", default-features = false, features = ["tls"] }
 quick-xml = "0.37"
 httpdate = "1"
 
+[build-dependencies]
+cc = "1"
+
 [profile.release]
 lto = "thin"
 

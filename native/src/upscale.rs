@@ -126,6 +126,25 @@ fn run(model: &[u8], px: &[u8], l: Layout, threads: usize, shared: &Shared) -> T
         .with_input_fact(0, f32::fact([1, 3, l.tile, l.tile]).into())?
         .into_optimized()?
         .into_runnable()?;
+    let side = l.tile * l.scale;
+    Ok(tiles(px, l, threads, shared, &|input: Vec<f32>| {
+        let out = Tensor::from_shape(&[1, 3, l.tile, l.tile], &input).and_then(|t| plan.run(tvec!(t.into()))).ok()?;
+        let view = out[0].to_plain_array_view::<f32>().ok()?;
+        view.as_slice().filter(|v| v.len() == 3 * side * side).map(|v| v.to_vec())
+    }))
+}
+
+/// The same tiles through ncnn: on the GPU one at a time (it is the GPU that works), on the CPU
+/// ncnn spreads each tile over the cores itself.
+#[cfg(ncnn)]
+fn run_ncnn(param: &str, bin: Vec<u8>, px: &[u8], l: Layout, threads: usize, shared: &Shared) -> Option<Vec<u8>> {
+    let model = crate::gpu::Model::load(param, bin, threads)?;
+    Some(tiles(px, l, 1, shared, &|mut input: Vec<f32>| model.run(&mut input, l.tile, l.scale)))
+}
+
+/// The picture cut into overlapping tiles, each run through `infer` (3 planes in, 3 planes of
+/// side tile * scale out) on `threads` threads, and put together; empty if stopped or failed.
+fn tiles(px: &[u8], l: Layout, threads: usize, shared: &Shared, infer: &(dyn Fn(Vec<f32>) -> Option<Vec<f32>> + Sync)) -> Vec<u8> {
     let core = l.tile - 2 * l.overlap;
     let (across, down) = (l.w.div_ceil(core), l.h.div_ceil(core));
     shared.total.store(across * down, Ordering::Relaxed);
@@ -144,20 +163,12 @@ fn run(model: &[u8], px: &[u8], l: Layout, threads: usize, shared: &Shared) -> T
                     // A cell with nothing drawn in it stays clear, unworked.
                     let drawn = (y0..(y0 + core).min(l.h)).any(|y| (x0..(x0 + core).min(l.w)).any(|x| px[(y * l.w + x) * 4 + 3] > 0));
                     if drawn {
-                        let input = tile_input(px, &l, cx, cy);
-                        let done = Tensor::from_shape(&[1, 3, l.tile, l.tile], &input).and_then(|t| plan.run(tvec!(t.into())));
-                        let Ok(out) = done else {
+                        let Some(values) = infer(tile_input(px, &l, cx, cy)) else {
                             shared.failed.store(true, Ordering::Relaxed);
                             shared.stop.store(true, Ordering::Relaxed);
                             break;
                         };
-                        let view = out[0].to_plain_array_view::<f32>().ok();
-                        let Some(values) = view.as_ref().and_then(|v| v.as_slice()).filter(|v| v.len() == 3 * (l.tile * l.scale).pow(2)) else {
-                            shared.failed.store(true, Ordering::Relaxed);
-                            shared.stop.store(true, Ordering::Relaxed);
-                            break;
-                        };
-                        let (cw, ch, piece) = cell_output(px, &l, cx, cy, values);
+                        let (cw, ch, piece) = cell_output(px, &l, cx, cy, &values);
                         let mut whole = result.lock().unwrap();
                         for j in 0..ch {
                             let at = ((y0 * l.out + j) * ow + x0 * l.out) * 4;
@@ -170,9 +181,9 @@ fn run(model: &[u8], px: &[u8], l: Layout, threads: usize, shared: &Shared) -> T
         }
     });
     if shared.stop.load(Ordering::Relaxed) {
-        return Ok(Vec::new());
+        return Vec::new();
     }
-    Ok(result.into_inner().unwrap())
+    result.into_inner().unwrap()
 }
 
 type Job = (Arc<Shared>, JoinHandle<Vec<u8>>);
@@ -213,6 +224,48 @@ impl Upscale {
                 Vec::new()
             })
         })
+    }
+
+    /// `start` through ncnn: the model as an ncnn graph (`param`, text) and weights (`bin`), on the
+    /// GPU where Vulkan has one. 0 when this build has no ncnn or the sizes do not fit: the caller
+    /// then runs the ONNX model with `start`.
+    #[func]
+    #[allow(clippy::too_many_arguments)]
+    fn start_ncnn(param: GString, bin: PackedByteArray, rgba: PackedByteArray, width: i32, height: i32, tile: i32, overlap: i32, scale: i32, out_scale: i32, threads: i32) -> i64 {
+        #[cfg(ncnn)]
+        {
+            let l = Layout { w: width.max(0) as usize, h: height.max(0) as usize, tile: tile.max(0) as usize, overlap: overlap.max(0) as usize,
+                scale: scale.max(0) as usize, out: out_scale.max(0) as usize };
+            let px = rgba.to_vec();
+            if !l.valid(px.len()) || l.tile % 2 != 0 {
+                return 0;
+            }
+            let (param, bin) = (param.to_string(), bin.to_vec());
+            spawn(move |seen| {
+                run_ncnn(&param, bin, &px, l, threads.max(1) as usize, seen).unwrap_or_else(|| {
+                    eprintln!("PENPLUGIN ncnn failed");
+                    seen.failed.store(true, Ordering::Relaxed);
+                    Vec::new()
+                })
+            })
+        }
+        #[cfg(not(ncnn))]
+        {
+            let _ = (param, bin, rgba, width, height, tile, overlap, scale, out_scale, threads);
+            0
+        }
+    }
+
+    /// The GPU ncnn runs the models on, "cpu" without one, "" when this build has no ncnn.
+    #[func]
+    fn device() -> GString {
+        #[cfg(ncnn)]
+        {
+            let d = crate::gpu::device();
+            GString::from(if d.is_empty() { "cpu" } else { d.as_str() })
+        }
+        #[cfg(not(ncnn))]
+        GString::new()
     }
 
     /// The `flats` engine over an RGBA image, a job as `start`'s.

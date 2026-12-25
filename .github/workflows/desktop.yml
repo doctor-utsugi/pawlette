@@ -18,6 +18,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: ncnn (the image models on the GPU, through Vulkan)
+        shell: bash
+        run: |
+          curl -sSfLo ncnn.zip https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-windows-vs2022.zip
+          unzip -q ncnn.zip -d "$RUNNER_TEMP"
+          echo "NCNN_DIR=$RUNNER_TEMP/ncnn-20261020-windows-vs2022/x64" >> "$GITHUB_ENV"
       - name: Native library
         working-directory: native
         run: cargo build --release
@@ -26,6 +32,8 @@ jobs:
         run: |
           mkdir -p bin
           cp native/target/release/pawlette_core.dll bin/pawlette_core.windows.x86_64.dll
+          # ncnn's OpenMP and C++ runtime, beside the game, for systems without the VC++ redistributable
+          cp /c/Windows/System32/vcomp140.dll /c/Windows/System32/msvcp140.dll bin/
       - name: Godot and its export templates
         shell: bash
         run: |
@@ -66,6 +74,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: ncnn (the image models on the GPU, through Vulkan)
+        run: |
+          curl -sSfLo ncnn.zip https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-macos-vulkan.zip
+          mkdir -p "$RUNNER_TEMP/ncnn" && unzip -q ncnn.zip -d "$RUNNER_TEMP/ncnn"
+          echo "NCNN_DIR=$RUNNER_TEMP/ncnn" >> "$GITHUB_ENV"
       - name: Native library (universal)
         working-directory: native
         run: |
@@ -114,6 +127,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: ncnn (the image models on the GPU, through Vulkan)
+        run: |
+          curl -sSfLo ncnn.zip https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-ubuntu-2204.zip
+          unzip -q ncnn.zip -d "$RUNNER_TEMP"
+          echo "NCNN_DIR=$RUNNER_TEMP/ncnn-20261020-ubuntu-2204" >> "$GITHUB_ENV"
       - name: Native library
         working-directory: native
         run: cargo build --release
