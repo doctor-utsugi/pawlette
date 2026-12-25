@@ -1122,6 +1122,37 @@ func set_strokes(next: Array[Stroke]) -> void:
 		pose_view.apply(pose())
 
 
+## Whether flatten() can take the layer: a raster one with `least` strokes or more, all of them
+## plain strokes and fills, every one of them on its ink.
+func can_flatten(least: int) -> bool:
+	if kind != "raster" or strokes.size() < least or not cels.is_empty() or pose_view or frames_painter:
+		return false
+	if not settled() or _live or _laying or not ink.is_inside_tree() or not _area.has_area() or Vector2i(ink.size) != _area.size:
+		return false
+	for s in strokes:
+		if s is Fill:
+			if s.kept or s.tile:
+				return false
+		elif s.get_script() != Stroke:  # texts, balloons, gradients stay what they are
+			return false
+	return true
+
+
+## Its strokes swapped for one picture of what they show (`img`, the ink's area un-multiplied),
+## nothing repainted: what was drawn and erased again is not kept, nor saved.
+func flatten(img: Image) -> void:
+	var f := Fill.new()
+	f.setup_flat(img, Vector2(_area.position))
+	_drop_snaps()
+	drop_sharp()
+	for s in strokes:
+		if s is Fill:
+			s.release_texture()
+	var next: Array[Stroke] = [f]
+	strokes = next
+	index.rebuild(strokes)
+
+
 ## Whether shift can take the layer: not an animated, pose or frames one, nor one with a repaint
 ## under way.
 func can_shift() -> bool:

@@ -1591,6 +1591,28 @@ var _save_again := false  # a change came while it was writing: another save aft
 
 ## The timer's draft: the drawing packed here (fast: fills keep their PNG), written on a worker
 ## thread, so drawing never waits for the file (five seconds on the tablet for a heavy drawing).
+## The background save flattens a layer only past this many strokes: each one is a PNG of it.
+const FLATTEN_WHILE_DRAWING := 32
+
+
+## The page's raster layers of `least` strokes or more saved as the picture they show, not as every
+## stroke ever drawn on them (what was erased stayed in the file, and a repaint laid it all again).
+func _flatten_layers(least: int) -> void:
+	for l in layers:
+		if not l.can_flatten(least):
+			continue
+		var img := l.ink.get_texture().get_image()
+		if img == null:
+			continue
+		if img.get_format() != Image.FORMAT_RGBA8:
+			img.convert(Image.FORMAT_RGBA8)
+		var w := img.get_width()
+		var h := img.get_height()
+		var before := l.strokes.size()
+		l.flatten(Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, Ops.unpremultiply_page(img.get_data(), w, h, 0, 0, w, h)))
+		print("PENFLAT layer=%s strokes=%d size=%dx%d" % [l.title, before, w, h])
+
+
 func _autosave_in_background() -> void:
 	save_in = -1.0
 	if no_drawing:
@@ -1600,6 +1622,11 @@ func _autosave_in_background() -> void:
 		return
 	if doc_path == "":
 		doc_path = _new_doc_path()
+	_flatten_layers(FLATTEN_WHILE_DRAWING)
+	for l in layers:  # a flattened layer's PNG still being encoded: packed once it is, not waited for here
+		if l.strokes.size() == 1 and l.strokes[0] is Fill and not l.strokes[0].png_ready():
+			save_in = 0.2
+			return
 	_sync_page()
 	var t0 := Time.get_ticks_usec()
 	var job: Variant = Document.pack_pages(doc_pages)
@@ -1668,6 +1695,7 @@ func _save_file() -> bool:
 
 func _write_drawing(to: String, kind: String) -> Error:
 	var t0 := Time.get_ticks_usec()
+	_flatten_layers(2)
 	_sync_page()
 	var err := Document.save_pages(to, doc_pages)
 	_point_at(doc_path)
@@ -15695,6 +15723,7 @@ func _revert_to_saved(path := "", after := Callable()) -> void:
 
 ## CSP's Save duplicate: the drawing as it is now, kept as another drawing beside it.
 func _save_duplicate() -> void:
+	_flatten_layers(2)
 	_sync_page()
 	var stem := doc_path.get_file().get_basename()
 	var dir := doc_path.get_base_dir() if doc_path != "" else _save_dir()

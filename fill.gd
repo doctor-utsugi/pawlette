@@ -5,7 +5,18 @@ extends Stroke
 ## It is a Stroke only so that it sits in the layer's one ordered list with
 ## the strokes, and undoes, saves and repaints with them.
 
-var image: Image
+var image: Image:
+	get:
+		if _image == null and not _png.is_empty():  # a layer's flattened picture: kept as PNG only
+			_image = Image.new()
+			_image.load_png_from_buffer(_png)
+		return _image
+	set(v):
+		_image = v
+var _image: Image
+var _flat := false  # a layer's strokes flattened: its picture let go once encoded, the PNG kept
+var _png_task := -1
+var _png_job := {}
 ## Made from the image when drawn; let go while the fill is off every layer
 ## (kept for undo only), so history holds no copies in video memory.
 var texture: Texture2D:
@@ -31,7 +42,18 @@ var tile := false
 var _png := PackedByteArray()  # the image as PNG, made once for saving (a fill's image never changes after setup)
 
 
+## Whether png() returns without waiting for its encode.
+func png_ready() -> bool:
+	return _png_task < 0 or WorkerThreadPool.is_task_completed(_png_task)
+
+
 func png() -> PackedByteArray:
+	if _png_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_png_task)
+		_png_task = -1
+		_png = _png_job["png"]
+		if _flat:
+			_image = null  # the layer's ink has it: made again from the PNG if it is ever painted
 	if _png.is_empty():
 		_png = image.save_png_to_buffer()
 	return _png
@@ -45,6 +67,20 @@ func setup(img: Image, at: Vector2) -> void:
 	# Its corners as its "samples": they give it bounds for repaints.
 	add_sample(at, 1.0)
 	add_sample(at + Vector2(img.get_size()), 1.0)
+
+
+## A layer's strokes as one picture of what they show, `img` already on its ink: no texture made,
+## and the PNG encoded on a worker.
+func setup_flat(img: Image, at: Vector2) -> void:
+	_image = img
+	_png = PackedByteArray()
+	_flat = true
+	origin = at
+	add_sample(at, 1.0)
+	add_sample(at + Vector2(img.get_size()), 1.0)
+	var job := {}
+	_png_job = job
+	_png_task = WorkerThreadPool.add_task(func() -> void: job["png"] = img.save_png_to_buffer())
 
 
 ## A picture kept whole (an image layer's item), laid by `xform`.
