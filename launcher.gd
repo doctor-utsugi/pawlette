@@ -14,6 +14,7 @@ const TRACK := Color("#dedad2")
 const ACCENT := Color("#3d6cf0")
 
 var bar: ProgressBar
+var _step: Label  # what is loading now, under the bar
 var preview: Texture2D  # the loader editor's picture, in place of the week's
 var _font: Font = load("res://fonts/Inter.ttf")
 
@@ -42,9 +43,20 @@ func _ready() -> void:
 	bar.position = Vector2(32, 406)
 	bar.size = Vector2(276, 4)
 	add_child(bar)
-	_label("Loading...", Rect2(32, 418, 130, 18), 12, DIM)
+	_step = _label("Loading...", Rect2(32, 418, 140, 18), 12, DIM)
+	_step.clip_text = true
 	_label("pawlette.art", Rect2(178, 418, 130, 18), 12, DIM).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_art()
+
+
+## The bar at `value` (0..1, never back) with what is loading under it. `draw`: put it on
+## screen now, for steps taken while the app builds itself in one go and no frame comes.
+func step(text: String, value: float, draw := false) -> void:
+	bar.value = maxf(bar.value, value)
+	if text != "":
+		_step.text = text
+	if draw:
+		RenderingServer.force_draw()
 
 
 func _art() -> void:

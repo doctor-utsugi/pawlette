@@ -29,17 +29,20 @@ func _ready() -> void:
 		for i in 2:  # on screen before the app's long load starts
 			await RenderingServer.frame_post_draw
 		shown = Time.get_ticks_msec()
-		launcher.bar.value = 0.35
+		launcher.step("Loading the app", 0.05)
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 	else:
 		await get_tree().process_frame  # the root takes no children while it is being set up
 	var main: Node = (await _load_main(launcher)).instantiate()
 	main.session.tracking = false  # the launch window is not the one to remember
+	if launcher:
+		main.startup_step = launcher.step  # its _ready says each part as it goes (main's _ready_mark)
 	get_tree().root.add_child(main)
+	main.startup_step = Callable()
 	if launcher:
 		var left := (MIN_SHOWN_MS if not OS.has_feature("mobile") else 0) - (Time.get_ticks_msec() - shown)
-		launcher.bar.value = 0.8
+		launcher.step("Ready", 0.98)
 		if left > 0:
 			create_tween().tween_property(launcher.bar, "value", 1.0, left / 1000.0)
 			await get_tree().create_timer(left / 1000.0).timeout
@@ -59,7 +62,7 @@ func _load_main(launcher: Launcher) -> PackedScene:
 		return load(PATH)
 	var progress := []
 	while ResourceLoader.load_threaded_get_status(PATH, progress) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		launcher.bar.value = 0.35 + 0.45 * float(progress[0]) if not progress.is_empty() else 0.35
+		launcher.step("Loading the app", 0.05 + 0.33 * float(progress[0]) if not progress.is_empty() else 0.05)
 		await get_tree().process_frame
 	var scene := ResourceLoader.load_threaded_get(PATH) as PackedScene
 	return scene if scene else load(PATH)
