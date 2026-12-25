@@ -834,11 +834,20 @@ func _remote_card(box: VBoxContainer) -> void:
 
 
 ## A row opening the page where one bar's buttons are picked and put in order.
-## Compact layout: each part of the compact interface shown or put away, and where it goes.
+## Compact layout: each part of the compact interface shown or put away, and where it goes,
+## with the screen in small on top showing where the choices put each part.
 func _compact_page(page: String) -> void:
-	var box := _card(page, "Parts")
+	var box := _card(page, "Preview")
+	var preview := _LayoutPreview.new()
+	preview.settings = settings
+	preview.ui_scale = ui_scale
+	var holder := HBoxContainer.new()
+	holder.add_child(preview)
+	_line(box, holder)
+	box = _card(page, "Parts")
 	for part: Array in [["layers", "Layers", "Put away: the layer menu still opens them"], ["size", "Size slider", ""],
-			["opacity", "Opacity slider", ""], ["options", "Tool options", "The tool in use's own buttons, beside undo and redo"]]:
+			["opacity", "Opacity slider", ""], ["options", "Tool options", "The tool in use's own buttons: move, eyedropper, close…"],
+			["fast", "Fast palette", "The colours collected off the picture, after the main buttons when it fits"]]:
 		var b := SwitchButton.of(not part[0] in settings.get_value("interface", "compact_hide"),
 				(Vector2(42, 24) if _desktop else Vector2(54, 32)) * ui_scale)
 		b.set_meta("ui_name", "Set_compact_show_" + part[0])
@@ -849,11 +858,21 @@ func _compact_page(page: String) -> void:
 				hide.append(part[0])
 			settings.set_value("interface", "compact_hide", hide))
 		_row(box, part[1], part[2]).add_child(b)
-	box = _card(page, "Where")
-	_choice(box, "Main buttons", "interface", "compact_main_at", ["top_left", "top_right", "bottom_left"],
+	box = _card(page, "Main buttons")
+	_choice(box, "Where", "interface", "compact_main_at", ["top_left", "top_right", "bottom_left"],
 			["Top left", "Top right", "Bottom left"], "Undo, redo, paste and your round buttons")
-	_choice(box, "Tool options", "interface", "compact_options_at", ["beside", "top_centre"], ["Beside them", "Top centre"])
-	_choice(box, "Size and opacity", "interface", "compact_sliders_at", ["bottom", "top"], ["Bottom", "Top"])
+	_toggle(box, "Undo and redo in their own pill", "interface", "compact_undo_apart",
+			"At the bottom left, where the hand that is not drawing finds them")
+	box = _card(page, "Tool options and sliders")
+	_choice(box, "Tool options", "interface", "compact_options_at", ["beside", "top_centre", "under_tools"],
+			["Beside the main buttons", "Top centre", "Under the tools"])
+	_choice(box, "Size and opacity", "interface", "compact_sliders_at", ["bottom", "top", "beside_tools"],
+			["Bottom", "Top", "Beside the tools"])
+	box = _card(page, "Layers")
+	_choice(box, "Side", "interface", "compact_layers_side", ["left", "right"], ["Left", "Right"],
+			"The tools take the other side")
+	_choice(box, "Thumbnails", "interface", "compact_layers_thumbs", ["small", "medium", "large"], ["Small", "Medium", "Large"])
+	_toggle(box, "Drawer", "interface", "compact_layers_drawer", "Opens wide when you pull the tab. Off: the column only, with its thumbnails")
 	box = _card(page, "Buttons")
 	_bar_page(box, BARS[0])
 	_bar_page(box, BARS[1])
@@ -861,7 +880,8 @@ func _compact_page(page: String) -> void:
 	_action(box, "Arrange on the screen", func() -> void: arrange_compact.emit(), "Compact_arrange", "",
 			"Drag the parts where you want them, over your drawing")
 	_action(box, "Back to the defaults", func() -> void:
-		for key in ["compact_hide", "compact_main_at", "compact_options_at", "compact_sliders_at", "compact_spots"]:
+		for key in ["compact_hide", "compact_main_at", "compact_undo_apart", "compact_options_at", "compact_sliders_at",
+				"compact_layers_side", "compact_layers_thumbs", "compact_layers_drawer", "compact_spots"]:
 			settings.set_value("interface", key, (Settings.DEFAULTS["interface"][key] as Variant).duplicate() \
 					if Settings.DEFAULTS["interface"][key] is Array or Settings.DEFAULTS["interface"][key] is Dictionary \
 					else Settings.DEFAULTS["interface"][key])
@@ -908,3 +928,156 @@ class _Swatch:
 		draw_rect(Rect2(Vector2(6, 6) * s, Vector2(size.x * 0.45, 14 * s)), colors["accent"])
 		draw_rect(Rect2(Vector2(6 * s, 24 * s), Vector2(size.x - 12 * s, 8 * s)), colors["inset"])
 		draw_string(get_theme_default_font(), Vector2(6 * s, size.y - 8 * s), label, HORIZONTAL_ALIGNMENT_LEFT, size.x - 12 * s, roundi(13 * s), colors["text"])
+
+
+## Compact layout's preview: the window in small, each part where the settings put it (laid out
+## as CompactShell does, in rough sizes); a part put away shows faint.
+class _LayoutPreview:
+	extends Control
+
+	var settings: Settings
+	var ui_scale := 1.0
+	var _k := 1.0  # preview px per dp
+	var _at := Vector2.ZERO
+
+	func _ready() -> void:
+		custom_minimum_size.y = 210 * ui_scale
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		settings.changed.connect(_on_changed)
+		resized.connect(queue_redraw)
+
+	func _on_changed(section: String, _key: String) -> void:
+		if section == "interface":
+			queue_redraw()
+
+	func _v(key: String) -> Variant:
+		return settings.get_value("interface", key)
+
+	func _draw() -> void:
+		var screen := get_viewport_rect().size / ui_scale  # dp
+		var room := size - Vector2(8, 8) * ui_scale
+		_k = minf(room.x / screen.x, room.y / screen.y)
+		_at = ((size - screen * _k) * 0.5).round()
+		var whole := Rect2(_at, screen * _k)
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(UiTheme.TEXT, 0.16)
+		back.set_corner_radius_all(roundi(8 * ui_scale))
+		draw_style_box(back, whole)
+		var W := screen.x
+		var H := screen.y
+		var m := 12.0
+		var hide: Array = _v("compact_hide")
+		var tools_right: bool = _v("compact_layers_side") == "left"
+		var apart: bool = _v("compact_undo_apart")
+		var opts_at: String = _v("compact_options_at")
+		var sl_at: String = _v("compact_sliders_at")
+		var main_at: String = _v("compact_main_at")
+		var parts := {}  # name -> Rect2 in dp
+		var menu := Rect2(W - 56 - m, m, 56, 56)
+		var mode := Rect2(m, H - 48 - m, 48, 48)
+		var foot_from := mode.end.x + m
+		var foot_x := foot_from
+		var foot_y := H - m
+		if apart:
+			parts["undo"] = Rect2(foot_x, H - 56 - m, 100, 56)
+			foot_x = parts["undo"].end.x + m
+			foot_y = parts["undo"].position.y
+		var opts_w := 120.0
+		var main_w := 8.0 + (52.0 if apart else 148.0) + (opts_w if opts_at == "beside" else 0.0) \
+				+ 52.0 * (_v("compact_buttons") as Array).size()
+		match main_at:
+			"top_right":
+				parts["main"] = Rect2(menu.position.x - main_w - m, m, main_w, 56)
+			"bottom_left":
+				parts["main"] = Rect2(foot_x, H - 56 - m, main_w, 56)
+				foot_x = parts["main"].end.x + m
+				foot_y = minf(foot_y, H - 56 - m)
+			_:
+				parts["main"] = Rect2(m, m, main_w, 56)
+		var top := m + 56 + m
+		var foot := H - m if tools_right else mode.position.y - m
+		var under := opts_at == "under_tools"
+		var under_h := 56.0 + m if under else 0.0
+		var tools_h := minf((_v("compact_tools") as Array).size() * 48.0 + 150.0, foot - top - under_h)
+		var tools := Rect2(W - 64 - m if tools_right else m, 0, 64, tools_h)
+		tools.position.y = clampf((H - tools_h - under_h) * 0.5 - m * 2.0, top, foot - under_h - tools_h)
+		parts["tools"] = tools
+		if opts_at == "top_centre":
+			parts["options"] = Rect2((W - opts_w) * 0.5, m, opts_w, 56)
+		elif under:
+			parts["options"] = Rect2(W - opts_w - m if tools_right else m, tools.end.y + m, opts_w, 56)
+		var inner := tools.position.x - m if tools_right else tools.end.x + m
+		var thumb: float = {"small": 44.0, "medium": 56.0, "large": 72.0}.get(_v("compact_layers_thumbs"), 56.0)
+		var col := Rect2(0, top, thumb + 24.0, minf(H - top - 48 - m * 3.0, 760.0))
+		col.position.x = m if tools_right else W - col.size.x - m
+		parts["layers"] = col
+		var col_room := col.size.x + m + 14.0 if not "layers" in hide else m
+		var size_r := Rect2()
+		var opacity_r := Rect2()
+		if sl_at == "beside_tools":
+			var low_end := foot if tools_right else minf(H - m, foot_y - m)
+			var long := minf(340.0, low_end - top)
+			var x := inner - 104.0 if tools_right else inner
+			var y := clampf(tools.get_center().y - long * 0.5, top, low_end - long)
+			size_r = Rect2(x, y, 48, long)
+			opacity_r = Rect2(x + 56, y, 48, long)
+			inner = x - m if tools_right else x + 104.0 + m
+		var lo := col_room if tools_right else inner
+		var hi := inner if tools_right else W - col_room
+		var low := H - m
+		if foot_x > foot_from:
+			low = foot_y - m
+		if sl_at == "top":
+			var x0 := lo + (hi - lo - 704.0) * 0.5
+			size_r = Rect2(x0, top, 340, 48)
+			opacity_r = Rect2(x0 + 364, top, 340, 48)
+			top += 48 + m
+		elif sl_at != "beside_tools":
+			var from := maxf(lo, foot_x) if foot_x > foot_from else lo
+			var x0 := from + (hi - from - 704.0) * 0.5
+			size_r = Rect2(x0, H - 48 - m, 340, 48)
+			opacity_r = Rect2(x0 + 364, H - 48 - m, 340, 48)
+			low = minf(low, H - 48 - m * 2.0)
+		var spots: Dictionary = _v("compact_spots")
+		for part: String in spots:
+			if not (spots[part] is Array) or spots[part].size() < 2:
+				continue
+			var to := Vector2(float(spots[part][0]) * W, float(spots[part][1]) * H)
+			if part == "sliders":
+				var both := size_r.merge(opacity_r)
+				to = to.clamp(Vector2.ZERO, (screen - both.size).max(Vector2.ZERO))
+				size_r.position += to - both.position
+				opacity_r.position += to - both.position
+			elif parts.has(part):
+				parts[part].position = to.clamp(Vector2.ZERO, (screen - parts[part].size).max(Vector2.ZERO))
+		var paper := Rect2(lo, top, hi - lo, low - top).grow(-8)
+		var page_h := paper.size.y
+		var page_w := minf(page_h * 0.72, paper.size.x)
+		page_h = page_w / 0.72
+		draw_rect(_map(Rect2(paper.get_center() - Vector2(page_w, page_h) * 0.5, Vector2(page_w, page_h))), Color(0.96, 0.95, 0.92))
+		var fast_end: float = parts["main"].position.x if main_at == "top_right" else menu.position.x
+		parts["fast"] = Rect2(fast_end - 150 - 8, m, 150, 48)
+		_part(menu, false)
+		_part(mode, false, 24.0)
+		for part: String in parts:
+			_part(parts[part], part in hide)
+		_part(size_r, "size" in hide, 24.0)
+		_part(opacity_r, "opacity" in hide, 24.0)
+		if not "layers" in hide and _v("compact_layers_drawer"):  # the drawer's tab on the column's page side
+			var tab := Rect2(col.end.x if tools_right else col.position.x - 14, col.get_center().y - 32, 14, 64)
+			_part(tab, false, 4.0)
+
+	func _map(r: Rect2) -> Rect2:
+		return Rect2(_at + r.position * _k, r.size * _k)
+
+	func _part(r: Rect2, faint: bool, round := 10.0) -> void:
+		if not r.has_area():
+			return
+		var on := _map(r)
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(UiTheme.PANEL, 0.28 if faint else 1.0)
+		box.border_color = Color(UiTheme.EDGE, 0.28 if faint else 0.9)
+		box.set_border_width_all(1)
+		box.set_corner_radius_all(roundi(minf(round * _k, minf(on.size.x, on.size.y) * 0.5)))
+		draw_style_box(box, on)

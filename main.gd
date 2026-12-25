@@ -103,6 +103,7 @@ var opacity_slider: ValueSlider
 var fast_on := false  # the Fast palette is collecting: every pick on the page adds its colour
 var fast_colors: Array[Color] = []
 var fast_bar: PanelContainer  # FastPalette, built when first wanted
+var _fast_away := false  # out, but put away by Settings > Compact layout: back when the setting or the studio lets it
 var _fast_sucking := false  # the pen is down on a pick the Fast palette will take
 var _fast_before := Color.BLACK  # the colour in use as that pick began
 const FastPalette := preload("res://fast_palette.gd")
@@ -3851,6 +3852,15 @@ func _layout() -> void:
 		_layout_docked(size)
 	if posing:
 		_layout_pose()
+	if fast_bar:
+		var away: bool = compact != null and compact.visible and "fast" in settings.get_value("interface", "compact_hide")
+		if away and fast_bar.visible:
+			fast_bar.visible = false
+			_fast_away = true
+		elif not away and _fast_away:
+			_fast_away = false
+			fast_bar.visible = true
+			fast_bar.refresh(canvas_rect)
 	if fast_bar and fast_bar.visible:
 		fast_bar.place(canvas_rect)
 	if no_drawing_view:
@@ -13531,8 +13541,18 @@ func _on_setting_changed(section: String, key: String) -> void:
 				compact.refresh_tools()
 				_layout()
 		["interface", "compact_hide"], ["interface", "compact_main_at"], ["interface", "compact_options_at"], \
-				["interface", "compact_sliders_at"], ["interface", "compact_spots"]:
+				["interface", "compact_sliders_at"], ["interface", "compact_spots"], ["interface", "compact_layers_side"]:
 			if compact:
+				_layout()
+				_report_buttons.call_deferred()
+		["interface", "compact_layers_thumbs"], ["interface", "compact_layers_drawer"]:
+			if compact:
+				compact.refresh_state()
+				_layout()
+				_report_buttons.call_deferred()
+		["interface", "compact_undo_apart"]:
+			if compact:
+				compact.refresh_buttons()
 				_layout()
 				_report_buttons.call_deferred()
 		["interface", "remote"]:
@@ -17396,10 +17416,9 @@ func _pose_finger(kind: int, id: int, p: Vector2) -> void:
 func _layout_pose() -> void:
 	var room := canvas_rect
 	var gap := 8.0 * ui_scale
-	if compact and compact.visible:  # between its pills and its layer column
+	if compact and compact.visible:  # the work area, between its pills and its layer column
 		var top := maxf(room.position.y, compact.top_right.get_global_rect().end.y + gap)
-		var bottom := minf(room.end.y, compact.bottom.get_global_rect().position.y - gap)
-		room = Rect2(room.position.x, top, compact.layer_col.get_global_rect().position.x - gap - room.position.x, bottom - top)
+		room = Rect2(room.position.x, top, room.size.x - gap, room.end.y - gap - top)
 		pose_shell.layout(room)
 		return
 	canvas_rect = pose_shell.layout(room)
@@ -26487,6 +26506,9 @@ func _toggle_fast_palette() -> void:
 
 
 func _start_fast_palette() -> void:
+	if compact and compact.visible and "fast" in settings.get_value("interface", "compact_hide"):
+		_hint("The Fast palette is put away: Settings > Toolbars > Compact layout brings it back")
+		return
 	_set_selected(null)  # a colour picked must not recolour the selection
 	eyedrop_armed = false
 	if eyedrop_button:
@@ -26535,6 +26557,7 @@ func _ensure_fast_bar() -> void:
 func _fast_loaded() -> void:
 	fast_on = false
 	if fast_colors.is_empty():
+		_fast_away = false
 		if fast_bar:
 			fast_bar.visible = false
 		return
@@ -26557,6 +26580,7 @@ func _fast_off() -> void:
 
 func _fast_close() -> void:
 	_fast_off()
+	_fast_away = false
 	if fast_bar:
 		fast_bar.visible = false
 
@@ -26875,13 +26899,13 @@ func _layout_compact(size: Vector2) -> void:
 	rail.visible = tool_drawer_open
 	if tool_drawer_open:
 		var box: Control = rail_scroll.get_child(0)
-		var room := compact.bottom.position.y - m - work.position.y  # down to the size and opacity sliders, not over them
+		var room := work.size.y  # down to the size and opacity sliders, not over them
 		box.custom_minimum_size.x = COMPACT_DRAWER_W * ui_scale  # its own width: the studio column's fit may have left it narrow
 		box.custom_minimum_size.y = room if brush_box.visible else 0.0  # the brush list grows into the drawer's height
 		var widest := box.get_combined_minimum_size().x
 		rail_scroll.custom_minimum_size = Vector2(widest, minf(box.get_combined_minimum_size().y, room))
 		rail.reset_size()
-		rail.position = Vector2(compact.tool_pill.position.x + compact.tool_pill.size.x * compact.tool_pill.scale.x + m, work.position.y)
+		rail.position = Vector2(compact.drawer_x(rail.size.x), work.position.y)
 	# The layers drawer, and the menu: the layer dock's place at the right.
 	var sheet_w := maxf(layer_panel.get_combined_minimum_size().x, menu_panel.get_combined_minimum_size().x)
 	UiTheme.sheet_rect = Rect2(size.x - sheet_w, 0, sheet_w, size.y)
