@@ -11042,7 +11042,7 @@ func _delete_layer() -> void:
 	var k := layers.find(current)
 	for l in gone:  # a folder goes with everything in it
 		layers.erase(l)
-		l.detach()
+		l.detach(true)
 	current = layers[clampi(k - gone.size(), 0, layers.size() - 1)]
 	_set_selected(null)
 	_drop_frame_tool(had_frames)
@@ -11068,7 +11068,7 @@ func _delete_layers_where(hidden: bool) -> void:
 			gone.append(l)  # what is inside a hidden folder goes with it
 	for l in gone:
 		layers.erase(l)
-		l.detach()
+		l.detach(true)
 	if not current in layers:
 		current = layers[-1]
 	_set_selected(null)
@@ -11202,7 +11202,7 @@ func _merge_visible() -> void:
 	var at := layers.find(shown[0])
 	for l: Layer in shown:
 		layers.erase(l)
-		l.detach()
+		l.detach(true)
 	var merged := _make_layer("Merged", "raster")
 	var fill := Fill.new()
 	fill.setup(img, Vector2.ZERO)
@@ -15863,7 +15863,7 @@ func _merge_down() -> void:
 	merged.append_array(current.strokes)
 	below.set_strokes(merged)
 	layers.remove_at(k)
-	current.detach()
+	current.detach(true)
 	current = below
 	_restack()
 	_refresh_layers()
@@ -15886,7 +15886,7 @@ func _merge_picked() -> void:
 	for l: Layer in into:
 		merged.append_array(l.strokes)
 		layers.erase(l)
-		l.detach()
+		l.detach(true)
 	target.set_strokes(merged)
 	current = target
 	picked_layers.clear()

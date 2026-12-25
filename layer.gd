@@ -71,10 +71,17 @@ var _sharp_back_wait := -1  # frames since its painting went out; -1: none under
 var _sharp_back_xform := Transform2D.IDENTITY  # the view the back image is painted for
 var _sharp_pending := Rect2()  # a part to repaint on the sharp image once its translucent strokes' bakes are ready
 var _full := false  # a repaint of the whole layer is waiting on bakes
+var _veiled := false  # back from history and painted again: hidden until done, not shown stroke by stroke
+var _veil_frames := 0
+const VEIL_MOST := 240  # frames: a repaint stuck that long shows what it has rather than nothing
+
+
+func _show_sprite() -> void:
+	sprite.visible = visible and shown_by_folders and kind != "folder" and not _veiled
 var visible := true:
 	set(v):
 		visible = v
-		sprite.visible = v and shown_by_folders and kind != "folder"
+		_show_sprite()
 var opacity := 1.0:
 	set(v):
 		opacity = clampf(v, 0.0, 1.0)
@@ -205,7 +212,7 @@ var group_blend := false
 var shown_by_folders := true:
 	set(v):
 		shown_by_folders = v
-		sprite.visible = visible and v and kind != "folder"
+		_show_sprite()
 ## CSP EX's keyframes on a layer: frame -> {"x", "y" (px moved), "scale",
 ## "turn" (radians, round the page's middle), "opacity"}; between keys the
 ## layer glides (see main.gd's _key_at).
@@ -385,6 +392,9 @@ func attach(host: Node, page: Node) -> void:
 		mask.attach_hidden(host)  # detach took it out with the layer
 	if sprite.get_parent() == null:
 		page.add_child(sprite)
+	_veiled = not strokes.is_empty()
+	_veil_frames = 0
+	_show_sprite()
 	await RenderingServer.frame_post_draw
 	repaint()
 
@@ -538,7 +548,16 @@ func is_parked() -> bool:
 var _parked := false
 
 
-func detach() -> void:
+## `keep_pixels`: its pixels kept, compressed, so undo puts it back as it was instead of laying
+## its strokes again (a layer's whole history, what was erased included, shown as it went down).
+func detach(keep_pixels := false) -> void:
+	if keep_pixels and _cached.is_empty():
+		var c := pixels_for_cache()
+		if not c.is_empty():
+			var raw: PackedByteArray = c["bytes"]
+			c["size"] = raw.size()
+			c["bytes"] = raw.compress(FileAccess.COMPRESSION_ZSTD)
+			_cached = c
 	_parked = false
 	_drop_snaps()
 	_drop_rest()
@@ -790,6 +809,11 @@ func mark_dirty(s: Stroke) -> void:
 ## frame while a translucent stroke there has no bake yet, rather than draw
 ## out of order.
 func flush() -> void:
+	if _veiled:
+		_veil_frames += 1
+		if settled() or _veil_frames > VEIL_MOST:
+			_veiled = false
+			_show_sprite()
 	# Told in the frame the stroke goes down, so the wet layer goes in that same frame: a frame
 	# later both showed (darker), a frame earlier neither (a blink).
 	if _laying and (painter.lays_now(_laying) or not painter.is_busy()):
@@ -1526,7 +1550,7 @@ func update_sharp() -> void:
 		print("PENSHARP ms=%d first" % (Time.get_ticks_msec() - _sharp_began))
 		sharp_painter.sliced = false
 		sharp_sprite.transform = _sharp_xform.affine_inverse()
-		sharp_sprite.visible = true
+		sharp_sprite.visible = not _veiled
 		_sharp_show()
 
 
@@ -2009,7 +2033,8 @@ func pixels_for_cache() -> Dictionary:
 func _put_cached(c: Dictionary) -> bool:
 	if not _snap_capable() or Vector2i(c["w"], c["h"]) != Vector2i(ink.size):
 		return false
-	var img := Image.create_from_data(c["w"], c["h"], false, Image.FORMAT_RGBA8, c["bytes"])
+	var bytes: PackedByteArray = c["bytes"] if not c.has("size") else PackedByteArray(c["bytes"]).decompress(c["size"], FileAccess.COMPRESSION_ZSTD)
+	var img := Image.create_from_data(c["w"], c["h"], false, Image.FORMAT_RGBA8, bytes)
 	painter.clear()
 	region.cancel()
 	if not region.put_back(Rect2(_area), ImageTexture.create_from_image(img)):
