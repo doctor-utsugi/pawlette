@@ -410,8 +410,10 @@ func _opts() -> Array:
 			o.append(["The layer whose lines the colouring brush keeps inside", "layers", "C_colour_lines", main._pick_colour_lines, -1,
 					"Lines: " + main.colour_lines_name()])
 		if main.current.kind == "raster":
-			o.append(["Lock transparency: paint only where the layer already has paint", "lock", "C_alpha_lock",
-					main._toggle_alpha_lock, int(main.current.alpha_lock), "Keep to paint"])
+			var keep: String = main.paint_keep()
+			o.append(["Where the paint may land: anywhere, only on paint already there, or inside the area the stroke starts in",
+					"lock", "C_alpha_lock", main._pick_paint_keep, int(keep != "anywhere"),
+					{"anywhere": "Paint anywhere", "on_paint": "Only on paint", "area": "Inside the area"}[keep]])
 	elif tl == main.Tool.FILL:
 		for k in [["Bucket", "paint-bucket", "bucket"], ["Enclose and fill", "square-dashed-mouse-pointer", "enclose"],
 				["Paint the gaps left unpainted", "brush", "unpainted"], ["Lasso fill", "lasso", "lasso"]]:

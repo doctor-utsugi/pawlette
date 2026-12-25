@@ -28229,6 +28229,27 @@ func _toggle_alpha_lock() -> void:
 	_log_op("alpha_lock")
 
 
+## Where the pen's paint may land on a raster layer: "anywhere", "on_paint" (the layer's locked
+## transparency) or "area" (the brush's stay inside the area: the area the stroke starts in).
+func paint_keep() -> String:
+	if current and current.alpha_lock:
+		return "on_paint"
+	return "area" if pen_paint.anti_overflow else "anywhere"
+
+
+## The three ways listed (compact's option bar): the layer's lock and the brush's setting kept apart.
+func _pick_paint_keep() -> void:
+	PickPanel.of(self, "Where the paint lands", ["anywhere", "on_paint", "area"],
+			["Anywhere", "Only on paint already there (lock transparency)", "Inside the area where the stroke starts (it can start on empty space)"],
+			paint_keep(), func(v: String) -> void:
+		if current.alpha_lock != (v == "on_paint"):
+			_toggle_alpha_lock()
+		pen_paint.anti_overflow = v == "area"
+		_keep_brush_edits()  # the brush keeps it, as its settings' switch does
+		_refresh_alpha_lock_button()
+		print("PENPAINTKEEP %s" % v))
+
+
 ## Shown with the pen on a raster layer, where the lock takes effect, and pressed as the layer has it.
 func _refresh_alpha_lock_button() -> void:
 	if alpha_lock_button and current:
