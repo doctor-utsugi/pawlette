@@ -1097,8 +1097,15 @@ func _ready_mark(part: String) -> void:
 	if _ready_t > 0:
 		print("PENSTART part=%s ms=%.1f" % [part, (now - _ready_t) / 1000.0])
 	_ready_t = now
-	if startup_step.is_valid() and READY_PARTS.has(part):
-		startup_step.call(READY_PARTS[part][1], READY_PARTS[part][0], true)
+	if READY_PARTS.has(part):
+		_startup_step(READY_PARTS[part][1], READY_PARTS[part][0])
+
+
+## The launch bar moved on. Drawn at once only while no layer exists: a frame forced while the
+## layers are put back from PixelCache left them blank on the tablet (the drawing opened empty).
+func _startup_step(text: String, value: float) -> void:
+	if startup_step.is_valid():
+		startup_step.call(text, value, layers.is_empty())
 
 
 const SUPPORT_EVERY := 20  # launches between the desktop's asks for support
@@ -1335,8 +1342,7 @@ func _load_document(path: String) -> bool:
 	_discarded_path = ""
 	var draft := Drafts.has(path)
 	var doc := Document.load(Drafts.of(path) if draft else path)
-	if startup_step.is_valid():
-		startup_step.call("Opening the layers", 0.70, true)
+	_startup_step("Opening the layers", 0.70)
 	if draft and doc.is_empty():  # a broken draft is set aside, the saved file opens
 		DirAccess.rename_absolute(Drafts.of(path), Drafts.of(path) + ".unreadable")
 		draft = false
@@ -1429,8 +1435,7 @@ func _make_page_layers(doc: Dictionary) -> void:
 	var page := maxi(doc_pages.find(doc), 0)
 	var count: int = doc["layers"].size()
 	for saved in doc["layers"]:
-		if startup_step.is_valid():  # the launch bar's last stretch, a layer at a time
-			startup_step.call("Layer %d of %d" % [layers.size() + 1, count], 0.70 + 0.25 * layers.size() / maxf(count, 1.0), true)
+		_startup_step("Layer %d of %d" % [layers.size() + 1, count], 0.70 + 0.25 * layers.size() / maxf(count, 1.0))  # the launch bar's last stretch
 		var layer := _layer_from_saved(saved)
 		layer.use_cached(PixelCache.read(doc_path, page, layers.size(), layer.uid))
 		_insert_layer(layer, layers.size())
