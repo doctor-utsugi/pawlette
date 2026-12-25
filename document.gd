@@ -57,6 +57,23 @@ static func thumbnail_of(path: String) -> String:
 	return path.get_basename() + ".png" if in_gallery(path) or in_place(path) else "user://thumbs/%08x.png" % path.hash()
 
 
+## Whether the picture at `path` may be written as a thumbnail: none there yet, or one of ours
+## (THUMB_HIGH px high). A PNG of any other height beside a drawing is the user's (an export
+## named as the drawing): never overwritten nor deleted with it.
+static func is_own_thumbnail(path: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return true
+	var head := f.get_buffer(24)
+	if head.size() < 24 or head.slice(1, 4).get_string_from_ascii() != "PNG":
+		return false
+	head.reverse()  # the height: big-endian bytes 20..23
+	return head.decode_u32(0) == THUMB_HIGH
+
+
+const THUMB_HIGH := 300  # a drawing's thumbnail height
+
+
 ## The page at screen size, for the slideshow: the thumbnail is too small to fill a screen.
 static func preview_of(path: String) -> String:
 	return OS.get_cache_dir().path_join("previews/%08x.webp" % path.hash())
@@ -145,7 +162,7 @@ static func _save_can(path: String, doc: Dictionary, manifest: Dictionary) -> Er
 		return err
 	var parts := [["mimetype", CAN_MIME.to_ascii_buffer()], ["manifest.json", JSON.stringify(manifest, "\t").to_utf8_buffer()]]
 	var thumb := thumbnail_of(path.trim_suffix(".tmp"))
-	if FileAccess.file_exists(thumb):
+	if FileAccess.file_exists(thumb) and is_own_thumbnail(thumb):
 		parts.append(["thumbnail.png", FileAccess.get_file_as_bytes(thumb)])
 	parts.append(["document.bin", var_to_bytes(doc)])
 	for part in parts:

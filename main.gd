@@ -1759,10 +1759,13 @@ func _save_thumbnail(saving := false) -> void:
 		return  # another drawing opened meanwhile
 	var big := img.duplicate() as Image
 	WorkerThreadPool.add_task(_save_preview.bind(big, Document.preview_of(path)))
-	var h := 300
+	var h := Document.THUMB_HIGH
 	img.resize(maxi(1, int(img.get_width() * h / float(img.get_height()))), h, Image.INTERPOLATE_BILINEAR)
-	DirAccess.make_dir_recursive_absolute(Document.thumbnail_of(path).get_base_dir())
-	img.save_png(Document.thumbnail_of(path))
+	var thumb := Document.thumbnail_of(path)
+	if not Document.is_own_thumbnail(thumb):  # an export saved under the drawing's name: it stays
+		return
+	DirAccess.make_dir_recursive_absolute(thumb.get_base_dir())
+	img.save_png(thumb)
 
 
 static func _save_preview(img: Image, to: String) -> void:
@@ -12378,7 +12381,7 @@ func _start_engine(plugin: Dictionary, action: Dictionary, input: Image, out: in
 		return Upscale.start_matte(weights, input.get_data(), w, h, int(model["tile"]),
 				Vector3(mean[0], mean[1], mean[2]), Vector3(std[0], std[1], std[2]))
 	return Upscale.start(weights, input.get_data(), w, h, int(model["tile"]), int(model["overlap"]),
-			int(model["scale"]), out, maxi(1, OS.get_processor_count() / 2))  # half the cores: drawing goes on
+			int(model["scale"]), out, maxi(1, OS.get_processor_count() - 1))  # one core left for drawing
 
 
 ## A cloud action runs at once once its plugin is set up; until then, its setup first.
@@ -19215,6 +19218,8 @@ func _export_as(format: String, opts := {}) -> void:
 		return
 	var suffix: String = {"gif_clear": "-clear", "csv": "-exposure", "txt": "-text", "png_mono": "-mono", "frames_jpg": "-frames", "frames_webp": "-frames", "frames": "-frames", "sheet": "-sheet", "layers": "-layers", "xdts": "-xdts", "apng": "-animated", "webp_anim": "-animated", "comps": "-comps", "pages_png": "-pages", "pages_jpg": "-pages", "slices": "-slices", "psd_cmyk": "-cmyk", "jpg_cmyk": "-cmyk", "panorama": "-panorama", "booklet": "-booklet"}.get(format, "")
 	format = {"png_mono": "png", "panorama": "png", "jpg_cmyk": "jpg", "booklet": "pdf", "psd_cmyk": "psd", "timelapse_mp4": "mp4", "anim": "avi", "frames": "zip", "frames_jpg": "zip", "frames_webp": "zip", "gif_clear": "gif", "sheet": "zip", "layers": "zip", "xdts": "zip", "apng": "png", "webp_anim": "webp", "comps": "zip", "pages_png": "zip", "pages_jpg": "zip", "slices": "zip"}.get(format, format)  # mp4 is mp4
+	if suffix == "" and format in ["png", "jpg", "webp"]:
+		suffix = "-export"  # never the drawing's own thumbnail name (Drawing.png beside Drawing.paw)
 	var name := stem + suffix + "." + format
 	if OS.get_name() == "Android" or not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
 		_ask_export_place(stem + suffix, data, format, settings.get_value("files", "export_dir"))

@@ -1167,7 +1167,8 @@ func _remove_file(path: String) -> void:
 	DirAccess.remove_absolute(path)
 	Drafts.drop(path)
 	if Document.is_drawing(path.get_file()):  # its picture goes with it; a PNG beside a PSD is a file of its own
-		DirAccess.remove_absolute(path.get_basename() + ".png")
+		if Document.is_own_thumbnail(path.get_basename() + ".png"):
+			DirAccess.remove_absolute(path.get_basename() + ".png")
 		DirAccess.remove_absolute(Document.preview_of(path))
 	deleted.emit(path)
 
