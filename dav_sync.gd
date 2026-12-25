@@ -18,6 +18,7 @@ static var _told_at := 0
 static var _want := {}  # id: rels the gallery shows, downloaded before the rest
 static var _status := {}  # id: {"at": last good sync, "error"}
 static var _events: DavSync = null
+static var _saving := {}  # id: the worker task writing its state file
 
 
 static func events() -> DavSync:
@@ -61,20 +62,54 @@ static func listing_path(id: String) -> String:
 static func _load_listing(id: String) -> void:
 	if _remote.has(id) or not FileAccess.file_exists(listing_path(id)):
 		return
-	var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(listing_path(id)))
+	_keep_listing(id, _read_listing(listing_path(id)))
+
+
+## As _load_listing, the file read and parsed on a worker thread.
+static func _load_listing_off(id: String) -> void:
+	if _remote.has(id) or not FileAccess.file_exists(listing_path(id)):
+		return
+	var path := listing_path(id)
+	var job := {}
+	await _off_thread(func() -> void: job["read"] = _read_listing(path))
+	if not _remote.has(id):  # the gallery may have read it meanwhile
+		_keep_listing(id, job["read"])
+
+
+## Touches no shared state: safe on a worker thread.
+static func _read_listing(path: String) -> Dictionary:
+	var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if read is Dictionary and read.get("files") is Dictionary and read.get("dirs") is Dictionary:
 		for rel: String in read["files"]:  # JSON numbers come back as floats
 			var r: Dictionary = read["files"][rel]
 			r["size"] = int(r.get("size", 0))
 			r["mtime"] = int(r.get("mtime", 0))
+		return read
+	return {}
+
+
+static func _keep_listing(id: String, read: Dictionary) -> void:
+	if not read.is_empty():
 		_remote[id] = read["files"]
 		_remote_dirs[id] = read["dirs"]
 
 
+## Written on a worker thread; nothing changes the lists once the server's listing is done.
 static func _save_listing(id: String, files: Dictionary, dirs: Dictionary) -> void:
-	var f := FileAccess.open(listing_path(id), FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"files": files, "dirs": dirs}))
+	var path := listing_path(id)
+	await _off_thread(func() -> void:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f:
+			f.store_string(JSON.stringify({"files": files, "dirs": dirs})))
+
+
+## Runs `work` on a worker thread, the frames going on meanwhile.
+static func _off_thread(work: Callable) -> void:
+	var task := WorkerThreadPool.add_task(work)
+	var tree := Engine.get_main_loop() as SceneTree
+	while not WorkerThreadPool.is_task_completed(task):
+		await tree.process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
 
 
 static func want(id: String, rels: Array) -> void:
@@ -94,6 +129,9 @@ static func status_line(place: Dictionary) -> String:
 		var state := ConfigFile.new()
 		if SafeCfg.load(state, _state_path(id)) == OK:
 			at = state.get_value("sync", "at", 0)
+			if at > 0:
+				s["at"] = at  # read once: the gallery asks on every refresh
+				_status[id] = s
 	if at == 0:
 		return host
 	return "%s · synced %s" % [host, _when(at)]
@@ -146,10 +184,11 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 	var root: String = String(dav["root"]).trim_suffix("/")
 	DirAccess.make_dir_recursive_absolute(local)
 	var state := ConfigFile.new()
-	SafeCfg.load(state, _state_path(dav["id"]))
+	var state_path := _state_path(dav["id"])
+	await _off_thread(func() -> void: SafeCfg.load(state, state_path))
 	var remote := {}
 	var remote_dirs := {}
-	_load_listing(dav["id"])
+	await _load_listing_off(dav["id"])
 	if not _remote.has(dav["id"]):  # nothing kept: the gallery shows the new list folder by folder
 		_remote[dav["id"]] = remote
 		_remote_dirs[dav["id"]] = remote_dirs
@@ -160,14 +199,11 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 		return "cancelled"
 	_remote[dav["id"]] = remote
 	_remote_dirs[dav["id"]] = remote_dirs
-	_save_listing(dav["id"], remote, remote_dirs)
+	await _save_listing(dav["id"], remote, remote_dirs)
 	var here := {}
 	var here_dirs := {}
-	var walk := WorkerThreadPool.add_task(func() -> void: _walk_local(local, "", here, here_dirs))
+	await _off_thread(func() -> void: _walk_local(local, "", here, here_dirs))
 	var tree := Engine.get_main_loop() as SceneTree
-	while not WorkerThreadPool.is_task_completed(walk):
-		await tree.process_frame
-	WorkerThreadPool.wait_for_task_completion(walk)
 	_real_times(state, here)
 	for d: String in remote_dirs:
 		DirAccess.make_dir_recursive_absolute(local.path_join(d))
@@ -222,16 +258,16 @@ static func _sync(place: Dictionary, report: Dictionary) -> String:
 			at = order.size()  # let the ones running finish, start no more
 		if Time.get_ticks_msec() - shown_at > 3000:
 			shown_at = Time.get_ticks_msec()
-			_save_state(state, dav["id"], false)
+			_save_state(state, dav["id"], false, false)
 		await tree.process_frame
 	if ctx["error"] != "":
-		_save_state(state, dav["id"], false)
+		await _save_state(state, dav["id"], false)
 		return ctx["error"]
 	gone_dirs.reverse()  # the deepest first
 	for d in gone_dirs:
 		DirAccess.remove_absolute(local.path_join(d))  # only once its files went to the trash
 	state.set_value("dirs", "all", remote_dirs.keys() + made_dirs)
-	_save_state(state, dav["id"], true)
+	await _save_state(state, dav["id"], true)
 	return ""
 
 
@@ -350,11 +386,23 @@ static func _remember(state: ConfigFile, rel: String, lp: String, etag: String) 
 	state.set_value("files", rel, [FileAccess.get_size(lp), Document.modified(lp), etag])
 
 
-static func _save_state(state: ConfigFile, id: String, whole: bool) -> void:
+## The text is taken here and written on a worker thread, one write per place at a time:
+## a mid-sync save (`wait` false) is skipped while the last one is still being written.
+static func _save_state(state: ConfigFile, id: String, whole: bool, wait := true) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if _saving.has(id) and not wait:
+		return
+	while _saving.has(id):
+		await tree.process_frame
 	if whole:
 		state.set_value("sync", "at", int(Time.get_unix_time_from_system()))
-	DirAccess.make_dir_recursive_absolute(_state_path(id).get_base_dir())
-	SafeCfg.save(state, _state_path(id))
+	var path := _state_path(id)
+	var text := state.encode_to_text()
+	_saving[id] = true
+	await _off_thread(func() -> void:
+		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+		SafeCfg.save_text(text, path))
+	_saving.erase(id)
 
 
 ## Returns "" or the error.
