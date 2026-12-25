@@ -6526,6 +6526,7 @@ func _on_size_slid(width: float) -> void:
 		eraser_width = width
 	elif not selected:
 		pen_width = width
+	_show_size_ring()
 
 
 ## Holding the size slider: the set sizes to tap, as CSP's brush size palette.
@@ -14198,10 +14199,16 @@ func _on_hover(at: Vector2, over: bool) -> void:
 	if not over or side_picking or _over_ui(at):
 		cursor.visible = false
 		return
+	var o := _outline_now()
+	cursor.show_at(at, o[0], o[1], o[2], view.angle)
+
+
+## The pen's or eraser's outline as a stroke will be on screen: [radius in screen px,
+## the share a light touch leaves, a shaped tip's picture or null]; radius 0 for other tools.
+func _outline_now() -> Array:
 	var r := 0.0
 	var least := 1.0
 	var shape: Texture2D = null
-	var turn := 0.0
 	if tool == Tool.PEN:
 		r = pen_width * 0.5 * (current_brush.size_scale if current_brush else 1.0) * (1.0 if pen_paint.screen_size else view.zoom)
 		least = pen_min
@@ -14211,7 +14218,32 @@ func _on_hover(at: Vector2, over: bool) -> void:
 		r = _eraser_reach() * view.zoom
 		if current_eraser and current.kind == "raster":
 			least = current_eraser.min_size
-	cursor.show_at(at, r, least, shape, turn + view.angle)
+	return [r, least, shape]
+
+
+var _size_ring_ms := 0  # when the size slider last showed the outline in the middle (compact)
+var _size_ring_shape := ""  # the cursor's own look, put back as the outline goes
+
+
+## Compact: while the size slider moves, the outline at its size in the middle of the
+## canvas, as the pen would leave it there; it goes a second after the last change.
+func _show_size_ring() -> void:
+	if compact == null or cursor == null or tool not in [Tool.PEN, Tool.ERASER]:
+		return
+	var o := _outline_now()
+	if _size_ring_shape == "":
+		_size_ring_shape = cursor.shape
+	cursor.shape = "outline"  # whatever the hover cursor is set to: the size is what to see
+	var room := canvas_rect if canvas_rect.size.x > 0.0 else get_viewport_rect()
+	cursor.show_at(room.get_center(), o[0], o[1], o[2], view.angle)
+	_size_ring_ms = Time.get_ticks_msec()
+	var said := _size_ring_ms
+	get_tree().create_timer(1.0).timeout.connect(func() -> void:
+		if _size_ring_ms != said or not is_instance_valid(cursor):
+			return
+		cursor.shape = _size_ring_shape
+		_size_ring_shape = ""
+		cursor.visible = false)
 
 
 ## How far from the pen the eraser takes, on the page: its own width on a
@@ -18875,6 +18907,30 @@ func _export_as(format: String, opts := {}) -> void:
 		return
 	settings.set_value("files", "last_export", format)
 	var stem := doc_path.get_file().get_basename() if doc_path != "" else "drawing"
+	# Making the file can take a while (a .clip of a big drawing): the canvas says so
+	# until the place to save it is asked, instead of the app seeming frozen.
+	_busy_canvas("Exporting...")
+	await get_tree().process_frame
+	await get_tree().process_frame  # the spinner on screen before the work holds the frame
+	var data: PackedByteArray = await _export_data(format, opts, stem)
+	_free_canvas()
+	if data.is_empty():  # nothing made (no animation, no sound...; the export said why): no empty file saved
+		print("PENEXPORT nothing format=%s" % format)
+		return
+	var suffix: String = {"gif_clear": "-clear", "csv": "-exposure", "txt": "-text", "png_mono": "-mono", "frames_jpg": "-frames", "frames_webp": "-frames", "frames": "-frames", "sheet": "-sheet", "layers": "-layers", "xdts": "-xdts", "apng": "-animated", "webp_anim": "-animated", "comps": "-comps", "pages_png": "-pages", "pages_jpg": "-pages", "slices": "-slices", "psd_cmyk": "-cmyk", "jpg_cmyk": "-cmyk", "panorama": "-panorama", "booklet": "-booklet"}.get(format, "")
+	format = {"png_mono": "png", "panorama": "png", "jpg_cmyk": "jpg", "booklet": "pdf", "psd_cmyk": "psd", "timelapse_mp4": "mp4", "anim": "avi", "frames": "zip", "frames_jpg": "zip", "frames_webp": "zip", "gif_clear": "gif", "sheet": "zip", "layers": "zip", "xdts": "zip", "apng": "png", "webp_anim": "webp", "comps": "zip", "pages_png": "zip", "pages_jpg": "zip", "slices": "zip"}.get(format, format)  # mp4 is mp4
+	var name := stem + suffix + "." + format
+	if OS.get_name() == "Android" or not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		_ask_export_place(stem + suffix, data, format, settings.get_value("files", "export_dir"))
+		return
+	DisplayServer.file_dialog_show("Export " + format.to_upper(), "", name, false, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE,
+			PackedStringArray(["*." + format]), func(ok: bool, paths: PackedStringArray, _filter: int) -> void:
+				if ok and not paths.is_empty():
+					_write_file(paths[0], data, format))
+
+
+## What an export writes, made before asking where to put it (see _export_as).
+func _export_data(format: String, opts: Dictionary, stem: String) -> PackedByteArray:
 	var data := PackedByteArray()
 	match format:
 		"png":  # on nothing when the paper is hidden: a transparent PNG
@@ -18943,17 +18999,17 @@ func _export_as(format: String, opts := {}) -> void:
 		"wav":
 			if audio_pcm.is_empty():
 				_warn("No sound to export", "Add a sound to the animation first (Animation timeline, the sound row).")
-				return
+				return PackedByteArray()
 			data = _wav_bytes(audio_pcm, audio_rate, audio_channels)
 		"csv":
 			data = _exposure_csv()
 			if data.is_empty():
-				return
+				return PackedByteArray()
 		"txt":
 			data = _story_txt()
 			if data.is_empty():
 				_hint("No text on any page yet")
-				return
+				return PackedByteArray()
 		"gif_clear":
 			var clear := _held(await _animation_images(GIF_HEIGHT, false))
 			var rgba_c := []
@@ -18969,7 +19025,7 @@ func _export_as(format: String, opts := {}) -> void:
 		"comps":
 			if layer_comps.is_empty():
 				_warn("No layer comps yet: keep some in Layer > Layer comps")
-				return
+				return PackedByteArray()
 			data = await _comps_zip()
 		"epub":
 			data = await _epub(stem)
@@ -18984,7 +19040,7 @@ func _export_as(format: String, opts := {}) -> void:
 		"panorama":
 			if current.kind != "pose" or current.pose_view == null:
 				_hint("A panorama is exported from a 3D layer")
-				return
+				return PackedByteArray()
 			data = (await _panorama_image(current.pose_view)).save_png_to_buffer()
 		"psd_cmyk":  # flat, the inks as the TIFF works them out, for printers that want PSD
 			var img := _export_scaled(_manuscript_cut(await _render_page()))
@@ -19000,20 +19056,8 @@ func _export_as(format: String, opts := {}) -> void:
 			data = await _mp4()
 			if data.is_empty():
 				_warn("This device could not make an MP4")
-				return
-	if data.is_empty():  # nothing made (no animation, no sound...; the export said why): no empty file saved
-		print("PENEXPORT nothing format=%s" % format)
-		return
-	var suffix: String = {"gif_clear": "-clear", "csv": "-exposure", "txt": "-text", "png_mono": "-mono", "frames_jpg": "-frames", "frames_webp": "-frames", "frames": "-frames", "sheet": "-sheet", "layers": "-layers", "xdts": "-xdts", "apng": "-animated", "webp_anim": "-animated", "comps": "-comps", "pages_png": "-pages", "pages_jpg": "-pages", "slices": "-slices", "psd_cmyk": "-cmyk", "jpg_cmyk": "-cmyk", "panorama": "-panorama", "booklet": "-booklet"}.get(format, "")
-	format = {"png_mono": "png", "panorama": "png", "jpg_cmyk": "jpg", "booklet": "pdf", "psd_cmyk": "psd", "timelapse_mp4": "mp4", "anim": "avi", "frames": "zip", "frames_jpg": "zip", "frames_webp": "zip", "gif_clear": "gif", "sheet": "zip", "layers": "zip", "xdts": "zip", "apng": "png", "webp_anim": "webp", "comps": "zip", "pages_png": "zip", "pages_jpg": "zip", "slices": "zip"}.get(format, format)  # mp4 is mp4
-	var name := stem + suffix + "." + format
-	if OS.get_name() == "Android" or not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
-		_ask_export_place(stem + suffix, data, format, settings.get_value("files", "export_dir"))
-		return
-	DisplayServer.file_dialog_show("Export " + format.to_upper(), "", name, false, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE,
-			PackedStringArray(["*." + format]), func(ok: bool, paths: PackedStringArray, _filter: int) -> void:
-				if ok and not paths.is_empty():
-					_write_file(paths[0], data, format))
+				return PackedByteArray()
+	return data
 
 
 ## Where an export goes, picked in-app: the gallery's places and their folders, or any other
@@ -26211,6 +26255,10 @@ func _ensure_fast_bar() -> void:
 		fast_bar = FastPalette.new()
 		add_child(fast_bar)
 		fast_bar.setup(self, ui_scale)
+		fast_bar.beside_of = func() -> Array:  # compact: after the top left buttons when there is room
+			if compact == null or not compact.visible:
+				return []
+			return [compact.top_left.get_global_rect(), compact.top_right.get_global_rect().position.x]
 
 
 ## A drawing opened (or a page shown) with its Fast palette: the bar is out with its colours,
@@ -26503,6 +26551,8 @@ func _apply_ui_mode() -> void:
 	size_slider.max_value = COMPACT_MAX_SIZE if on else MAX_BRUSH_SIZE
 	size_slider.snap_of = _size_step if on else Callable()
 	size_slider.ticks = PackedFloat32Array([1, 2, 3, 5, 10, 15, 20, 30, 50, 100, 200]) if on else PackedFloat32Array()
+	for sl in [size_slider, opacity_slider]:
+		sl.step_box = 0.5 if on else 0.0  # compact: a tap on the number steps by half
 	for sl in [size_slider, opacity_slider]:
 		sl.ui_scale = ui_scale
 		sl.queue_redraw()

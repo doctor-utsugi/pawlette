@@ -630,12 +630,15 @@ func _place_drawer() -> void:
 
 
 ## The open drawer's rows part way out: at 0 each looks as in the shut column, so nothing
-## jumps as a pull begins; height, indent and the picked row's tint grow with the drawer.
+## jumps as a pull begins; indent and the picked row's tint grow with the drawer, and the
+## thumbnail's hidden mark fades (the open row's eye says it).
 func _shape_rows(out: float) -> void:
 	for b: Control in thumbs.get_children():
+		if b.has_meta("shut"):  # the hidden mark on the thumbnail: the open row has its own eye
+			(b.get_meta("shut") as Control).modulate = Color(UiTheme.DIM, UiTheme.DIM.a * (1.0 - out))
 		if not b.has_meta("row"):
 			continue
-		b.custom_minimum_size.y = (56.0 + 8.0 * out) * ui_scale
+		b.custom_minimum_size.y = 56.0 * ui_scale  # the same height shut or open: rows never grow as it slides
 		var row: Control = b.get_meta("row")
 		row.offset_left = (6.0 + b.get_meta("depth") * 18.0) * ui_scale * out
 		if b.has_meta("tint"):
@@ -810,7 +813,7 @@ func _layer_row(layer: Layer, open: bool) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	var side := 56.0 * ui_scale
-	b.custom_minimum_size = Vector2(320 * ui_scale if open else side, side)
+	b.custom_minimum_size = Vector2(256 * ui_scale if open else side, side)
 	b.tooltip_text = layer.title
 	b.set_meta("ui_name", "Thumb_" + layer.title.replace(" ", "_"))
 	var on: bool = layer == main.current or layer == main.mask_owner or layer in main.picked_layers

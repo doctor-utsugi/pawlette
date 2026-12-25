@@ -43,6 +43,8 @@ var icon: Texture2D  # a sign before the words, saying what the value is
 var snap_of: Callable  # value -> the step it lands on (the compact size's 0.5s, 1s, 5s), in place of the tenths
 var ticks := PackedFloat32Array()  # values marked on the track, which pull the knob in when it comes near
 const TICK_PULL := 0.025  # how near, as a share of the track
+var step_box := 0.0  # with a track: a tap on the value box opens − and + by this step (0: the box is track)
+var _box_press := false
 
 
 func _ready() -> void:
@@ -66,7 +68,7 @@ func reset() -> void:
 func _text_of(v: float) -> String:
 	if shown.is_valid():
 		return shown.call(v)
-	var whole := (linear and not fine) or (snap_of.is_valid() and is_equal_approx(v, roundf(v)))
+	var whole := (linear and not fine and (step_box <= 0.0 or is_equal_approx(v, roundf(v)))) or (snap_of.is_valid() and is_equal_approx(v, roundf(v)))
 	return "%s%s" % [str(int(roundf(v))) if whole else "%.1f" % v, suffix]
 
 
@@ -125,6 +127,13 @@ func _gui_input(e: InputEvent) -> void:
 		accept_event()
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
 		_open_menu()
+		accept_event()
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and (_box_press or (e.pressed and step_box > 0.0 and track != "" and e.position.x >= size.x - _box_w())):
+		if not e.pressed:  # a tap on the value box: the steps, not a jump to the track's end
+			_box_press = false
+			_open_stepper()
+		else:
+			_box_press = true
 		accept_event()
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
@@ -256,3 +265,46 @@ func _draw_track() -> void:
 	var fs := get_theme_default_font_size()
 	var text := _text_of(value).replace(suffix, "") if suffix != "" else _text_of(value)
 	draw_string(font, Vector2(box.position.x, mid + fs * 0.35), text, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, fs, UiTheme.TEXT)
+
+
+## Over the value box: − and + by step_box, the value between them; each tap one edit.
+func _open_stepper() -> void:
+	var pop: PopupPanel = get_meta("stepper") if has_meta("stepper") else null
+	if pop == null:
+		pop = PopupPanel.new()
+		pop.add_theme_stylebox_override("panel", get_theme_stylebox("panel", "PopupMenu"))  # as the app's menus, not Godot's grey
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", roundi(6 * ui_scale))
+		pop.add_child(row)
+		var shows := Label.new()
+		shows.custom_minimum_size.x = 96.0 * ui_scale
+		shows.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		shows.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		for d: float in [-1.0, 1.0]:
+			var b := Button.new()
+			b.text = "−" if d < 0.0 else "+"
+			b.custom_minimum_size = Vector2(64, 64) * ui_scale
+			b.add_theme_font_size_override("font_size", roundi(get_theme_default_font_size() * 1.6))
+			b.set_meta("ui_name", ("Step_down_" if d < 0.0 else "Step_up_") + label.replace(" ", "_"))
+			b.pressed.connect(_step.bind(d, shows))
+			row.add_child(b)
+			if d < 0.0:
+				row.add_child(shows)
+		add_child(pop)
+		set_meta("stepper", pop)
+		pop.set_meta("shows", shows)
+	(pop.get_meta("shows") as Label).text = _text_of(value)
+	pop.reset_size()
+	var over := get_global_transform_with_canvas() * Vector2(size.x - _box_w() * 0.5, 0.0)
+	var at := Vector2(over.x - pop.size.x * 0.5, over.y - pop.size.y - 8.0 * ui_scale)
+	var room := get_viewport_rect().size - Vector2(pop.size)
+	pop.position = Vector2i(at.clamp(Vector2.ZERO, room.max(Vector2.ZERO)))
+	pop.popup()
+
+
+func _step(direction: float, shows: Label) -> void:
+	value = clampf(snappedf(value + direction * step_box, step_box), min_value, max_value)
+	queue_redraw()
+	value_changed.emit(value)
+	released.emit(value)
+	shows.text = _text_of(value)
