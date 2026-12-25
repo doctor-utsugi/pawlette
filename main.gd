@@ -26825,7 +26825,7 @@ func _mute_mode_tips() -> void:
 ## Compact (CSP's simple mode) or studio (the docked panels): the same tools,
 ## the same canvas; only where things sit, and which, changes.
 ## The menu in the compact interface: the everyday commands only (a section left with none goes).
-const COMPACT_MENU := ["new_page", "open_file", "new_from_clipboard", "save_duplicate", "save_in", "revert_saved", "revert", "gallery", "@import", "reference_image", "export", "print",
+const COMPACT_MENU := ["new_page", "open_file", "new_from_clipboard", "save_duplicate", "save_in", "revert_saved", "revert", "gallery", "@import", "reference_image", "export", "print", "submit_loader",
 	"sync", "settings", "adjust_pressure",
 	"cut", "copy", "paste", "paste_image", "history", "canvas_size", "crop_to_selection", "rotate_canvas_cw", "rotate_canvas_ccw", "flip_canvas_h", "flip_canvas_v",
 	"merge_visible", "flatten", "rasterize", "vectorize", "selection_from_layer", "paper_color", "paper_toggle", "shade_assist",
