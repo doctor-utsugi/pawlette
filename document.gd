@@ -197,6 +197,25 @@ static func _read_can(path: String) -> Variant:
 	return doc
 
 
+## Whether `path` looks like a drawing, from its header alone (opening it reads it once, later).
+static func looks_like(path: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_length() < 4:
+		return false
+	var magic := f.get_buffer(4).get_string_from_ascii()
+	f.close()
+	if magic == "GCPF":  # Godot's compressed file: the old single-file drawing
+		return true
+	if not magic.begins_with("PK"):
+		return false
+	var zip := ZIPReader.new()
+	if zip.open(path) != OK:
+		return false
+	var ok := zip.file_exists("document.bin")
+	zip.close()
+	return ok
+
+
 ## The .can's manifest (see above), or {}: what is in it without loading it.
 static func manifest(path: String) -> Dictionary:
 	var zip := ZIPReader.new()

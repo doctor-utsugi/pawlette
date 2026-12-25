@@ -197,6 +197,7 @@ var materials_dock: MaterialsDock
 var recording_auto := false
 var auto_steps: Array[String] = []
 var _replaying := false
+var _quitting := false  # the window was asked to close: Quit is under way
 var navigator_head: Button
 var dock_sections: DockSections
 var panels: Panels  # every palette as a module that docks on either side or floats (panels.gd)
@@ -1033,6 +1034,7 @@ func _ready() -> void:
 	_ready_mark("set_tool")
 	_layout()
 	_ready_mark("layout")
+	get_tree().auto_accept_quit = OS.has_feature("mobile")  # desktop: closing saves under the busy card (_notification)
 	get_tree().quit_on_go_back = false  # see _notification: back closes a panel, not the drawing app
 	_rename_can_to_paw()
 	_sync_now()  # before opening: the drawing may have moved on elsewhere
@@ -1801,6 +1803,11 @@ func _notification(what: int) -> void:
 		_sync_now.call_deferred()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED] and pointer_hidden:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN  # the system may have put it back while away
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready() and not get_tree().auto_accept_quit:
+		if not _quitting:  # the window's close: the same as Quit, under the busy card, then gone
+			_quitting = true
+			_run_action("quit")
+		return
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
 		if is_node_ready():
 			_keep_brush_edits()
@@ -11664,7 +11671,7 @@ const SLOW_ACTIONS := {
 	"puppet_warp": "Getting ready...", "filter_layer": "Opening the filters...", "vectorize": "Tracing...",
 	"next_page": "Opening the page...", "prev_page": "Opening the page...", "tab_next": "Opening...", "tab_prev": "Opening...",
 	"brush_settings": "Opening the brush settings...", "manual": "Opening the manual...", "settings": "Opening the settings...",
-	"print": "Preparing to print...", "materials": "Opening the materials...",
+	"print": "Preparing to print...", "materials": "Opening the materials...", "quit": "Saving and closing...",
 }
 
 
@@ -11674,7 +11681,7 @@ func _run_action(action: String) -> void:
 			_sync_page()
 			_remember_page_thumb()  # from the screen: before the card covers it
 		_busy_canvas(SLOW_ACTIONS[action])
-		if action in ["tab_next", "tab_prev", "next_page", "prev_page", "settings", "manual"]:
+		if action in ["tab_next", "tab_prev", "next_page", "prev_page", "settings", "manual", "quit"]:
 			canvas_busy.where = func() -> Rect2: return get_viewport_rect()
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -11774,7 +11781,7 @@ func _run_action(action: String) -> void:
 		"revert_saved": _revert_to_saved()
 		"save_duplicate": _save_duplicate()
 		"save_in": _open_save_in()
-		"new_from_clipboard": _new_from_clipboard()
+		"new_from_clipboard": await _new_from_clipboard()
 		"add_layer": _add_layer()
 		"delete":
 			if tool == Tool.RULER and ruler != null:  # the picked ruler: Delete is where testers look for it
@@ -11993,7 +12000,7 @@ func _run_action(action: String) -> void:
 		"quit":
 			if save_in >= 0.0:
 				_autosave()
-			_save_thumbnail()
+			await _save_thumbnail()  # not awaited, quit() came first and it was lost
 			_keep_brush_edits()  # quit() sends no close request
 			_remember_view()
 			_remember_session()
@@ -15685,7 +15692,7 @@ func _new_from_clipboard() -> void:
 	if img == null or img.is_empty():
 		return
 	img.convert(Image.FORMAT_RGBA8)
-	_new_page(Vector2(img.get_size()))
+	await _new_page(Vector2(img.get_size()))
 	var fill := Fill.new()
 	fill.setup(img, Vector2.ZERO)
 	var layer := _make_layer("Pasted", "raster")
@@ -15967,7 +15974,7 @@ func _set_page_size(page: Vector2) -> void:
 ## A new drawing of the given size; the one open is saved first, and stays
 ## in the gallery.
 func _new_page(page: Vector2, comic := false, options := {}) -> void:
-	_leave_for_new_tab()
+	await _leave_for_new_tab()
 	doc_path = _new_doc_path()
 	doc_pages = []
 	page_index = 0
@@ -16015,7 +16022,7 @@ func _open_document(path: String) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_opening = false
-	_leave_for_new_tab()
+	await _leave_for_new_tab()
 	doc_path = path
 	doc_pages = []
 	page_index = 0
@@ -16345,7 +16352,7 @@ func _leave_for_new_tab() -> void:
 		return
 	if save_in >= 0.0:
 		_autosave()
-	_save_thumbnail()
+	await _save_thumbnail()  # rendered before the canvas is cleared: later, it was dropped
 	if not _tabs_on() or tab_docs.size() >= MAX_TABS:
 		_clear_canvas()  # the newcomer takes the shown one's place
 		if _tabs_on():
@@ -16367,7 +16374,7 @@ func _switch_tab(k: int) -> void:
 	_finish_inline_text()
 	if save_in >= 0.0:
 		_autosave()  # Android may kill the app with a tab in the back: it is on disk
-	_save_thumbnail()
+	await _save_thumbnail()  # rendered before the tab goes: later, it was dropped
 	tab_docs[tab_index] = _stash_doc()
 	var left := tab_docs[tab_index]
 	tab_index = k
@@ -16537,7 +16544,7 @@ func _drop_tab(k: int, keep_thumbnail := true) -> void:
 	save_in = -1.0  # what was not saved goes with it
 	unsaved = false
 	if keep_thumbnail:
-		_save_thumbnail()  # (not for changes thrown away: the gallery shows the drawing as saved)
+		await _save_thumbnail()  # (not for changes thrown away: the gallery shows the drawing as saved)
 	_finish_background_save()
 	_clear_canvas()
 	tab_docs.remove_at(k)
@@ -18807,7 +18814,7 @@ func _open_file_path(path: String) -> void:
 		_load_ora(path)
 	elif head.size() > 3 and (head[0] == 0x89 and head[1] == 0x50 or head[0] == 0xFF and head[1] == 0xD8) or text.begins_with("RIFF"):
 		_open_picture(path)
-	elif Document.load(path).is_empty():
+	elif not Document.looks_like(path):  # the header only: _open_document reads it whole once
 		_toast("Pawlette cannot open that kind of file", "triangle-alert")
 	elif path.begins_with("content://"):  # Android's picked file cannot be saved back to: a copy
 		var to := _new_doc_path()
@@ -18827,7 +18834,7 @@ func _open_picture(path: String) -> void:
 		return
 	if _asks_before_leaving(_open_picture.bind(path)):
 		return
-	_new_page(Vector2(img.get_size()))
+	await _new_page(Vector2(img.get_size()))
 	_place_image(path)
 
 
@@ -18940,7 +18947,7 @@ func _save_in(dir: String, title: String) -> void:
 				d.path = to
 		_save_tabs()
 		_refresh_tabs()
-	_save_thumbnail(true)  # first: a .can carries it inside
+	await _save_thumbnail(true)  # first: a .can carries it inside (not awaited, it was the old one)
 	if _save_file():
 		_toast("Saved in %s" % ("the gallery" if dir == DRAWINGS else dir.get_file()), "check")
 
@@ -20021,8 +20028,8 @@ func _new_from_movie() -> void:
 func _drawing_from_movie(path: String) -> void:
 	if _asks_before_leaving(_drawing_from_movie.bind(path)):
 		return
-	_hint("Reading the movie's frames...")
-	await get_tree().process_frame
+	if await _busy_first("Reading the movie's frames...", _drawing_from_movie.bind(path), true):
+		return
 	var paths := _video_frames(path, 1920)
 	if paths.is_empty():
 		_warn("This device cannot decode this movie (try one in plain H.264 or VP9)")
@@ -20030,7 +20037,7 @@ func _drawing_from_movie(path: String) -> void:
 	var first := _decode_image(paths[0])
 	if first == null:
 		return
-	_new_page(Vector2(first.get_size()))
+	await _new_page(Vector2(first.get_size()))
 	if not timeline.visible:
 		_toggle_timeline()
 	_place_frames(paths)
@@ -30406,7 +30413,7 @@ func _toggle_pigment() -> void:
 func _open_layered(got: Dictionary, source: String, tag: String) -> void:
 	if _asks_before_leaving(_open_layered.bind(got, source, tag)):
 		return
-	_new_page(Vector2(got["width"], got["height"]))
+	await _new_page(Vector2(got["width"], got["height"]))
 	var at := 0
 	var made: Array[Layer] = []
 	for d: Dictionary in got["layers"]:
@@ -30504,7 +30511,7 @@ func _load_ora(path: String) -> void:
 		_warn("Cannot open that OpenRaster file: %s" % (got["error"] if got["error"] != "" else "no layers"))
 		print("PENORA_IMPORT error=%s" % got["error"])
 		return
-	_open_layered(got, "OpenRaster", "PENORA_IMPORT")
+	await _open_layered(got, "OpenRaster", "PENORA_IMPORT")
 	_log_op("import_ora")
 
 
@@ -30522,7 +30529,7 @@ func _load_psd(path: String) -> void:
 		_warn("That Photoshop file has no layers to open")
 		print("PENPSD_IMPORT error=no layers")
 		return
-	_open_layered(got, "Photoshop", "PENPSD_IMPORT")
+	await _open_layered(got, "Photoshop", "PENPSD_IMPORT")
 	_log_op("import_psd")
 
 
@@ -30552,7 +30559,7 @@ func _load_clip(path: String) -> void:
 		_warn("Not a Clip Studio drawing: %s" % got["error"])
 		print("PENCLIP_IMPORT error=%s" % got["error"])
 		return
-	_open_layered(got, "Clip Studio", "PENCLIP_IMPORT")
+	await _open_layered(got, "Clip Studio", "PENCLIP_IMPORT")
 	_log_op("import_clip")
 
 
