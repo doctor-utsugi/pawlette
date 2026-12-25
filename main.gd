@@ -4891,11 +4891,6 @@ func _on_pen_down(s: PenSample) -> void:
 		_set_tool(Tool.SELECT)
 	if (not current.visible or current.locked or current.kind in ["adjust", "folder"]) and tool != Tool.RULER:
 		return  # nothing is drawn on, or erased from, a layer you cannot see or have locked (rulers still move, as in CSP)
-	if current.alpha_lock and current.kind == "raster" and (tool == Tool.ERASER or s.eraser):
-		# The lock keeps every pixel's coverage, so an eraser could only darken: it painted black.
-		print("PENERASE refused: transparency locked on %s" % current.title)
-		_warn("Transparency is locked on this layer", "Erasing would take paint away, which the lock keeps. Unlock it in the layer's options to erase.")
-		return
 	if current.kind == "image" and tool not in [Tool.SELECT, Tool.MARQUEE]:  # a selection is the page's, not the picture's
 		print("PENGENERATED refused: an image layer takes Object, to move, scale and turn it")
 		_warn("An image layer keeps its picture as it is", "Move, scale or turn it with the Object tool, select a part of it with Selection, or draw on another layer.")
@@ -5095,7 +5090,8 @@ func _on_pen_down(s: PenSample) -> void:
 						fill_margin, maxi(fill_grow, 2), fill_gap, Color.WHITE)
 				if not got.is_empty():
 					overflow_mask = Masks.from_patch(_page_i().x, _page_i().y, got["rect"], got["rgba"])
-			stroke_before = _cached_pixels(current) if raster and _clips(current) else null
+			var erases := stroke_tool == Tool.ERASER or color_slot == "clear" or (stroke_tool == Tool.PEN and current_brush != null and current_brush.erases)
+			stroke_before = _cached_pixels(current) if raster and _clips(current, erases) else null
 			if raster and selection.has() and stroke_tool in [Tool.PEN, Tool.ERASER]:
 				_keep_live_begin(current)
 			active = Stroke.new()
@@ -6417,13 +6413,13 @@ func _finish_stroke() -> void:
 	current.end_live(done)
 	active = null
 	_log_op("draw")
-	if _keep_live and _keep_live_of == current and not (current.kind == "raster" and _clips(current) and stroke_before and not kept):
+	if _keep_live and _keep_live_of == current and not (current.kind == "raster" and _clips(current, done.erase) and stroke_before and not kept):
 		_keep_live_end(3)  # cut by its keep mask (or not cut at all): shown as it is in a few frames
 	if kept:
 		clip_before.erase(current)  # its pixels changed: read again next time
 		if _line_map_key.size() > 0 and _line_map_key[0] is Layer and _line_map_key[0] == current:
 			_line_map_changed()  # its walls are its own pixels, now with this stroke in
-	elif current.kind == "raster" and _clips(current) and stroke_before:
+	elif current.kind == "raster" and _clips(current, done.erase) and stroke_before:
 		if inside_stroke and not done.erase:
 			overflow_mask = _inside_mask(done)
 		_clip_stroke(current, done, stroke_before, overflow_mask)
@@ -27850,8 +27846,10 @@ func _in_selection(p: Vector2) -> bool:
 	return selection.mask[y * page.x + x] > 0
 
 
-func _clips(layer: Layer) -> bool:
-	return selection.has() or layer.alpha_lock or (layer == current and (inside_stroke or not overflow_mask.is_empty()))
+## `erase`: an eraser goes past the transparency lock (it keeps paint off the empty parts, and
+## taking paint away is what an eraser is for).
+func _clips(layer: Layer, erase := false) -> bool:
+	return selection.has() or (layer.alpha_lock and not erase) or (layer == current and (inside_stroke or not overflow_mask.is_empty()))
 
 
 ## The layer's pixels as the clipped strokes last left them, read from the
@@ -27886,7 +27884,7 @@ func _clip_stroke(layer: Layer, stroke: Stroke, before: Image, overflow := Packe
 	var mask: PackedByteArray = selection.mask if selection.has() else PackedByteArray()
 	if not overflow.is_empty():  # anti-overflow: only within the area the stroke began in (and the selection)
 		mask = overflow if mask.is_empty() else Masks.combine(mask, overflow, 3)
-	var rgba := Masks.lerp_patch(before.get_data(), after, mask, layer.alpha_lock, page.size.x, r)
+	var rgba := Masks.lerp_patch(before.get_data(), after, mask, layer.alpha_lock and not stroke.erase, page.size.x, r)
 	var img := Image.create_from_data(r.size.x, r.size.y, false, Image.FORMAT_RGBA8, rgba)
 	var fill := Fill.new()
 	fill.setup(img, Vector2(r.position))
