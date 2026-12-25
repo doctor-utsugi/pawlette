@@ -720,7 +720,7 @@ var text_align_button: Button
 var text_valign_button: Button  # where the lines sit in a dragged frame taller than they are
 var text_wrap_button: Button  # CSP's wrap text at frame, in font sizes across
 var text_size := 60.0  # px on the page: about 14 pt at 300 dpi
-var text_style := {"font": "", "outline": 0.0, "outline_color": Color.WHITE, "vertical": false, "line_gap": TextItem.LINE, "letter_gap": 0.0, "align": "left", "wrap": 0.0, "squeeze": 1.0, "arc": 0.0, "across": 0, "background": Color(0, 0, 0, 0), "valign": "top"}  # the lettering style last used
+var text_style := {"font": "comic_neue", "outline": 0.0, "outline_color": Color.WHITE, "vertical": false, "line_gap": TextItem.LINE, "letter_gap": 0.0, "align": "left", "wrap": 0.0, "squeeze": 1.0, "arc": 0.0, "across": 0, "background": Color(0, 0, 0, 0), "valign": "top"}  # the lettering style last used
 var ballooning := false
 var balloon_path := PackedVector2Array()  # the balloon pen's outline as it is drawn
 var balloon_from := Vector2.ZERO
@@ -1357,7 +1357,8 @@ func _veil_page() -> void:
 	_veil = LoadingVeil.new()
 	add_child(_veil)
 	move_child(_veil, view.get_index() + 1)  # over the page, under the docks
-	_veil.open(ui_scale, desk.color, func() -> Rect2: return canvas_rect if canvas_rect.size.x > 0.0 else get_viewport_rect(), func() -> bool: return not _opening and layers.all(func(l: Layer) -> bool:
+	_veil.open(ui_scale, desk.color, func() -> Rect2:  # compact: the whole screen, the page shows under its floating bars
+		return canvas_rect if canvas_rect.size.x > 0.0 and not (compact and compact.visible) else get_viewport_rect(), func() -> bool: return not _opening and layers.all(func(l: Layer) -> bool:
 		return l.settled() and (l.mask == null or l.mask.settled())))
 
 

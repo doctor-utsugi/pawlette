@@ -11,7 +11,7 @@ signal font_import_requested  # main picks a file and calls font_imported
 var _edit: TextEdit
 var _size: ValueSlider
 var _outline: ValueSlider
-var _style := {"font": "", "outline": 0.0, "outline_color": Color.WHITE, "vertical": false, "line_gap": 1.25, "letter_gap": 0.0, "align": "left", "squeeze": 1.0, "arc": 0.0, "across": 0, "background": Color(0, 0, 0, 0)}
+var _style := {"font": "comic_neue", "outline": 0.0, "outline_color": Color.WHITE, "vertical": false, "line_gap": 1.25, "letter_gap": 0.0, "align": "left", "squeeze": 1.0, "arc": 0.0, "across": 0, "background": Color(0, 0, 0, 0)}
 var _line_b: Button
 var _letter_b: Button
 var _align_b: Button
