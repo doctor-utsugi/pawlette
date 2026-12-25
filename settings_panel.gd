@@ -51,6 +51,7 @@ var _page_title: Label
 var _back: Button  # on a page reached from a section, back to it
 var _parent := {}  # page -> the section it was opened from
 var _makers := {}  # page -> [its section, what fills it]
+var _fillers := {}  # section -> [what fills it, its columns, their weights], until it is first shown
 static var _shown := "Pen"  # the section or page picked last time, opened again
 
 
@@ -67,8 +68,39 @@ func open(s: Settings, scale: float, desktop := false) -> void:
 	_build()
 
 
-## Every section and page, filled from the settings as they are now.
+## Every section, down the left in order; each page filled from the settings the first time it shows.
 func _build() -> void:
+	_later("Pen", _fill_pen)
+	_later("Interface", _fill_interface)
+	if not option_sections.is_empty():
+		_later("View", _view_cards)
+	_later("Canvas", _fill_canvas)
+	_later("Files", _fill_files)
+	_later("Keys", _fill_keys)
+	_later("Toolbars", _fill_toolbars)
+	_open_page(_shown)
+
+
+func _later(section: String, fill: Callable) -> void:
+	_section(section)
+	_fillers[section] = [fill, _stacks, _weights]
+
+
+func _fill(section: String) -> void:
+	if not _fillers.has(section):
+		return
+	var job: Array = _fillers[section]
+	_fillers.erase(section)
+	var stacks := _stacks
+	var weights := _weights
+	_stacks = job[1]
+	_weights = job[2]
+	job[0].call()
+	_stacks = stacks
+	_weights = weights
+
+
+func _fill_pen() -> void:
 	_card("Pen", "Pressure")
 	var box := _last
 	pressure = PressurePanel.new()
@@ -96,7 +128,9 @@ func _build() -> void:
 	_toggle(box, "Its colour and opacity", "pen", "layer_color")
 	_toggle(box, "Its brush and size", "pen", "layer_brush")
 
-	box = _card("Interface", "Appearance")
+
+func _fill_interface() -> void:
+	var box := _card("Interface", "Appearance")
 	_scale_row(box)
 	_scale_row(box, "Text size", "text_scale", "Set_text_scale")
 	_choice(box, "Size of buttons and rows", "interface", "control_size", ["compact", "standard", "large"],
@@ -111,9 +145,10 @@ func _build() -> void:
 	_panels_card(_card("Interface", "Panels"))
 	_page_action(_card("Interface", "Presets"), "Interface presets", "Interface presets", _presets_page,
 			"Back to the defaults, ready-made layouts, yours saved and loaded")
-	_view_cards()
 
-	box = _card("Canvas", "Page")
+
+func _fill_canvas() -> void:
+	var box := _card("Canvas", "Page")
 	_choice(box, "New page size", "canvas", "page_width", [2480, 2953, 2150, 3000],
 			["A4", "B4 manga", "B5", "Square"])
 	_choice(box, "Onion skin colours", "canvas", "onion_colors", ["red_blue", "green_purple", "orange_teal", "grey"],
@@ -135,7 +170,9 @@ func _build() -> void:
 	_toggle(box, "Hold the pen still to pick a colour", "canvas", "eyedrop_hold")
 	_toggle(box, "Scroll the page at the canvas edge", "canvas", "auto_scroll", "When drawing into it")
 
-	box = _card("Files", "Saving")
+
+func _fill_files() -> void:
+	var box := _card("Files", "Saving")
 	_choice(box, "Keep unsaved changes after", "files", "autosave_delay", [1.0, 2.0, 5.0, 10.0], ["1 s", "2 s", "5 s", "10 s"])
 	_choice(box, "Recovery copy every", "files", "backup_every", [60.0, 120.0, 300.0, 600.0], ["1 min", "2 min", "5 min", "10 min"])
 	box = _card("Files", "Export")
@@ -145,16 +182,20 @@ func _build() -> void:
 	if not OS.has_feature("play"):  # the Google Play build cannot ask for the shared storage the sync walks
 		_sync_rows(_card("Files", "Sync"))
 
+
+func _fill_keys() -> void:
 	keys = KeysPage.new()
 	add_child(keys)
 	keys.build(self)
-	box = _card("Toolbars", "Compact interface")
+
+
+func _fill_toolbars() -> void:
+	var box := _card("Toolbars", "Compact interface")
 	_page_action(box, "Compact layout", "Compact layout", _compact_page, "Which parts show and where they go")
 	box = _card("Toolbars", "Bars")
 	for bar: Array in BARS.slice(0, 5):
 		_bar_page(box, bar)
 	_remote_card(_card("Toolbars", "Phone as remote"))
-	_open_page(_shown)
 
 
 func _preset_picker(box: VBoxContainer) -> void:
@@ -401,6 +442,9 @@ func _page_action(box: VBoxContainer, text: String, page: String, fill: Callable
 
 
 func _open_page(page: String) -> void:
+	if not _pages.has(page) and not _makers.has(page):  # a page of a section not filled yet
+		for section: String in _fillers.keys():
+			_fill(section)
 	if not _pages.has(page) and _makers.has(page):
 		var stacks := _stacks
 		var weights := _weights
@@ -434,6 +478,7 @@ func rebuild() -> void:
 	_buttons = {}
 	_parent = {}
 	_makers = {}
+	_fillers = {}
 	_group = ButtonGroup.new()
 	_shown = shown
 	_build()
@@ -471,6 +516,7 @@ func _card(section: String, title: String) -> VBoxContainer:
 
 
 func _show(section: String) -> void:
+	_fill(section)
 	_shown = section
 	_page_title.text = section
 	var lit: String = _parent.get(section, section)

@@ -133,7 +133,7 @@ func _fetch_icons() -> void:
 		if _icons.request(f["url"]) != OK:
 			continue
 		var r: Array = await _icons.request_completed
-		if r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200 and FileAccess.get_sha256(path) == sha:
+		if r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200 and await _sha256(path) == sha:
 			arrived = true
 		else:
 			DirAccess.remove_absolute(path)
@@ -141,6 +141,16 @@ func _fetch_icons() -> void:
 	if arrived:
 		icons_ready.emit()
 
+
+
+## The file's SHA-256, hashed on a worker thread (a plugin's files run to tens of MB).
+func _sha256(path: String) -> String:
+	var job := {}
+	var task := WorkerThreadPool.add_task(func() -> void: job["sha"] = FileAccess.get_sha256(path))
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	return job["sha"]
 
 
 func _body(url: String) -> PackedByteArray:
@@ -208,9 +218,13 @@ func install(entry: Dictionary) -> void:
 			_end(id, tmp, "The download failed")
 			return
 		var file := FileAccess.open(path, FileAccess.READ)
-		if file == null or file.get_length() != int(f["size"]) or FileAccess.get_sha256(path) != str(f["sha256"]).to_lower():
+		var fits := file != null and file.get_length() == int(f["size"])
+		file = null  # closed before it is hashed
+		if not fits or await _sha256(path) != str(f["sha256"]).to_lower():
 			_end(id, tmp, "What arrived is not what the list says: not installed")
 			return
+		if downloading != id:
+			return  # cancelled while it was checked
 		_got += int(f["size"])
 	var m := Plugins.read(tmp)
 	if m.is_empty() or m["id"] != id:

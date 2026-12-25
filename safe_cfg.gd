@@ -17,6 +17,20 @@ static func save(cfg: ConfigFile, path: String, pass_key := "") -> Error:
 	return DirAccess.rename_absolute(tmp, path)
 
 
+## As save, from the text of ConfigFile.encode_to_text (the same as it writes): a worker thread
+## can write it while the main thread goes on changing the ConfigFile.
+static func save_text(text: String, path: String) -> Error:
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	f.store_string(text)
+	f.close()
+	if FileAccess.file_exists(path) and _readable(path, ""):
+		DirAccess.copy_absolute(path, path + ".bak")
+	return DirAccess.rename_absolute(tmp, path)
+
+
 ## Reads `path`, or its last good copy when it is missing or unreadable (zeros, cut short).
 static func load(cfg: ConfigFile, path: String, pass_key := "") -> Error:
 	for p in [path, path + ".bak", path + ".tmp"]:

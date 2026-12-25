@@ -393,6 +393,8 @@ var save_in := -1.0  # seconds until the pending autosave; negative when none
 var backup_in := 0.0  # seconds until the next recovery copy
 const SYNC_EVERY := 60.0
 var sync_in := SYNC_EVERY  # seconds until the next sync while the app stays open
+var _sync_task := -1  # the folder sync running on a worker thread
+var _sync_again := false  # asked for while one ran: another once it is done
 var changed_since_backup := false
 var doc_path := ""  # the drawing open, under DRAWINGS
 var unsaved := false  # the drawing changed since it was last written (closing its tab asks)
@@ -1038,7 +1040,7 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = OS.has_feature("mobile")  # desktop: closing saves under the busy card (_notification)
 	get_tree().quit_on_go_back = false  # see _notification: back closes a panel, not the drawing app
 	_rename_can_to_paw()
-	_sync_now()  # before opening: the drawing may have moved on elsewhere
+	_sync_now(true)  # before opening: the drawing may have moved on elsewhere
 	var crashed := FileAccess.file_exists(RUNNING)  # the last run never got to leave cleanly
 	_mark_running(true)
 	backup_in = float(settings.get_value("files", "backup_every"))
@@ -1819,7 +1821,7 @@ func _notification(what: int) -> void:
 		if what == NOTIFICATION_APPLICATION_PAUSED:
 			_cache_pixels()
 			_save_thumbnail()
-			_sync_now()
+			_sync_now(true)
 		if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
 			# Saved and out of the way: Android killing a paused app is no crash.
 			_mark_running(false)
@@ -12414,7 +12416,7 @@ func _send_cloud(provider: String, model: String, key: String, prompt: String, a
 			_lay_cloud_page(result)
 		else:
 			_lay_plugin_layer(result, source, at, str(action["name"]), " (AI)"))
-	var error := service.send(provider, model, key, prompt, input)
+	var error: String = await service.send(provider, model, key, prompt, input)  # (encoded on a worker)
 	if error != "":
 		service.queue_free()
 		_warn("It could not be sent", error)
@@ -12910,7 +12912,8 @@ func _lay_flats(result: Image, source: Layer, at: Vector2i) -> void:
 
 func _save_plugin_picture(img: Image, scale: int) -> void:
 	var name := "%s-%dx.png" % [doc_path.get_file().get_basename() if doc_path != "" else "drawing", scale]
-	var data := img.save_png_to_buffer()
+	var job := {}
+	var task := WorkerThreadPool.add_task(func() -> void: job["png"] = img.save_png_to_buffer())  # encoded while the choice is made
 	if modal:
 		modal.close()
 	var ask := ChoicePanel.new()
@@ -12918,8 +12921,11 @@ func _save_plugin_picture(img: Image, scale: int) -> void:
 	add_child(ask)
 	ask.chosen.connect(func(what: String) -> void:
 		modal = null
+		while not WorkerThreadPool.is_task_completed(task):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(task)
 		if what == "save":
-			_save_upscaled(name, data))
+			_save_upscaled(name, job["png"]))
 	ask.open("The %dx picture is ready" % scale,
 			"%d × %d px, %d times the page. It is too big for this drawing, so it is saved as a PNG of its own; the drawing stays as it is." % [img.get_width(), img.get_height(), scale],
 			[["Save the PNG...", "save", "Upscaled_save", ""], ["Drop it", "drop", "Upscaled_drop", ""]], ui_scale, "drop")
@@ -16724,6 +16730,7 @@ func _item_at(p: Vector2, kind: String) -> Stroke:
 func _show_text_style() -> void:
 	if text_box == null:
 		return
+	Fonts.warm()  # the font list's system faces, listed on a worker before it is opened
 	text_size_slider.set_value_quietly(text_size)
 	var face: String = text_style.get("font", "")
 	text_font_button.text = "Font: " + Fonts.name_of(Fonts.main_of(face))
@@ -17092,6 +17099,8 @@ func _open_text_style() -> void:
 func _open_pose_browser(start: String) -> void:
 	if await _busy_first("Opening the 3D library...", _open_pose_browser.bind(start)):
 		return
+	while not PoseLibrary.index_ready():  # the poses' index read on a worker, the card turning
+		await get_tree().process_frame
 	if current.kind != "pose" or current.pose() == null or (start != "props" and not current.pose().has("model")):
 		_hint("PoseForge's poses go on a 3D pose layer with its figure")
 		return
@@ -18769,7 +18778,7 @@ func _open_gallery() -> void:
 	if modal is GalleryPanel:
 		_free_canvas()
 		return  # opened twice while the picture was drawn
-	_sync_now()
+	await _sync_now()
 	var panel := GalleryPanel.new()
 	modal = panel
 	add_child(panel)
@@ -26055,17 +26064,44 @@ func _layout_docked_fixed(size: Vector2) -> void:
 
 ## The drawings brought level with the sync folder (when it is on). If the
 ## drawing open came in newer from elsewhere, it is shown as it is now: it
-## had no changes here (or Sync would have kept both).
-func _sync_now() -> void:
+## had no changes here (or Sync would have kept both). The copying runs on a
+## worker thread unless `block`; the report is applied here, on the main one.
+func _sync_now(block := false) -> void:
 	if not settings.get_value("files", "sync") or OS.has_feature("play"):  # (no shared storage on Google Play)
 		return
 	if OS.get_name() == "Android" and "android.permission.MANAGE_EXTERNAL_STORAGE" not in OS.get_granted_permissions():
 		print("PENSYNC error=no permission to the shared storage")
 		return
 	sync_in = SYNC_EVERY
-	var report := Sync.run(ProjectSettings.globalize_path(DRAWINGS), Settings.sync_folder(settings))
+	var local := ProjectSettings.globalize_path(DRAWINGS)
+	var remote := Settings.sync_folder(settings)
+	if block:  # before the first frame, or the app leaving: nothing to draw meanwhile
+		while _sync_task >= 0 and not WorkerThreadPool.is_task_completed(_sync_task):
+			OS.delay_msec(5)  # one sync at a time: they share the state file
+		_synced(Sync.run(local, remote))
+		return
+	if _sync_task >= 0:
+		_sync_again = true
+		while _sync_task >= 0:  # a caller awaiting it (the gallery) gets the folder level
+			await get_tree().process_frame
+		return
+	var job := {}
+	_sync_task = WorkerThreadPool.add_task(func() -> void: job["report"] = Sync.run(local, remote))
+	while not WorkerThreadPool.is_task_completed(_sync_task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(_sync_task)
+	_sync_task = -1
+	_synced(job["report"])
+	if _sync_again:
+		_sync_again = false
+		_sync_now()
+
+
+func _synced(report: Dictionary) -> void:
 	print("PENSYNC up=%d down=%d conflicts=%d deleted=%d error=%s" % [report["up"].size(), report["down"].size(),
 			report["conflicts"].size(), report["deleted"].size(), report["error"]])
+	while pen_is_down or active:  # the report came in mid-stroke: that stroke makes the drawing unsaved
+		await get_tree().process_frame
 	if doc_path != "" and doc_path.get_file() in report["down"] and not unsaved and not layers.is_empty():
 		_clear_canvas()
 		_load_document(doc_path)

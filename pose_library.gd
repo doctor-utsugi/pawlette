@@ -14,6 +14,9 @@ static var _models: Array = []
 static var _packed := {}  # model id -> the model pack folder it is in
 static var _index := {}  # {"bones": [names], "thumbs": base url, "poses": [{id, name, category, description, thumb, set, at, n}]}
 static var _scenes := {}  # model id -> PackedScene
+static var _index_task := -1  # the worker reading poses.json and poses.bin
+static var _index_job := {}
+static var _loading := {}  # model id -> its res:// path, being read by ResourceLoader's threads
 static var _thumb_at := {}  # thumbnail file name -> [its thumbs.bin, open, offset, size]
 static var _thumb_tex := {}  # thumbnail file name -> Texture2D made
 static var _rests := {}  # model id -> {bone: [parent bone, rest Quaternion, towards its only child at rest]}, PoseForge's names
@@ -31,8 +34,12 @@ static func forget() -> void:
 	_dir = ""
 	_models = []
 	_packed = {}
+	if _index_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_index_task)
+		_index_task = -1
 	_index = {}
 	_scenes = {}
+	_loading = {}
 	_thumb_at = {}
 	_thumb_tex = {}
 	_rests = {}
@@ -109,9 +116,27 @@ static func model_scene(id: String) -> PackedScene:
 		id = DEFAULT_MODEL if _has_model(DEFAULT_MODEL) else FREE_MODEL
 	if not _scenes.has(id):
 		_scenes[id] = null
-		if _has_model(id):
+		if _loading.has(id):  # read on a thread: taken (waited for if not done yet)
+			_scenes[id] = ResourceLoader.load_threaded_get(_loading[id])
+			_loading.erase(id)
+		if _scenes[id] == null and _has_model(id):
 			_scenes[id] = load(model_path(id)) if _built_in(id) else _read_glb(model_path(id))
 	return _scenes[id]
+
+
+## Whether model_scene(id) returns at once; if not, the figure is being read on ResourceLoader's
+## threads. A figure from outside the project (a model pack) is still read where it is asked for:
+## turning a .glb into a scene makes nodes and textures, main-thread work.
+static func scene_ready(id: String) -> bool:
+	if not _has_model(id):
+		id = DEFAULT_MODEL if _has_model(DEFAULT_MODEL) else FREE_MODEL
+	if _scenes.has(id) or not _has_model(id) or not _built_in(id):
+		return true
+	if not _loading.has(id):
+		if ResourceLoader.load_threaded_request(model_path(id)) != OK:
+			return true  # read in model_scene, as before
+		_loading[id] = model_path(id)
+	return ResourceLoader.load_threaded_get_status(_loading[id]) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
 
 
 ## A .glb outside the project, read as it runs.
@@ -137,11 +162,36 @@ static func model_name(id: String) -> String:
 	return id
 
 
+## Starts reading the pose index on a worker thread; poses() and find() then wait only for what is left.
+static func warm_index() -> void:
+	if not _index.is_empty() or _index_task >= 0:
+		return
+	var froms := [FREE, dir()]
+	var job := {}
+	_index_job = job
+	_index_task = WorkerThreadPool.add_task(func() -> void: job["poses"] = _read_index(froms))
+
+
+static func index_ready() -> bool:
+	warm_index()
+	return not _index.is_empty() or WorkerThreadPool.is_task_completed(_index_task)
+
+
 static func _load_index() -> void:
 	if not _index.is_empty():
 		return
+	if _index_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_index_task)
+		_index_task = -1
+		_index = {"poses": _index_job["poses"]}
+		return
+	_index = {"poses": _read_index([FREE, dir()])}
+
+
+## Touches no shared state: a worker thread can read it.
+static func _read_index(froms: Array) -> Array:
 	var all := []
-	for from: String in [FREE, dir()]:
+	for from: String in froms:
 		if not (FileAccess.file_exists(from + "/poses.json") and FileAccess.file_exists(from + "/poses.bin")):
 			continue
 		var index: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(from + "/poses.json"))
@@ -150,7 +200,7 @@ static func _load_index() -> void:
 			p["names"] = index["bones"]
 			p["bin"] = bin
 			all.append(p)
-	_index = {"poses": all}
+	return all
 
 
 ## Every pose of `set` ("body" or "hand") whose name, description or

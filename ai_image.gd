@@ -19,6 +19,7 @@ const SAFETY_OFF := [  # Gemini's adjustable filters at their loosest; its fixed
 
 var _http: HTTPRequest
 var _provider := ""
+var _cancelled := false
 
 
 static func kept(key: String, fallback: String) -> String:
@@ -42,16 +43,11 @@ func _ready() -> void:
 	add_child(_http)
 
 
-## "" once it is on its way, else what is wrong. The answer comes in `done`.
+## "" once it is on its way, else what is wrong. The answer comes in `done`. A coroutine: the
+## picture is flattened and encoded on a worker thread.
 func send(provider: String, model: String, key: String, prompt: String, picture: Image) -> String:
 	_provider = provider
-	var flat := Image.create(picture.get_width(), picture.get_height(), false, Image.FORMAT_RGBA8)
-	flat.fill(Color.WHITE)  # clear paper would reach the model as black
-	flat.blend_rect(picture, Rect2i(Vector2i.ZERO, picture.get_size()), Vector2i.ZERO)
-	var long := maxi(flat.get_width(), flat.get_height())
-	if long > LONGEST:
-		flat.resize(maxi(1, flat.get_width() * LONGEST / long), maxi(1, flat.get_height() * LONGEST / long), Image.INTERPOLATE_LANCZOS)
-	var png := flat.save_png_to_buffer()
+	var png: PackedByteArray = await _off_thread(func() -> Variant: return _png_of(picture))
 	var err: Error
 	if provider == "gemini":
 		var body := {"contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": "image/png", "data": Marshalls.raw_to_base64(png)}}]}],
@@ -74,23 +70,50 @@ func send(provider: String, model: String, key: String, prompt: String, picture:
 	return "" if err == OK else "The request could not start"
 
 
+static func _png_of(picture: Image) -> PackedByteArray:
+	var flat := Image.create(picture.get_width(), picture.get_height(), false, Image.FORMAT_RGBA8)
+	flat.fill(Color.WHITE)  # clear paper would reach the model as black
+	flat.blend_rect(picture, Rect2i(Vector2i.ZERO, picture.get_size()), Vector2i.ZERO)
+	var long := maxi(flat.get_width(), flat.get_height())
+	if long > LONGEST:
+		flat.resize(maxi(1, flat.get_width() * LONGEST / long), maxi(1, flat.get_height() * LONGEST / long), Image.INTERPOLATE_LANCZOS)
+	return flat.save_png_to_buffer()
+
+
+## `work`'s result, worked out on a worker thread while the frames go on.
+func _off_thread(work: Callable) -> Variant:
+	var job := {}
+	var task := WorkerThreadPool.add_task(func() -> void: job["out"] = work.call())
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	return job["out"]
+
+
 func cancel() -> void:
+	_cancelled = true
 	_http.cancel_request()
 
 
+## The reply read (its JSON and picture decoded) on a worker thread, `done` told here.
 func _on_reply(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var read: Array = await _off_thread(_read_reply.bind(_provider, result, code, body))
+	if not _cancelled:
+		done.emit(read[0], read[1])
+
+
+## [Image or null, error]: touches nothing shared, so a worker thread can run it.
+static func _read_reply(provider: String, result: int, code: int, body: PackedByteArray) -> Array:
 	if result != HTTPRequest.RESULT_SUCCESS:
-		done.emit(null, "No answer: check the connection")
-		return
+		return [null, "No answer: check the connection"]
 	var v: Variant = JSON.parse_string(body.get_string_from_utf8())
 	var reply: Dictionary = v if v is Dictionary else {}
 	if code != 200:
 		var said: Variant = reply.get("error")
-		done.emit(null, "%s says: %s" % [COMPANY[_provider], str(said.get("message", code)).left(200) if said is Dictionary else str(code)])
-		return
+		return [null, "%s says: %s" % [COMPANY[provider], str(said.get("message", code)).left(200) if said is Dictionary else str(code)]]
 	var data := ""
 	var why := ""  # the service's own reason when no picture comes
-	if _provider == "openai":
+	if provider == "openai":
 		var items: Array = reply.get("data", [])
 		if not items.is_empty():
 			data = str(items[0].get("b64_json", ""))
@@ -115,7 +138,6 @@ func _on_reply(result: int, code: int, _headers: PackedStringArray, body: Packed
 	elif bytes.size() > 12:
 		read = image.load_webp_from_buffer(bytes)
 	if read != OK:
-		done.emit(null, "%s sent no picture back%s" % [COMPANY[_provider], (": " + why) if why != "" else ""])
-		return
+		return [null, "%s sent no picture back%s" % [COMPANY[provider], (": " + why) if why != "" else ""]]
 	image.convert(Image.FORMAT_RGBA8)
-	done.emit(image, "")
+	return [image, ""]

@@ -44,6 +44,8 @@ static func run(local_dir: String, remote_dir: String, state_path := STATE) -> D
 			last = []  # from before content was remembered: as never synced
 		var l_changed: bool = last.is_empty() or _changed(lp, l, last[0], last[2], synced_at)
 		var r_changed: bool = last.is_empty() or _changed(rp, r, last[1], last[3], synced_at)
+		if Document.modified(lp) != l if FileAccess.file_exists(lp) else l != 0:
+			continue  # saved here while this sync ran (it runs off the UI thread): left for the next one
 		if l > 0 and r == 0:
 			if not last.is_empty() and not l_changed:
 				_trash(lp, local_dir)  # deleted over there, untouched here

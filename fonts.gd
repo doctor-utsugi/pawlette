@@ -19,9 +19,44 @@ static var _cache := {}
 
 
 static var _system: Array = []
+static var _system_task := -1  # the worker listing the system's faces
+static var _system_job := {}
+static var _system_done := false
 
 
-## [id, name] for every face there is, the default first, the system's last.
+## Starts listing the system's faces on a worker thread (slow on a tablet); once is enough.
+static func warm() -> void:
+	if _system_task >= 0 or _system_done:
+		return
+	var job := {}
+	_system_job = job
+	_system_task = WorkerThreadPool.add_task(_list_system.bind(job))
+
+
+static func _list_system(job: Dictionary) -> void:
+	var names := Array(OS.get_system_fonts())
+	names.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
+	var found := []
+	for n: String in names:
+		found.append(["sys:" + n, n])
+	job["found"] = found
+
+
+## Whether the system's faces are listed; starts the listing when it has not been.
+static func system_ready() -> bool:
+	if _system_done:
+		return true
+	warm()
+	if not WorkerThreadPool.is_task_completed(_system_task):
+		return false
+	WorkerThreadPool.wait_for_task_completion(_system_task)
+	_system = _system_job.get("found", [])
+	_system_done = true
+	return true
+
+
+## [id, name] for every face there is, the default first, the system's last
+## (left out until the worker has listed them: see system_ready).
 static func all() -> Array:
 	var out := [["", "Default"]]
 	for id: String in BUNDLED:
@@ -31,11 +66,7 @@ static func all() -> Array:
 		for f in d.get_files():
 			if f.get_extension().to_lower() in ["ttf", "otf"]:
 				out.append(["file:" + f.get_basename(), f.get_basename()])
-	if _system.is_empty():
-		var names := Array(OS.get_system_fonts())
-		names.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
-		for n: String in names:
-			_system.append(["sys:" + n, n])
+	system_ready()
 	out.append_array(_system)
 	return out
 
@@ -55,11 +86,28 @@ static func latin_of(id: String) -> String:
 
 
 static func name_of(id: String) -> String:
-	var names := {}
-	for f: Array in all():
-		names[f[0]] = f[1]
-	var name: String = names.get(main_of(id), "Default")
-	return name if latin_of(id) == "" else "%s + %s" % [name, names.get(latin_of(id), "?")]
+	var name := _name(main_of(id), "Default")
+	return name if latin_of(id) == "" else "%s + %s" % [name, _name(latin_of(id), "?")]
+
+
+## One face's name without listing every face; a system face before the list is ready goes by its family.
+static func _name(id: String, missing: String) -> String:
+	if id == "":
+		return "Default"
+	if BUNDLED.has(id):
+		return BUNDLED_NAMES.get(id, id)
+	if id.begins_with("file:"):
+		for f in DirAccess.get_files_at(DIR):
+			if f.get_extension().to_lower() in ["ttf", "otf"] and "file:" + f.get_basename() == id:
+				return f.get_basename()
+		return missing
+	if id.begins_with("sys:"):
+		if not system_ready():
+			return id.trim_prefix("sys:")
+		for f: Array in _system:
+			if f[0] == id:
+				return f[1]
+	return missing
 
 
 ## Every face falls back to Mochiy Pop One for what it lacks (kana, kanji, full-width marks).

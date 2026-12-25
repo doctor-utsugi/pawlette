@@ -53,6 +53,16 @@ static func working(size: Vector2i) -> Vector2i:
 ## The answer comes in `done`, at the working size.
 func redraw(server: String, model: String, prompt: String, strength: float, picture: Image, mask: PackedByteArray) -> void:
 	_server = address(server)
+	var png: PackedByteArray = await _off_thread(_masked_png.bind(picture, mask))
+	if _stopped:
+		return
+	var name := await _upload(png)
+	if name != "":
+		await _queue(_graph(name, model, prompt, strength), "8")
+
+
+## The picture flattened on white, at the working size, the selection as its clear pixels.
+static func _masked_png(picture: Image, mask: PackedByteArray) -> PackedByteArray:
 	var size := picture.get_size()
 	var flat := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
 	flat.fill(Color.WHITE)
@@ -65,23 +75,37 @@ func redraw(server: String, model: String, prompt: String, strength: float, pict
 	var m := picked.get_data()
 	for i in m.size():
 		rgba[i * 4 + 3] = 255 - m[i]  # LoadImage reads clear pixels as the area to redo
-	var png := Image.create_from_data(to.x, to.y, false, Image.FORMAT_RGBA8, rgba).save_png_to_buffer()
-	var name := await _upload(png)
-	if name != "":
-		await _queue(_graph(name, model, prompt, strength), "8")
+	return Image.create_from_data(to.x, to.y, false, Image.FORMAT_RGBA8, rgba).save_png_to_buffer()
 
 
-## A plugin's own `graph` (ComfyUI's API format) run on `picture`. Its inputs written "$image",
-## "$prompt", "$negative", "$seed" or "$denoise" get the picture sent and `values`.
-func run_graph(server: String, graph: Dictionary, picture: Image, values: Dictionary) -> void:
-	_server = address(server)
+static func _flat_png(picture: Image) -> PackedByteArray:
 	var flat := Image.create(picture.get_width(), picture.get_height(), false, Image.FORMAT_RGBA8)
 	flat.fill(Color.WHITE)  # clear paper would reach the model as black
 	flat.blend_rect(picture, Rect2i(Vector2i.ZERO, picture.get_size()), Vector2i.ZERO)
 	var long := maxi(flat.get_width(), flat.get_height())
 	if long > 2048:
 		flat.resize(maxi(1, flat.get_width() * 2048 / long), maxi(1, flat.get_height() * 2048 / long), Image.INTERPOLATE_LANCZOS)
-	var name := await _upload(flat.save_png_to_buffer())
+	return flat.save_png_to_buffer()
+
+
+## `work`'s result, worked out on a worker thread while the frames go on (the pictures are big).
+func _off_thread(work: Callable) -> Variant:
+	var job := {}
+	var task := WorkerThreadPool.add_task(func() -> void: job["out"] = work.call())
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	return job["out"]
+
+
+## A plugin's own `graph` (ComfyUI's API format) run on `picture`. Its inputs written "$image",
+## "$prompt", "$negative", "$seed" or "$denoise" get the picture sent and `values`.
+func run_graph(server: String, graph: Dictionary, picture: Image, values: Dictionary) -> void:
+	_server = address(server)
+	var png: PackedByteArray = await _off_thread(_flat_png.bind(picture))
+	if _stopped:
+		return
+	var name := await _upload(png)
 	if name == "":
 		return
 	var fill := values.duplicate()
@@ -160,11 +184,18 @@ func _collect(id: String, out: String) -> void:
 				str(file.get("subfolder", "")).uri_encode(), str(file.get("type", "temp")).uri_encode()])
 		if _stopped:
 			return
-		var image := Image.new()
-		if got[0] != 200 or (image.load_png_from_buffer(got[1]) != OK and image.load_jpg_from_buffer(got[1]) != OK):
+		var bytes: PackedByteArray = got[1]
+		var image: Image = null if got[0] != 200 else await _off_thread(func() -> Variant:
+			var img := Image.new()
+			if img.load_png_from_buffer(bytes) != OK and img.load_jpg_from_buffer(bytes) != OK:
+				return null
+			img.convert(Image.FORMAT_RGBA8)
+			return img)
+		if _stopped:
+			return
+		if image == null:
 			done.emit(null, "ComfyUI sent no picture back")
 			return
-		image.convert(Image.FORMAT_RGBA8)
 		done.emit(image, "")
 		return
 

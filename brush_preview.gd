@@ -8,6 +8,7 @@ extends Control
 var brush: Brush
 var color := UiTheme.TEXT  # ink-dark on the pearl buttons
 var aspect := ASPECT  # width over height of the sample stroke's box (a round slot wants it squarer)
+var _waiting := false  # for its tips or paper, made on worker threads
 
 
 func _init(b: Brush = null) -> void:
@@ -41,12 +42,37 @@ func _draw() -> void:
 	if _cache.has(key):
 		draw_texture_rect(_cache[key], shown, false)
 		return
+	if not _pictures_ready():
+		return
 	draw_set_transform(shown.position, 0.0, Vector2(k, k))
 	_paint(self, area)
 	draw_set_transform(Vector2.ZERO)
 	if not _pending.has(key):
 		_pending[key] = true
 		_render.call_deferred(key, area)
+
+
+## The tips and paper the brush paints with, made on worker threads first; drawn again once they are.
+func _pictures_ready() -> bool:
+	var tips: Array = [brush.tip, String(brush.dual.get("tip", ""))] + Array(brush.tip_opts.get("tips", []))
+	var papers: Array = [brush.paper] if brush.grain > 0.0 else []
+	if brush.texture_opts.get("tooth", false) is String:
+		papers.append("pencil")
+	TipShapes.warm(tips)
+	PaperTextures.warm(papers)
+	if tips.all(func(t: String) -> bool: return t == "" or TipShapes.is_ready(t)) and papers.all(PaperTextures.is_ready):
+		return true
+	if not _waiting:
+		_waiting = true
+		_redraw_when_ready.call_deferred(tips, papers)
+	return false
+
+
+func _redraw_when_ready(tips: Array, papers: Array) -> void:
+	while is_inside_tree() and not (tips.all(func(t: String) -> bool: return t == "" or TipShapes.is_ready(t)) and papers.all(PaperTextures.is_ready)):
+		await get_tree().process_frame
+	_waiting = false
+	queue_redraw()
 
 
 func _render(key: String, area: Vector2) -> void:

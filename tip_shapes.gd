@@ -10,6 +10,7 @@ const SIZE := 128
 const MAX_SIDE := 256  # imported tips are shrunk to this: a dab bigger than that gains nothing
 static var _cache := {}
 static var _dried := {}  # "tip rid/level": the tip with its weaker streaks gone
+static var _making := {}  # name: [worker task, {"img": Image}], a tip's picture being made off the UI thread
 const DRY_LEVELS := 8
 
 
@@ -18,15 +19,41 @@ const DIR := "user://tips"  # the user's own tips: from pictures and imported .a
 
 static func texture(name: String) -> Texture2D:
 	if not _cache.has(name):
-		var img: Image
-		if name.begins_with("plugin:"):
-			img = _load_pack(name.trim_prefix("plugin:"))
+		var tip: Image
+		if _making.has(name):  # already being made: waited for, not made twice
+			WorkerThreadPool.wait_for_task_completion(_making[name][0])
+			tip = _making[name][1]["img"]
+			_making.erase(name)
 		else:
-			img = _load_file(name.trim_prefix("file:")) if name.begins_with("file:") else _make(name)
-		var tip: Image = img if img else _make("dot")
-		tip.generate_mipmaps()  # previews and small dabs shrink it a lot
-		_cache[name] = ImageTexture.create_from_image(tip)
+			tip = _image(name)
+		_cache[name] = ImageTexture.create_from_image(tip)  # (the texture on the main thread)
 	return _cache[name]
+
+
+## Starts making these tips' pictures on worker threads, so texture() later only uploads them.
+static func warm(names: Array) -> void:
+	for name: String in names:
+		if name == "" or _cache.has(name) or _making.has(name):
+			continue
+		var job := {}
+		_making[name] = [WorkerThreadPool.add_task(func() -> void: job["img"] = _image(name)), job]
+
+
+## Whether texture(name) returns at once, without making the picture here.
+static func is_ready(name: String) -> bool:
+	return _cache.has(name) or (_making.has(name) and WorkerThreadPool.is_task_completed(_making[name][0]))
+
+
+## The tip's picture, mipmapped; touches no shared state, so a worker thread can make it.
+static func _image(name: String) -> Image:
+	var img: Image
+	if name.begins_with("plugin:"):
+		img = _load_pack(name.trim_prefix("plugin:"))
+	else:
+		img = _load_file(name.trim_prefix("file:")) if name.begins_with("file:") else _make(name)
+	var tip: Image = img if img else _make("dot")
+	tip.generate_mipmaps()  # previews and small dabs shrink it a lot
+	return tip
 
 
 ## `tip` as a brush running out of paint leaves it, `level` of DRY_LEVELS towards dry: its
@@ -84,6 +111,10 @@ static func forget_packs() -> void:
 	for name: String in _cache.keys():
 		if name.begins_with("plugin:"):
 			_cache.erase(name)
+	for name: String in _making.keys():
+		if name.begins_with("plugin:"):
+			WorkerThreadPool.wait_for_task_completion(_making[name][0])
+			_making.erase(name)
 
 
 static func _load_file(id: String) -> Image:
@@ -113,6 +144,9 @@ static func save_tip(alpha: PackedByteArray, w: int, h: int, id: String) -> Stri
 	DirAccess.make_dir_recursive_absolute(DIR)
 	out.save_png(DIR + "/" + id + ".png")
 	_cache.erase("file:" + id)
+	if _making.has("file:" + id):
+		WorkerThreadPool.wait_for_task_completion(_making["file:" + id][0])
+		_making.erase("file:" + id)
 	return "file:" + id
 
 
