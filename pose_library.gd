@@ -16,6 +16,7 @@ static var _index := {}  # {"bones": [names], "thumbs": base url, "poses": [{id,
 static var _scenes := {}  # model id -> PackedScene
 static var _thumb_at := {}  # thumbnail file name -> [its thumbs.bin, open, offset, size]
 static var _thumb_tex := {}  # thumbnail file name -> Texture2D made
+static var _rests := {}  # model id -> {bone: [parent bone, rest Quaternion, towards its only child at rest]}, PoseForge's names
 
 
 static func dir() -> String:
@@ -34,6 +35,7 @@ static func forget() -> void:
 	_scenes = {}
 	_thumb_at = {}
 	_thumb_tex = {}
+	_rests = {}
 
 
 static func models() -> Array:
@@ -239,3 +241,89 @@ static func _open_thumbs() -> void:
 			var size := f.get_32()
 			_thumb_at[name] = [f, f.get_position(), size]
 			f.seek(f.get_position() + size)
+
+
+## The figure a pose's turns were made on: the app's own poses suit its own figures
+## (bones unturned at rest), the library's suit PoseForge's (each bone with a rest turn of its own).
+static func frame_of(pose: Dictionary) -> String:
+	if pose.has("model"):
+		return String(pose["model"])
+	return FREE_MODEL if String(pose.get("id", "")).begins_with("free_") else DEFAULT_MODEL
+
+
+static func _rest_of(id: String) -> Dictionary:
+	if _rests.has(id):
+		return _rests[id]
+	_rests[id] = {}
+	if _has_model(id):
+		var scene := model_scene(id)
+		var m: Node = scene.instantiate() if scene else null
+		var found := m.find_children("*", "Skeleton3D", true, false) if m else []
+		if not found.is_empty():
+			var sk: Skeleton3D = found[0]
+			var names := {}
+			var map := PoseView.bone_map(sk)
+			for name: String in map:
+				names[map[name]] = name
+			for b in sk.get_bone_count():
+				var parent := sk.get_bone_parent(b)
+				var kids := sk.get_bone_children(b)
+				var along := sk.get_bone_rest(kids[0]).origin.normalized() if kids.size() == 1 else Vector3.ZERO
+				_rests[id][names[b]] = [names.get(parent, ""), sk.get_bone_rest(b).basis.get_rotation_quaternion(), along]
+		if m:
+			m.free()
+	return _rests[id]
+
+
+## Turns made on figure `from` as figure `to` takes them, each limb pointing the same way:
+## the rigs' bones rest turned differently, so the same numbers would bend another figure wrong.
+static func retarget(turns: Dictionary, from: String, to: String) -> Dictionary:
+	if from == to or turns.is_empty():
+		return turns
+	var a := _rest_of(from)
+	var b := _rest_of(to)
+	if a.is_empty() or b.is_empty():
+		return turns
+	var same := true
+	for name: String in b:
+		if a.has(name) and not (a[name][1] as Quaternion).is_equal_approx(b[name][1]):
+			same = false
+			break
+	if same:
+		return turns
+	var world := {}  # bone -> its global rotations (see _retarget_bone)
+	var out := {}
+	for name: String in b:
+		_retarget_bone(name, turns, a, b, world)
+	for name: String in turns:
+		if b.has(name):
+			var parent: String = b[name][0]
+			var up: Quaternion = world[parent][1] if world.has(parent) else Quaternion.IDENTITY
+			out[name] = Basis(up.inverse() * world[name][1]).get_euler(EULER_ORDER_XYZ)
+	return out
+
+
+static func _retarget_bone(name: String, turns: Dictionary, a: Dictionary, b: Dictionary, world: Dictionary) -> void:
+	if world.has(name):
+		return
+	var parent: String = b[name][0]
+	if parent != "" and b.has(parent):
+		_retarget_bone(parent, turns, a, b, world)
+	# [turn in world axes, target posed, source at rest, source posed, target at rest], all global
+	var up: Array = world.get(parent, [Quaternion.IDENTITY, Quaternion.IDENTITY, Quaternion.IDENTITY, Quaternion.IDENTITY, Quaternion.IDENTITY])
+	var spin: Quaternion = up[0]  # inherited: a bone the source has not turns with its parent
+	var src_rest: Quaternion = up[2]
+	var src_posed: Quaternion = up[3]
+	if a.has(name):
+		var rest: Quaternion = a[name][1]
+		var turn: Quaternion = Basis.from_euler(turns[name], EULER_ORDER_XYZ).get_rotation_quaternion() if turns.has(name) else rest
+		src_rest = src_rest * rest
+		src_posed = src_posed * turn
+		spin = src_posed * src_rest.inverse()
+	var dst_rest: Quaternion = up[4] * b[name][1]
+	# The figures rest differently shaped (MakeHuman's fingers half bent, Mixamo's straight): the
+	# bone is first laid along the source's at rest, so the pose bends it no further than meant.
+	var lay := Quaternion.IDENTITY
+	if a.has(name) and a[name][2] != Vector3.ZERO and b[name][2] != Vector3.ZERO:
+		lay = Quaternion((dst_rest * Vector3(b[name][2])).normalized(), (src_rest * Vector3(a[name][2])).normalized())
+	world[name] = [spin, spin * lay * dst_rest, src_rest, src_posed, dst_rest]

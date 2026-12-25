@@ -389,6 +389,8 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 var show_samples := false
 var save_in := -1.0  # seconds until the pending autosave; negative when none
 var backup_in := 0.0  # seconds until the next recovery copy
+const SYNC_EVERY := 60.0
+var sync_in := SYNC_EVERY  # seconds until the next sync while the app stays open
 var changed_since_backup := false
 var doc_path := ""  # the drawing open, under DRAWINGS
 var unsaved := false  # the drawing changed since it was last written (closing its tab asks)
@@ -1616,6 +1618,7 @@ func _save_file() -> bool:
 	_mark_tab()
 	RatePrompt.count_save(settings)
 	_sync_dav_place_of(doc_path)
+	_sync_now()  # the other devices get it now, not when the app is next left
 	return true
 
 
@@ -1752,6 +1755,7 @@ func _notification(what: int) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # a stroke cut short by leaving the window: the pointer back
 	if what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED] and is_node_ready():
 		_refresh_file_objects.call_deferred()  # edited elsewhere meanwhile
+		_sync_now.call_deferred()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED] and pointer_hidden:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN  # the system may have put it back while away
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
@@ -8313,6 +8317,13 @@ func _process(delta: float) -> void:
 				save_in = 0.4  # never in the middle of a stroke or a pinch: packing it stalls the frames
 			else:
 				_autosave_in_background()
+	sync_in -= delta
+	if sync_in <= 0.0:
+		if pen_is_down or active:
+			sync_in = 0.4  # as the autosave: once the pen has lifted
+		else:
+			sync_in = SYNC_EVERY  # what another device sent arrives without asking
+			_sync_now()
 	backup_in -= delta
 	if backup_in <= 0.0:
 		if pen_is_down or active or not touches.is_empty():
@@ -16791,6 +16802,8 @@ func _apply_library_pose(entry: Dictionary) -> void:
 		_hint("Library poses are for the figures: pick one under Figures first")
 		return
 	var turns: Dictionary = entry["bones"].duplicate() if entry.has("bones") else PoseLibrary.bones_of(entry)
+	var made_on := PoseLibrary.frame_of(entry) if entry.has("model") or not entry.has("bones") else String(current.pose()["model"])  # an old pose of the user's: as it was
+	turns = PoseLibrary.retarget(turns, made_on, String(current.pose()["model"]))
 	_pose_edit(func(p: Dictionary) -> Dictionary:
 		var next := p.duplicate(true)
 		if entry["set"] == "hand":
@@ -16839,7 +16852,7 @@ func _save_my_pose(gallery: PoseGallery, whole := false) -> void:
 				_warn("The scene could not be saved")
 				return
 		else:
-			mine.append({"id": "mine_%d" % Time.get_unix_time_from_system(), "name": name, "set": "body", "bones": bones, "png": png})
+			mine.append({"id": "mine_%d" % Time.get_unix_time_from_system(), "name": name, "set": "body", "bones": bones, "model": String(scene.get("model", "")), "png": png})
 			settings.set_value("pose", "mine", mine)
 		if is_instance_valid(gallery):
 			gallery.refresh()
@@ -16872,7 +16885,7 @@ func _apply_anim_frame(anim: Dictionary, frame: int, first: bool) -> void:
 	if first:
 		_checkpoint()
 	var next: Dictionary = current.pose().duplicate(true)
-	next["bones"] = AnimLibrary.bones_at(anim, frame)
+	next["bones"] = PoseLibrary.retarget(AnimLibrary.bones_at(anim, frame), PoseLibrary.DEFAULT_MODEL, String(next["model"]))  # Mixamo's clips
 	next["pose_id"] = "anim:%s:%d" % [anim["id"], frame]
 	_set_pose(next)
 	if first:
@@ -16886,6 +16899,7 @@ func _set_pose_model(id: String) -> void:
 		var was := _model_parts(String(p.get("model", "")))
 		var worn := _model_parts(id)
 		next["model"] = id
+		next["bones"] = PoseLibrary.retarget(p.get("bones", {}), String(p.get("model", "")), id)  # the same pose on the new figure
 		for kind: String in ["ears", "tail"]:
 			if String(p.get(kind, "")) == was[kind]:  # left as the last figure came: the new one's own
 				next[kind] = worn[kind]
@@ -25677,6 +25691,7 @@ func _sync_now() -> void:
 	if OS.get_name() == "Android" and "android.permission.MANAGE_EXTERNAL_STORAGE" not in OS.get_granted_permissions():
 		print("PENSYNC error=no permission to the shared storage")
 		return
+	sync_in = SYNC_EVERY
 	var report := Sync.run(ProjectSettings.globalize_path(DRAWINGS), Settings.sync_folder(settings))
 	print("PENSYNC up=%d down=%d conflicts=%d deleted=%d error=%s" % [report["up"].size(), report["down"].size(),
 			report["conflicts"].size(), report["deleted"].size(), report["error"]])
