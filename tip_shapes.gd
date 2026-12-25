@@ -36,7 +36,11 @@ static func warm(names: Array) -> void:
 		if name == "" or _cache.has(name) or _making.has(name):
 			continue
 		var job := {}
-		_making[name] = [WorkerThreadPool.add_task(func() -> void: job["img"] = _image(name)), job]
+		if _is_polygon(name):
+			var mask := _polygon_mask(name)  # here: the rest, the slow part, on the worker
+			_making[name] = [WorkerThreadPool.add_task(func() -> void: job["img"] = _mipmapped(_from_mask(mask))), job]
+		else:
+			_making[name] = [WorkerThreadPool.add_task(func() -> void: job["img"] = _image(name)), job]
 
 
 ## Whether texture(name) returns at once, without making the picture here.
@@ -51,7 +55,21 @@ static func _image(name: String) -> Image:
 		img = _load_pack(name.trim_prefix("plugin:"))
 	else:
 		img = _load_file(name.trim_prefix("file:")) if name.begins_with("file:") else _make(name)
-	var tip: Image = img if img else _make("dot")
+	return _mipmapped(img if img else _plain_dot())
+
+
+## A round tip for a file that did not load, made without Masks (this may run on a worker).
+static func _plain_dot() -> Image:
+	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	var c := Vector2(SIZE, SIZE) * 0.5
+	for y in SIZE:
+		for x in SIZE:
+			var a := clampf(SIZE * 0.46 - Vector2(x + 0.5, y + 0.5).distance_to(c), 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	return img
+
+
+static func _mipmapped(tip: Image) -> Image:
 	tip.generate_mipmaps()  # previews and small dabs shrink it a lot
 	return tip
 
@@ -195,6 +213,19 @@ static func _make(name: String) -> Image:
 		return _teardrop()
 	if name == "bristles":
 		return _bristles()
+	return _from_mask(_polygon_mask(name))
+
+
+const DRAWN := ["charcoal", "chalk", "crayon", "bloom", "blot", "splat", "spatter", "teardrop", "bristles"]
+
+
+## Whether the tip is a polygon cut by Masks (native: main thread only).
+static func _is_polygon(name: String) -> bool:
+	return not (name.begins_with("plugin:") or name.begins_with("file:") or name in DRAWN)
+
+
+## A polygon tip's coverage at twice SIZE. Masks is native and may only run on the main thread.
+static func _polygon_mask(name: String) -> PackedByteArray:
 	var big := SIZE * 2
 	var c := Vector2(big, big) * 0.5
 	var pts := PackedVector2Array()
@@ -313,6 +344,12 @@ static func _make(name: String) -> Image:
 		var cut := Masks.polygon(hole, big, big)
 		for i in mask.size():
 			mask[i] = maxi(0, mask[i] - cut[i])
+	return mask
+
+
+## The tip's picture from its coverage: touches nothing native, so a worker thread can make it.
+static func _from_mask(mask: PackedByteArray) -> Image:
+	var big := SIZE * 2
 	var rgba := PackedByteArray()
 	rgba.resize(big * big * 4)
 	for i in big * big:
