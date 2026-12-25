@@ -623,6 +623,23 @@ var _plugin_cancel: Button
 var fill_refer := "all"  # what the bucket and wand look at: "all", "layer", "reference" (CSP's reference layers) or "centre" (vector lines' centres)
 var fill_gap := 0  # px of gap in the line art the bucket closes
 const FILL_GAPS := [0, 3, 6, 10, 16, 24]
+const WAND_TOLERANCES := [0, 2, 5, 8, 12, 16, 20, 25, 30, 40, 50, 60]  # %, the magic wand's picks (the studio's slider goes by 1)
+
+
+## The magic wand's tolerance from a list (compact's option bar shows it); the studio's slider follows.
+func _pick_wand_tolerance() -> void:
+	var now := roundi(wand_tolerance * 100.0)
+	var values: Array = WAND_TOLERANCES.duplicate()
+	if not now in values:
+		values.append(now)
+		values.sort()
+	PickPanel.of(self, "Magic wand tolerance", values, values.map(func(v: int) -> String:
+		return "%d%%%s" % [v, "  (exact colour)" if v == 0 else ""]), now, func(v: int) -> void:
+		wand_tolerance = v / 100.0
+		for s: Node in rail.find_children("*", "ValueSlider", true, false):
+			if s.get_meta("ui_name", "") == "Marquee_tolerance":
+				s.set_value_quietly(float(v))
+		print("PENWAND tolerance=%d" % v))
 var fill_grow := 2  # CSP's area scaling: px a fill reaches in under the lines round it
 var fill_grow_mode := 0  # how it grows: 0 square, 1 round, 2 to the darkest pixel (a line's middle)
 var fill_contiguous := true  # false: every area of the tapped colour on the page fills at once

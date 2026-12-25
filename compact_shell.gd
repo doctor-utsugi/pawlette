@@ -395,6 +395,9 @@ func _opts() -> Array:
 	if tl == main.Tool.MARQUEE:
 		for k in [["Rectangle", "square-dashed", "rect"], ["Ellipse", "circle-dashed", "ellipse"], ["Lasso", "lasso", "lasso"], ["Magic wand", "wand-sparkles", "wand"]]:
 			o.append([k[0], k[1], "C_marquee_" + k[2], _press.bind("Marquee_" + k[2]), int(main.marquee_kind == k[2])])
+		if main.marquee_kind == "wand":
+			o.append(["How far a colour may be from the one tapped and still be taken", "sliders-horizontal", "C_wand_tolerance",
+					main._pick_wand_tolerance, -1, "Tolerance %d%%" % roundi(main.wand_tolerance * 100.0)])
 	elif tl == main.Tool.SHAPE:
 		for k in [["Line", "minus", "line"], ["Rectangle", "square", "rect"], ["Ellipse", "circle", "ellipse"], ["Polygon", "hexagon", "polygon"]]:
 			o.append([k[0], k[1], "C_shape_" + k[2], _press.bind("Shape_" + k[2]), int(main.shape_kind == k[2])])
