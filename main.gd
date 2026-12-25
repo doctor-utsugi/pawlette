@@ -1576,7 +1576,7 @@ func _saved_layers() -> Array:
 		saved.append({"title": layer.title, "visible": layer.visible, "kind": layer.kind, "opacity": layer.opacity,
 				"blend": layer.blend, "tone": layer.tone_lpi, "clipped": layer.clipped, "locked": layer.locked,
 				"tone_pattern": layer.tone_pattern, "tone_angle": layer.tone_angle, "tone_by_opacity": layer.tone_by_opacity, "tone_offset": layer.tone_offset, "mask_on": layer.mask_on, "mask_linked": layer.mask_linked, "cel_names": layer.cel_names, "adjust": layer.adjust,
-				"mask": layer.mask.strokes if layer.mask else [], "cels": _cels_of(layer), "strokes": layer.strokes,
+				"mask": layer.mask.strokes if layer.mask else [], "cels": _cels_of(layer), "strokes": layer.file_strokes(),
 				"alpha_lock": layer.alpha_lock, "reference": layer.reference, "draft": layer.draft,
 				"tint": layer.tint, "expression": layer.expression, "panel": layer.panel, "border": layer.border, "border_color": layer.border_color, "watercolor": layer.watercolor, "watercolor_opts": layer.watercolor_opts,
 				"folder": layers.find(layer.folder) if layer.folder else -1, "collapsed": layer.collapsed, "anim_folder": layer.anim_folder,
@@ -1596,10 +1596,10 @@ const FLATTEN_WHILE_DRAWING := 32
 
 
 ## The page's raster layers of `least` strokes or more saved as the picture they show, not as every
-## stroke ever drawn on them (what was erased stayed in the file, and a repaint laid it all again).
+## stroke ever drawn on them (what was erased stayed in the file). The layers keep their strokes.
 func _flatten_layers(least: int) -> void:
 	for l in layers:
-		if not l.can_flatten(least):
+		if l.flat_current() or not l.can_flatten(least):
 			continue
 		var img := l.ink.get_texture().get_image()
 		if img == null:
@@ -1624,7 +1624,8 @@ func _autosave_in_background() -> void:
 		doc_path = _new_doc_path()
 	_flatten_layers(FLATTEN_WHILE_DRAWING)
 	for l in layers:  # a flattened layer's PNG still being encoded: packed once it is, not waited for here
-		if l.strokes.size() == 1 and l.strokes[0] is Fill and not l.strokes[0].png_ready():
+		var saved := l.file_strokes()
+		if saved.size() == 1 and saved[0] is Fill and not saved[0].png_ready():
 			save_in = 0.2
 			return
 	_sync_page()

@@ -1138,19 +1138,27 @@ func can_flatten(least: int) -> bool:
 	return true
 
 
-## Its strokes swapped for one picture of what they show (`img`, the ink's area un-multiplied),
-## nothing repainted: what was drawn and erased again is not kept, nor saved.
-func flatten(img: Image) -> void:
+## What the file saves of this layer: one picture of what its strokes show, made by flatten()
+## while they stay the same, or the strokes themselves.
+func file_strokes() -> Array[Stroke]:
+	if not _flat.is_empty() and _flat["of"] == strokes:
+		var one: Array[Stroke] = [_flat["fill"]]
+		return one
+	return strokes
+
+
+## Whether the file already has its picture of these strokes (nothing to flatten again).
+func flat_current() -> bool:
+	return not _flat.is_empty() and _flat["of"] == strokes
+
+
+## The picture of its strokes (`img`, the ink's area un-multiplied) kept for the file only: the
+## strokes stay, so undo, which holds stroke lists, never has to lay them all again.
+func flatten(img: Image) -> Fill:
 	var f := Fill.new()
 	f.setup_flat(img, Vector2(_area.position))
-	_drop_snaps()
-	drop_sharp()
-	for s in strokes:
-		if s is Fill:
-			s.release_texture()
-	var next: Array[Stroke] = [f]
-	strokes = next
-	index.rebuild(strokes)
+	_flat = {"of": strokes.duplicate(), "fill": f}
+	return f
 
 
 ## Whether shift can take the layer: not an animated, pose or frames one, nor one with a repaint
@@ -2034,6 +2042,7 @@ func _redo_over_snap(next: Array[Stroke]) -> bool:
 
 var cache_sig := 0  # the signature of the strokes whose pixels were last kept or put back
 var _cached := {}  # pixels read for this layer, put back by the first repaint if they still fit
+var _flat := {}  # "of": the strokes a picture was made of, "fill": that picture, saved in their place
 
 
 ## The strokes, cheaply: a change to any of them (added, taken away, moved, recoloured) shows.
