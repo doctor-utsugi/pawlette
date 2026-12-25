@@ -22,6 +22,8 @@ var parts := {}  # its "ears" and "tail", for their tabs
 var look_pose := {}  # the posed figure, shown in T-pose beside the Look window; empty: no preview
 var _pending := {}  # what Wear puts on: "model", "hair", "ears", "tail"
 var _preview: PoseView
+var _turn := 0.6  # the preview's yaw, turned by a drag over it
+var _framing := {}  # "focus" and "dist" that fit the figure tried on, worked out when it changes
 var can_add := false  # a "+" on each figure, for another one in the scene
 
 
@@ -158,7 +160,12 @@ func _build_preview(middle: Container, ui_scale: float, touch: float) -> void:
 	var shown := SubViewportContainer.new()
 	shown.stretch = true
 	shown.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	shown.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shown.mouse_default_cursor_shape = Control.CURSOR_DRAG
+	shown.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			_turn -= e.relative.x * 0.012
+			_show_preview()
+			shown.accept_event())
 	side.add_child(shown)
 	var vp := SubViewport.new()
 	vp.own_world_3d = true
@@ -169,7 +176,9 @@ func _build_preview(middle: Container, ui_scale: float, touch: float) -> void:
 	_preview = PoseView.new()
 	vp.add_child(_preview)
 	_preview.camera.keep_aspect = Camera3D.KEEP_WIDTH  # a tall narrow view: the arms' span decides
-	shown.resized.connect(func() -> void: _show_preview.call_deferred())
+	shown.resized.connect(func() -> void:
+		_framing = {}
+		_show_preview.call_deferred())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", roundi(8 * ui_scale))
 	side.add_child(row)
@@ -191,6 +200,7 @@ func _build_preview(middle: Container, ui_scale: float, touch: float) -> void:
 
 func _try(key: String, id: String) -> void:
 	_pending[key] = id
+	_framing = {}
 	_show_preview()
 
 
@@ -216,7 +226,39 @@ func _show_preview() -> void:
 	p["dist"] = 5.0
 	p["ortho"] = false
 	p["manga"] = false
-	_preview.apply(PoseView.viewed_from(p, "three_quarter"))
+	p["pitch"] = 0.05
+	p["yaw"] = _turn
+	if _framing.is_empty():
+		_preview.apply(p)
+		_framing = _fit_figure()
+	p.merge(_framing, true)
+	_preview.apply(p)
+
+
+## Where the camera looks and how far back it stands for the figure, any model or body
+## height, to fill the view: its height in a tall view, its arms' span in a wide one.
+func _fit_figure() -> Dictionary:
+	var shown: Node3D = _preview.model if _preview.model else _preview.figure
+	var box := PoseView._bounds(shown, shown.get_parent().global_transform)
+	# the mesh's box is its rest pose (arms down): the bones, to the fingertips, say where the posed arms reach
+	var sk := _preview.skeleton
+	if sk and _preview.model:
+		for i in sk.get_bone_count():
+			var at := sk.global_transform * sk.get_bone_global_pose(i).origin
+			box = box.expand(at)
+	var view := (_preview.get_viewport() as SubViewport).size
+	if box.size == Vector3.ZERO or view.x <= 0 or view.y <= 0:
+		return {}
+	# the lens as the camera really has it: how wide and tall the view is one metre away
+	var cam := _preview.camera
+	var mid := Vector2(view) * 0.5
+	var wide := cam.project_position(Vector2(view.x, mid.y), 1.0).distance_to(cam.project_position(Vector2(0, mid.y), 1.0)) * 0.5
+	var tall := cam.project_position(Vector2(mid.x, view.y), 1.0).distance_to(cam.project_position(Vector2(mid.x, 0), 1.0)) * 0.5
+	# turned any way, the figure stays inside the circle its arms sweep; a bit more for the nearer hand
+	var reach := Vector2(box.size.x, box.size.z).length() * 0.5
+	var across := reach * 1.1 / sin(atan(wide))
+	var up := box.size.y * 0.55 / tall + reach
+	return {"focus": box.get_center() - PoseView.TARGET, "dist": maxf(across, up)}
 
 
 ## What was tried on, put on the posed figure: the figure first, its parts over it.
