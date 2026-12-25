@@ -9,6 +9,7 @@ extends RefCounted
 const SIZE := 256
 const DIR := "user://textures"
 static var _cache := {}
+static var _making := {}  # name: [worker task, {"img": Image}], a tile being made off the UI thread
 
 
 static func names() -> Array:
@@ -19,9 +20,39 @@ static func texture(name: String) -> Texture2D:
 	if name == "":
 		name = "paper"
 	if not _cache.has(name):
-		var img := _load_file(name.trim_prefix("file:")) if name.begins_with("file:") else _make(name)
-		_cache[name] = ImageTexture.create_from_image(img if img else _make("paper"))
+		var img: Image
+		if _making.has(name):  # already being made: waited for, not made twice
+			WorkerThreadPool.wait_for_task_completion(_making[name][0])
+			img = _making[name][1]["img"]
+			_making.erase(name)
+		else:
+			img = _image(name)
+		_cache[name] = ImageTexture.create_from_image(img)  # (the texture on the main thread)
 	return _cache[name]
+
+
+## Starts making these tiles on worker threads (each is a few hundred thousand pixels set one by one).
+static func warm(names: Array) -> void:
+	for name: String in names:
+		if name == "":
+			name = "paper"
+		if _cache.has(name) or _making.has(name):
+			continue
+		var job := {}
+		_making[name] = [WorkerThreadPool.add_task(func() -> void: job["img"] = _image(name)), job]
+
+
+## Whether texture(name) returns at once, without making the tile here.
+static func is_ready(name: String) -> bool:
+	if name == "":
+		name = "paper"
+	return _cache.has(name) or (_making.has(name) and WorkerThreadPool.is_task_completed(_making[name][0]))
+
+
+## Touches no shared state: a worker thread can make it.
+static func _image(name: String) -> Image:
+	var img := _load_file(name.trim_prefix("file:")) if name.begins_with("file:") else _make(name)
+	return img if img else _make("paper")
 
 
 static func _make(name: String) -> Image:
@@ -130,6 +161,9 @@ static func save_texture(pixels: PackedByteArray, w: int, h: int, id: String) ->
 	DirAccess.make_dir_recursive_absolute(DIR)
 	img.save_png(DIR + "/" + id + ".png")
 	_cache.erase("file:" + id)
+	if _making.has("file:" + id):
+		WorkerThreadPool.wait_for_task_completion(_making["file:" + id][0])
+		_making.erase("file:" + id)
 	return "file:" + id
 
 

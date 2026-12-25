@@ -23,6 +23,9 @@ var _panel: PanelContainer
 var _scroll: ScrollContainer
 var _preview: BrushPreview
 var _previewed := 0
+var _sections := {}  # tab key: its box
+var _later := {}  # tab key: what builds it, the first time the tab opens
+var _icons_due: Array = []  # [button, tip name]: icons whose picture a worker is still making
 
 
 func open(canvas: Node, scale: float) -> void:
@@ -93,6 +96,7 @@ func open(canvas: Node, scale: float) -> void:
 		heads[key].set_pressed_no_signal(key == open_section)
 		heads[key].pressed.connect(func() -> void:
 			open_section = key
+			_build_section(key)
 			for k: String in sections:
 				sections[k].visible = k == open_section
 			if top == outer:
@@ -241,14 +245,9 @@ func open(canvas: Node, scale: float) -> void:
 		p.inside_lines = on
 		print("PENBRUSH inside_lines=%s" % on))
 	_dynamics_extra(sec_dyn, sections["Colour"])
-	_watercolor_rows(sections["Texture"])
-	_tip_section(sections["Tip"])
-	_dual_section(sections["Dual brush"])
-	_scatter_section(sections["Scatter"])
-	_paper_section(sections["Texture"])
-	_switch(sections["Texture"], "Texture fades", "As the pen presses harder", "BS_texture_pressure", p.texture_pressure, func(on: bool) -> void:
-		p.texture_pressure = on
-		print("PENBRUSH texture_pressure=%s" % on))
+	_sections = sections
+	_later = {"Tip": _tip_section, "Dual brush": _dual_section, "Scatter": _scatter_section, "Texture": _texture_section}
+	_build_section(open_section)
 	if b and b.custom:  # the user's own: its name and the group it is listed under (a built-in one stays where it came)
 		_name_and_group(sec_save, b)
 	var abr := Button.new()
@@ -588,6 +587,48 @@ func _slider(box: Control, title: String, ui_name: String, lo: float, hi: float,
 	box.add_child(s)
 
 
+## A tab's rows made the first time it opens (the tip tabs' pictures take a while on a tablet).
+func _build_section(key: String) -> void:
+	if not _later.has(key):
+		return
+	var box: VBoxContainer = _sections[key]
+	_later[key].call(box)
+	_later.erase(key)
+	for c in box.find_children("*", "Button", true, false):
+		c.custom_minimum_size.y = maxf(c.custom_minimum_size.y, 40 * ui_scale)
+	_guard_scrolling(box)
+
+
+func _texture_section(box: Control) -> void:
+	var p: Brush = main.pen_paint
+	_watercolor_rows(box)
+	_paper_section(box)
+	_switch(box, "Texture fades", "As the pen presses harder", "BS_texture_pressure", p.texture_pressure, func(on: bool) -> void:
+		p.texture_pressure = on
+		print("PENBRUSH texture_pressure=%s" % on))
+
+
+## A tip's icon, at once if its picture is made, else once a worker has made it.
+func _tip_icon(b: Button, name: String) -> void:
+	TipShapes.warm([name])
+	if TipShapes.is_ready(name):
+		b.icon = TipShapes.texture(name)
+		return
+	_icons_due.append([b, name])
+	if _icons_due.size() == 1:
+		_icons_when_ready.call_deferred()
+
+
+func _icons_when_ready() -> void:
+	while not _icons_due.is_empty() and is_inside_tree():
+		for due: Array in _icons_due.duplicate():
+			if TipShapes.is_ready(due[1]):
+				if is_instance_valid(due[0]):
+					due[0].icon = TipShapes.texture(due[1])
+				_icons_due.erase(due)
+		await get_tree().process_frame
+
+
 ## The tip: round (by hardness), a shape, or a picture; and whether it turns with the stroke.
 func _tip_section(box: Control) -> void:
 	var p: Brush = main.pen_paint
@@ -596,6 +637,7 @@ func _tip_section(box: Control) -> void:
 	grid.columns = 5
 	box.add_child(grid)
 	var group := ButtonGroup.new()
+	TipShapes.warm(TipShapes.names())
 	for name in [""] + TipShapes.names():
 		var b := Button.new()
 		b.toggle_mode = true
@@ -604,7 +646,10 @@ func _tip_section(box: Control) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(44, 44) * ui_scale
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.icon = TipShapes.texture(name) if name != "" else BrushTip.texture(1.0)
+		if name != "":
+			_tip_icon(b, name)
+		else:
+			b.icon = BrushTip.texture(1.0)
 		b.expand_icon = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.tooltip_text = name.capitalize() if name != "" else "Round"
@@ -618,7 +663,7 @@ func _tip_section(box: Control) -> void:
 		own.button_group = group
 		own.button_pressed = true
 		own.custom_minimum_size = Vector2(44, 44) * ui_scale
-		own.icon = TipShapes.texture(p.tip)
+		_tip_icon(own, p.tip)
 		own.expand_icon = true
 		own.add_theme_color_override("icon_normal_color", UiTheme.TEXT)
 		own.focus_mode = Control.FOCUS_NONE
@@ -786,6 +831,7 @@ func _dual_section(box: Control) -> void:
 	grid.columns = 5
 	box.add_child(grid)
 	var group := ButtonGroup.new()
+	TipShapes.warm(TipShapes.names())
 	for name in ["off", ""] + TipShapes.names():
 		var b := Button.new()
 		b.toggle_mode = true
@@ -797,7 +843,10 @@ func _dual_section(box: Control) -> void:
 		if name == "off":
 			b.icon = UiTheme.icon("x")
 		else:
-			b.icon = TipShapes.texture(name) if name != "" else BrushTip.texture(0.3)
+			if name != "":
+				_tip_icon(b, name)
+			else:
+				b.icon = BrushTip.texture(0.3)
 			b.expand_icon = true
 			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			b.add_theme_color_override("icon_normal_color", UiTheme.TEXT)
