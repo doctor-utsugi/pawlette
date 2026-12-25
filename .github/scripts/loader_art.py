@@ -78,6 +78,15 @@ def change(number, entry, picture):
     raise RuntimeError("could not push to " + BRANCH)
 
 
+def edited_after_sending(repo, number):
+    """Whether the issue's text changed after it was opened: what was reviewed may not be what the label publishes."""
+    owner, name = repo.split("/")
+    query = "query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issue(number:$i){lastEditedAt}}}"
+    out = subprocess.run(["gh", "api", "graphql", "-f", "query=" + query, "-F", "o=" + owner, "-F", "n=" + name, "-F", "i=%d" % number],
+                         check=True, capture_output=True, text=True).stdout
+    return json.loads(out)["data"]["repository"]["issue"]["lastEditedAt"] is not None
+
+
 def main():
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
     issue = event["issue"]
@@ -87,6 +96,11 @@ def main():
         return
     body = (issue.get("body") or "").replace("\r\n", "\n")
     repo = os.environ["GITHUB_REPOSITORY"]
+    if edited_after_sending(repo, number):
+        run("gh", "issue", "edit", str(number), "--repo", repo, "--remove-label", "approved", check=False)
+        run("gh", "issue", "comment", str(number), "--repo", repo, "--body",
+            "This submission was edited after it was sent, so it cannot be published. Please send it again as a new one.")
+        sys.exit(1)
     try:
         picture = picture_of(body)
     except ValueError as problem:

@@ -615,7 +615,12 @@ func _post() -> void:
 	for field: String in fields:
 		form.append_array(("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n" % [edge, field, fields[field]]).to_utf8_buffer())
 	if _with_shot.button_pressed:
-		_attach(form, edge, "screenshot", "screenshot.png", _shot.save_png_to_buffer())
+		var shot := _shot
+		if maxi(shot.get_width(), shot.get_height()) > SHOT_MAX:  # a tablet's full screen was megabytes
+			shot = _shot.duplicate() as Image
+			var k := float(SHOT_MAX) / maxi(shot.get_width(), shot.get_height())
+			shot.resize(maxi(1, roundi(shot.get_width() * k)), maxi(1, roundi(shot.get_height() * k)), Image.INTERPOLATE_BILINEAR)
+		_attach(form, edge, "screenshot", "screenshot.png", shot.save_png_to_buffer())
 	if _with_drawing.button_pressed:
 		_attach(form, edge, "drawing", "drawing.paw", _drawing)
 	if not _voice.is_empty():
@@ -623,13 +628,13 @@ func _post() -> void:
 	if not _file.is_empty():
 		_attach(form, edge, "file", _file_name, _file)
 	if _with_steps.button_pressed:
-		_attach(form, edge, "steps", "steps.txt", _steps.to_utf8_buffer())
+		_attach(form, edge, "steps", "steps.txt", _tail(_steps, TEXT_MAX))
 		if _pen_rec != "":
-			_attach(form, edge, "pen", "pen.rec", _pen_rec.to_utf8_buffer())
+			_attach(form, edge, "pen", "pen.rec", _tail(_pen_rec, TEXT_MAX))
 	form.append_array(("--%s--\r\n" % edge).to_utf8_buffer())
 	_http = HTTPRequest.new()
 	_http.use_threads = true
-	_http.timeout = 90.0
+	_http.timeout = 60.0 + form.size() / 25000.0  # a slow connection still gets a big drawing through
 	_http.request_completed.connect(_on_reply)
 	add_child(_http)
 	if _http.request_raw(ENDPOINT, PackedStringArray(["Content-Type: multipart/form-data; boundary=" + edge]), HTTPClient.METHOD_POST, form) != OK:
@@ -637,6 +642,19 @@ func _post() -> void:
 		return
 	_say("Sending...")
 	_ready_to_send()
+
+
+const SHOT_MAX := 1600  # the screenshot's longest side, in px
+const TEXT_MAX := 512 * 1024  # steps and pen samples: the newest part, in bytes
+
+
+## The end of `text`, at most `most` bytes: the steps that led to the report are the last ones.
+static func _tail(text: String, most: int) -> PackedByteArray:
+	var bytes := text.to_utf8_buffer()
+	if bytes.size() <= most:
+		return bytes
+	var cut := bytes.slice(bytes.size() - most).get_string_from_utf8()
+	return cut.substr(cut.find("\n") + 1).to_utf8_buffer()
 
 
 func _attach(form: PackedByteArray, edge: String, field: String, file: String, bytes: PackedByteArray) -> void:
