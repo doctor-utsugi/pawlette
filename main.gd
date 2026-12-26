@@ -9002,7 +9002,7 @@ func _render_layers(into: Node, group: Layer, for_export: bool) -> void:
 ## or effects, just what lines and colours are where. Draft layers stay out
 ## when `for_export`; `references` keeps to the reference layers (all, when
 ## there are none).
-func _composite(for_export := false, references := false, leave_out: Layer = null) -> Image:
+func _composite(for_export := false, references := false, leave_out: Layer = null, fill := false) -> Image:
 	var img := Image.create(int(view.page_size.x), int(view.page_size.y), false, Image.FORMAT_RGBA8)
 	img.fill(view.paper)
 	var bytes := img.get_data()
@@ -9016,7 +9016,7 @@ func _composite(for_export := false, references := false, leave_out: Layer = nul
 			continue
 		if layer == leave_out or layer.kind == "raster" and layer.strokes.is_empty():
 			continue  # (nothing drawn on it: no need to read its viewport back)
-		if references and settings.get_value("canvas", "fill_skip_balloons") and _only_balloons(layer):
+		if (references or fill) and settings.get_value("canvas", "fill_skip_balloons") and _only_balloons(layer):
 			continue  # CSP 4.0: balloons and their text are not lines the bucket stops at
 		if layer.visible and layer.shown_by_folders:
 			bytes = Ops.stack_over(bytes, _layer_page_bytes(layer), img.get_width())
@@ -29067,7 +29067,7 @@ func _fill_reference(by_lines := true) -> Image:
 			return _composite(false, true)
 		"centre":
 			return _centre_lines()
-	return _composite(true)  # everything shown, drafts aside
+	return _composite(true, false, null, true)  # everything shown, drafts aside
 
 
 ## CSP's fill referring to vector centre lines: every shown vector layer's lines (and
