@@ -467,6 +467,7 @@ func _fit_area() -> void:
 
 ## The viewport over `a` from now on, empty: painted whole again.
 func _set_area(a: Rect2i) -> void:
+	_cancel_regrow()
 	if a == _area:
 		return
 	_area = a
@@ -493,7 +494,88 @@ func _grow_to(r: Rect2) -> void:
 		return
 	if _takes_whole_page():
 		t = Rect2i(Vector2i.ZERO, _page)
-	_set_area(t if not _area.has_area() else _area.merge(t))
+	if _regrow:
+		_regrow_to = _regrow_to.merge(t)
+	elif _area.has_area() and ink.is_inside_tree() and ink.size == _area.size and not _full and not _veiled and _cached.is_empty() \
+			and not region.is_busy():
+		_begin_regrow(_area.merge(t))
+	else:
+		_set_area(t if not _area.has_area() else _area.merge(t))
+
+
+## A growing layer keeps its pixels: copied out on the GPU, then drawn back into the bigger viewport,
+## what is painted meanwhile held. Laying every stroke again took the tablet ~100 ms mid-stroke.
+var _regrow: SubViewport  # the copy, while growing
+var _regrow_to := Rect2i()
+var _regrow_stage := 0
+var _regrow_put: Sprite2D  # the copy drawn back, the frame the viewport grows
+var _regrow_frame := 0  # the frame it last stepped in: one step a frame, the first the frame after it began
+
+
+func _begin_regrow(a: Rect2i) -> void:
+	_regrow_to = a
+	_regrow_stage = 0
+	_regrow_frame = Engine.get_process_frames()
+	painter.holding = true
+	_regrow = SubViewport.new()
+	_regrow.transparent_bg = true
+	_regrow.disable_3d = true
+	_regrow.size = ink.size
+	_regrow.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	_regrow.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var copy := Sprite2D.new()
+	copy.centered = false
+	copy.texture = ink.get_texture()
+	copy.material = _copy()
+	_regrow.add_child(copy)
+	ink.add_child(_regrow)
+	wake()
+
+
+## One step a frame: the copy renders once the ink has laid what was pending, then the ink grows
+## and draws it back first, under what was held; then the copy goes.
+func _step_regrow() -> void:
+	if Engine.get_process_frames() == _regrow_frame:
+		return
+	_regrow_frame = Engine.get_process_frames()
+	match _regrow_stage:
+		0:
+			_regrow.render_target_update_mode = SubViewport.UPDATE_ONCE
+		1:
+			var old := _area
+			_area = _regrow_to
+			_drop_snaps()
+			ink.size = _area.size
+			ink.canvas_transform = Transform2D(0.0, -Vector2(_area.position))
+			ink.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
+			sprite.offset = Vector2(_area.position)
+			_regrow_put = Sprite2D.new()
+			_regrow_put.centered = false
+			_regrow_put.texture = _regrow.get_texture()
+			_regrow_put.material = _copy()
+			_regrow_put.position = Vector2(old.position)
+			ink.add_child(_regrow_put)
+			ink.move_child(_regrow_put, 0)
+			painter.hold_off()
+			area_changed.emit()
+			print("PENREGROW layer=%s from=%s to=%s" % [title, old, _area])
+		_:
+			_cancel_regrow()
+			return
+	_regrow_stage += 1
+	wake()
+
+
+func _cancel_regrow() -> void:
+	if _regrow == null:
+		return
+	if _regrow_put:
+		_regrow_put.queue_free()
+		_regrow_put = null
+	_regrow.queue_free()
+	_regrow = null
+	if painter.holding:
+		painter.hold_off()
 
 ## An empty layer that is only drawn on stroke by stroke: its page-sized
 ## viewport waits for its first ink (a page of empty layers held a page of
@@ -525,6 +607,7 @@ func reads_under() -> bool:
 ## as it was, nothing repainted (thousands of strokes took seconds, and what was erased showed
 ## first). Half painted, there is nothing worth keeping: detached instead.
 func park() -> void:
+	_cancel_regrow()
 	if ink.get_parent() == null or not settled() or (mask and not mask.settled()):
 		detach()
 		return
@@ -551,6 +634,7 @@ var _parked := false
 ## `keep_pixels`: its pixels kept, compressed, so undo puts it back as it was instead of laying
 ## its strokes again (a layer's whole history, what was erased included, shown as it went down).
 func detach(keep_pixels := false) -> void:
+	_cancel_regrow()
 	if keep_pixels and _cached.is_empty():
 		var c := pixels_for_cache()
 		if not c.is_empty():
@@ -628,7 +712,7 @@ func _wake_sharp() -> void:
 func settled() -> bool:
 	if pose_view or frames_painter:
 		return true
-	return not (_full or dirty.size != Vector2.ZERO or painter.is_busy() or region.is_busy())
+	return not (_full or _regrow or dirty.size != Vector2.ZERO or painter.is_busy() or region.is_busy())
 
 
 var _stalled := 0  # frames in a row with a repaint still owed (dirty, a full paint, or the sharp image)
@@ -688,6 +772,9 @@ func tick() -> void:
 			ink.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	_watch_stall()
+	if _regrow:
+		_step_regrow()
+		return
 	if _sharp_pending.has_area() and dirty.size == Vector2.ZERO:
 		var r := _sharp_pending
 		_sharp_pending = Rect2()
@@ -849,7 +936,7 @@ func flush() -> void:
 			_sharp_outdated()
 		flushed.emit(self)
 		return
-	if dirty.size == Vector2.ZERO:
+	if dirty.size == Vector2.ZERO or _regrow:
 		return
 	# A pending repaint holds an older stroke list and would restore what undo or the eraser removed;
 	# a second part over an unfinished one would also move its clip.

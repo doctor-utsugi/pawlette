@@ -108,9 +108,23 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_open = -1
-	while not _held.is_empty() and not _slow_busy():
+	_release()
+
+
+func _release() -> void:
+	while not holding and not _held.is_empty() and not _slow_busy():
 		var h: Array = _held.pop_front()
 		_paint_now(h[0], h[1], h[2], h[3])
+
+
+## Everything painted waits while set (the layer is growing: its pixels are being copied out).
+var holding := false
+
+
+## Lets go of what holding kept, into this frame.
+func hold_off() -> void:
+	holding = false
+	_release()
 
 
 const TEXTURE_MODES := ["multiply", "subtract", "compare", "overlay", "dodge", "burn", "hard_mix", "height", "speckle"]
@@ -128,7 +142,7 @@ func paint(stroke: Stroke, from: int, to: int, samples := false) -> void:
 	if on_paint.is_valid():
 		on_paint.call()
 	var mode := _mode_of(stroke)
-	if not _held.is_empty() or (_slow_busy() and not (_open >= 0 and _modes[_open] == mode and _runs[_open].one_bake_a_frame)):
+	if holding or not _held.is_empty() or (_slow_busy() and not (_open >= 0 and _modes[_open] == mode and _runs[_open].one_bake_a_frame)):
 		_held.append([stroke, from, to, samples])
 		return
 	_paint_now(stroke, from, to, samples)
@@ -191,6 +205,7 @@ static func _mode_of(stroke: Stroke) -> String:
 
 
 func clear() -> void:
+	holding = false
 	_held.clear()
 	for r in _runs:
 		r.clear()
