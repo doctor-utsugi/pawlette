@@ -1860,6 +1860,17 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if PickPanel.is_open(get_tree()):
 			PickPanel.close_all(get_tree())
+		elif size_palette:
+			size_palette.dismiss()
+		elif radial:
+			radial.close()
+		elif palette:
+			palette.close()
+		elif stab_popup and stab_popup.visible:
+			stab_popup.visible = false
+			_report_buttons.call_deferred()
+		elif layer_menu and layer_menu.visible:
+			_close_layer_menu()
 		elif modal:
 			if not (modal.has_method("back") and modal.back()):  # the gallery's slideshow or selection first
 				modal.close()
