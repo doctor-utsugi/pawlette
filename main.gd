@@ -790,6 +790,7 @@ var _view_held_until := -1  # a process frame: till then a layout leaves the pag
 var canvas_rect := Rect2()  # the work area the docks leave the page
 var compact: CompactShell  # the compact interface (CSP's simple mode), while it is in use
 var _keyboard_seen := 0
+var _lifted_frame: Control  # the panel lifted over the on-screen keyboard for Find layers
 var pen_azimuth := 0.0  # the pen's orientation, on the page, at the last sample
 var pen_up_ms := 0  # when the pen last lifted (PENSLOW tells how long after a slow frame came)
 var stroke_frames := 0  # frames drawn while the pen is down, and the longest (PENPROBE)
@@ -8463,6 +8464,7 @@ func _process(delta: float) -> void:
 			var under := inline_text.get_global_rect().end.y - (get_viewport_rect().size.y - kb - 24.0 * ui_scale)
 			if under > 1.0:
 				view.pan(Vector2(0, -under))
+	_lift_layer_search()
 	# The pointer hidden for a stroke comes back however the stroke ended
 	# (lifted over a dock, a lost release): nothing held, nothing hidden.
 	# (Not on Android, where the pen comes through its own channel and no
@@ -28976,6 +28978,30 @@ func _row_shown(layer: Layer) -> bool:
 
 
 ## What the bucket and the magic wand look at.
+## Find layers being typed in on a tablet: the panel holding the field lifted above the on-screen
+## keyboard (a dock low on the screen sat under it, the letters unseen); the next layout puts it back.
+func _lift_layer_search() -> void:
+	var kb := 0.0
+	if layer_search and layer_search.has_focus() and DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+		kb = DisplayServer.virtual_keyboard_get_height() / get_viewport().get_final_transform().get_scale().y
+	if kb <= 0.0:
+		if _lifted_frame:
+			_lifted_frame.z_index = 0
+			_lifted_frame = null
+			queue_layout()
+		return
+	var frame: Node = layer_search
+	while frame and not frame is PanelFrame and frame.get_parent() != self:
+		frame = frame.get_parent()
+	if not frame is Control:
+		return
+	var under := layer_search.get_global_rect().end.y - (get_viewport_rect().size.y - kb - 12.0 * ui_scale)
+	if under > 1.0:
+		frame.position.y -= under
+		frame.z_index = 1
+		_lifted_frame = frame
+
+
 func _fill_reference(by_lines := true) -> Image:
 	if by_lines and _colour_lines_on() and colour_lines.visible and colour_lines.shown_by_folders:
 		return _ref_lines_image(_page_i(), [colour_lines] as Array[Layer])  # the line layer picked for colouring, kept between fills
