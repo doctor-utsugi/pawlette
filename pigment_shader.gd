@@ -37,12 +37,10 @@ vec3 pigment_mix(vec3 c1, vec3 c2, float t) {
 	vec4 a1; vec3 b1; vec4 a2; vec3 b2;
 	weights(c1, a1, b1);
 	weights(c2, a2, b2);
-	float y1 = 0.0;
-	float y2 = 0.0;
-	for (int i = 0; i < 38; i++) {
-		y1 += refl(a1, b1, i) * CMF[i * 3 + 1];
-		y2 += refl(a2, b2, i) * CMF[i * 3 + 1];
-	}
+	// Each spectrum's luminance (its reflectance against the eye's Y curve) is linear in the
+	// primaries' weights: the sums worked out once, a pass of 38 wavelengths saved per pixel.
+	float y1 = dot(a1, vec4(1.0, 0.7873609941, 0.2848313212, 0.9278076846)) + dot(b1, vec3(0.2126390059, 0.7151686788, 0.0721923154));
+	float y2 = dot(a2, vec4(1.0, 0.7873609941, 0.2848313212, 0.9278076846)) + dot(b2, vec3(0.2126390059, 0.7151686788, 0.0721923154));
 	float k1 = (1.0 - t) * (1.0 - t) * y1;
 	float k2 = t * t * y2;
 	if (k1 + k2 < 1e-6) return mix(c1, c2, t);
@@ -103,12 +101,10 @@ vec3 pigment_mix(vec3 c1, vec3 c2, float t) {
 	vec4 a1; vec3 b1; vec4 a2; vec3 b2;
 	weights(c1, a1, b1);
 	weights(c2, a2, b2);
-	float y1 = 0.0;
-	float y2 = 0.0;
-	for (int i = 0; i < 38; i++) {
-		y1 += refl(a1, b1, i) * CMF[i * 3 + 1];
-		y2 += refl(a2, b2, i) * CMF[i * 3 + 1];
-	}
+	// Each spectrum's luminance (its reflectance against the eye's Y curve) is linear in the
+	// primaries' weights: the sums worked out once, a pass of 38 wavelengths saved per pixel.
+	float y1 = dot(a1, vec4(1.0, 0.7873609941, 0.2848313212, 0.9278076846)) + dot(b1, vec3(0.2126390059, 0.7151686788, 0.0721923154));
+	float y2 = dot(a2, vec4(1.0, 0.7873609941, 0.2848313212, 0.9278076846)) + dot(b2, vec3(0.2126390059, 0.7151686788, 0.0721923154));
 	float k1 = (1.0 - t) * (1.0 - t) * y1;
 	float k2 = t * t * y2;
 	if (k1 + k2 < 1e-6) return mix(c1, c2, t);

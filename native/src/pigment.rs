@@ -114,14 +114,6 @@ fn weights(l: [f32; 3]) -> [f32; 7] {
     [w, c, m, y, rr, gg, bb]
 }
 
-fn reflectance(wt: &[f32; 7], i: usize) -> f32 {
-    let mut s = 0.0;
-    for k in 0..7 {
-        s += wt[k] * BASE[i][k];
-    }
-    s.max(EPS)
-}
-
 fn ks(r: f32) -> f32 {
     (1.0 - r) * (1.0 - r) / (2.0 * r)
 }
@@ -130,41 +122,122 @@ fn km(k: f32) -> f32 {
     1.0 + k - (k * k + 2.0 * k).sqrt()
 }
 
-/// `a` and `b` (sRGB, 0..1) mixed as paint, `t` of the way to `b`.
-pub fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
-    if t <= 0.0 {
-        return a;
-    }
-    if t >= 1.0 {
-        return b;
-    }
-    let wa = weights([uncompand(a[0]), uncompand(a[1]), uncompand(a[2])]);
-    let wb = weights([uncompand(b[0]), uncompand(b[1]), uncompand(b[2])]);
-    let (mut ya, mut yb) = (0.0, 0.0);
+/// Wavelengths padded to a multiple of 8, so the loops below run in whole SIMD lanes (the
+/// padding is white paper and weighs nothing in the colour matching).
+const LANES: usize = 40;
+
+/// The tables turned wavelength-last, and the sRGB curve as lookups both ways: a pigment smudge
+/// mixes two colours per pixel per dab, and per wavelength it froze the app for seconds.
+struct Tables {
+    base: [[f32; LANES]; 7],
+    cmf: [[f32; LANES]; 3],
+    to_linear: Vec<f32>,
+    to_srgb: Vec<f32>,
+}
+
+const CURVE: usize = 8192;
+
+static TABLES: std::sync::LazyLock<Tables> = std::sync::LazyLock::new(|| {
+    let mut base = [[1.0f32; LANES]; 7];
+    let mut cmf = [[0.0f32; LANES]; 3];
     for i in 0..SIZE {
-        ya += reflectance(&wa, i) * CMF[i][1];
-        yb += reflectance(&wb, i) * CMF[i][1];
-    }
-    // How much each paint tints: its share squared, by its luminance.
-    let ca = (1.0 - t) * (1.0 - t) * ya;
-    let cb = t * t * yb;
-    let total = ca + cb;
-    if total <= EPS {
-        return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];  // two blacks
-    }
-    let mut xyz = [0.0f32; 3];
-    for i in 0..SIZE {
-        let r = km((ks(reflectance(&wa, i)) * ca + ks(reflectance(&wb, i)) * cb) / total);
-        for k in 0..3 {
-            xyz[k] += r * CMF[i][k];
+        for k in 0..7 {
+            base[k][i] = BASE[i][k];
+        }
+        for c in 0..3 {
+            cmf[c][i] = CMF[i][c];
         }
     }
-    let lin = [
-        3.2409699419045200 * xyz[0] - 1.537383177570090 * xyz[1] - 0.4986107602930030 * xyz[2],
-        -0.9692436362808790 * xyz[0] + 1.875967501507720 * xyz[1] + 0.0415550574071756 * xyz[2],
-        0.0556300796969936 * xyz[0] - 0.203976958888976 * xyz[1] + 1.0569715142428700 * xyz[2],
-    ];
-    [compand(lin[0]), compand(lin[1]), compand(lin[2])]
+    let at = |n: usize| n as f32 / CURVE as f32;
+    Tables {
+        base,
+        cmf,
+        to_linear: (0..=CURVE).map(|n| uncompand(at(n))).collect(),
+        to_srgb: (0..=CURVE).map(|n| compand(at(n))).collect(),
+    }
+});
+
+/// A curve looked up between its two nearest entries (0..1 in, clamped).
+fn lookup(table: &[f32], x: f32) -> f32 {
+    let f = x.clamp(0.0, 1.0) * CURVE as f32;
+    let n = (f as usize).min(CURVE - 1);
+    table[n] + (table[n + 1] - table[n]) * (f - n as f32)
+}
+
+/// A colour's reflectance spectrum from its primaries' weights, and its luminance (Y).
+fn spectrum(t: &Tables, c: [f32; 3]) -> ([f32; LANES], f32) {
+    let wt = weights([lookup(&t.to_linear, c[0]), lookup(&t.to_linear, c[1]), lookup(&t.to_linear, c[2])]);
+    let mut r = [0f32; LANES];
+    for k in 0..7 {
+        let row = &t.base[k];
+        for i in 0..LANES {
+            r[i] += wt[k] * row[i];
+        }
+    }
+    let mut y = 0.0;
+    for i in 0..LANES {
+        r[i] = r[i].max(EPS);
+        y += r[i] * t.cmf[1][i];
+    }
+    (r, y)
+}
+
+/// `a` and `b` (sRGB, 0..1) mixed as paint, `t` of the way to `b`.
+pub fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    mix_both(a, b, t, 1.0).0
+}
+
+/// Two mixes of the same paints, `t` and `u` of the way from `a` to `b`, sharing the spectra.
+pub fn mix_both(a: [f32; 3], b: [f32; 3], t: f32, u: f32) -> ([f32; 3], [f32; 3]) {
+    let ends = |t: f32| if t <= 0.0 { Some(a) } else if t >= 1.0 { Some(b) } else { None };
+    if let (Some(x), Some(y)) = (ends(t), ends(u)) {
+        return (x, y);
+    }
+    let straight = |t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    if (a[0] - b[0]).abs().max((a[1] - b[1]).abs()).max((a[2] - b[2]).abs()) < 0.5 / 255.0 {
+        // Within half a step of 8 bits: no mixing to see, the straight blend lands on the same pixel.
+        return (straight(t), straight(u));
+    }
+    let tb = &*TABLES;
+    let (ra, ya) = spectrum(tb, a);
+    let (rb, yb) = spectrum(tb, b);
+    let mut ka = [0f32; LANES];
+    let mut kb = [0f32; LANES];
+    for i in 0..LANES {
+        ka[i] = ks(ra[i]);
+        kb[i] = ks(rb[i]);
+    }
+    let one = |t: f32| -> [f32; 3] {
+        if let Some(x) = ends(t) {
+            return x;
+        }
+        // How much each paint tints: its share squared, by its luminance.
+        let ca = (1.0 - t) * (1.0 - t) * ya;
+        let cb = t * t * yb;
+        let total = ca + cb;
+        if total <= EPS {
+            return straight(t);  // two blacks
+        }
+        let (wa, wb) = (ca / total, cb / total);
+        let mut r = [0f32; LANES];
+        for i in 0..LANES {
+            r[i] = km(ka[i] * wa + kb[i] * wb);
+        }
+        let mut xyz = [0f32; 3];
+        for c in 0..3 {
+            let row = &tb.cmf[c];
+            for i in 0..LANES {
+                xyz[c] += r[i] * row[i];
+            }
+        }
+        let lin = [
+            3.2409699419045200 * xyz[0] - 1.537383177570090 * xyz[1] - 0.4986107602930030 * xyz[2],
+            -0.9692436362808790 * xyz[0] + 1.875967501507720 * xyz[1] + 0.0415550574071756 * xyz[2],
+            0.0556300796969936 * xyz[0] - 0.203976958888976 * xyz[1] + 1.0569715142428700 * xyz[2],
+        ];
+        [lookup(&tb.to_srgb, lin[0]), lookup(&tb.to_srgb, lin[1]), lookup(&tb.to_srgb, lin[2])]
+    };
+    (one(t), if ends(u).is_some() { ends(u).unwrap() } else { one(u) })
 }
 
 #[cfg(test)]

@@ -27,6 +27,7 @@ mod lineart;
 mod webdav;
 
 use godot::prelude::*;
+use rayon::prelude::*;
 
 struct PawletteCore;
 
@@ -2579,26 +2580,40 @@ fn box_radii(sigma: f32) -> [usize; 3] {
 }
 
 fn premultiply(px: &[u8]) -> Vec<f32> {
-    px.chunks_exact(4)
-        .flat_map(|p| {
-            let a = p[3] as f32 / 255.0;
-            [p[0] as f32 * a, p[1] as f32 * a, p[2] as f32 * a, p[3] as f32]
-        })
-        .collect()
+    let mut out = vec![0f32; px.len()];
+    per_pixel(px, &mut out, |p, o| {
+        let a = p[3] as f32 / 255.0;
+        o.copy_from_slice(&[p[0] as f32 * a, p[1] as f32 * a, p[2] as f32 * a, p[3] as f32]);
+    });
+    out
 }
 
 fn unpremultiply(px: &[f32]) -> Vec<u8> {
-    px.chunks_exact(4)
-        .flat_map(|p| {
-            let a = p[3] / 255.0;
-            if a <= 0.0 {
-                [0u8; 4]
-            } else {
-                [(p[0] / a).clamp(0.0, 255.0) as u8, (p[1] / a).clamp(0.0, 255.0) as u8,
-                 (p[2] / a).clamp(0.0, 255.0) as u8, p[3].clamp(0.0, 255.0) as u8]
-            }
-        })
-        .collect()
+    let mut out = vec![0u8; px.len()];
+    per_pixel(px, &mut out, |p, o| {
+        let a = p[3] / 255.0;
+        if a > 0.0 {
+            o.copy_from_slice(&[(p[0] / a).clamp(0.0, 255.0) as u8, (p[1] / a).clamp(0.0, 255.0) as u8,
+                                (p[2] / a).clamp(0.0, 255.0) as u8, p[3].clamp(0.0, 255.0) as u8]);
+        }
+    });
+    out
+}
+
+/// `f` from each RGBA pixel of `src` into the same pixel of `dst`, a big image shared out over the cores.
+fn per_pixel<S: Sync, D: Send>(src: &[S], dst: &mut [D], f: impl Fn(&[S], &mut [D]) + Sync) {
+    let pixels = src.len() / 4;
+    let per = if pixels < 1 << 16 { pixels.max(1) } else { pixels.div_ceil(workers(pixels)) };
+    std::thread::scope(|scope| {
+        for (s, d) in src.chunks(per * 4).zip(dst.chunks_mut(per * 4)) {
+            let f = &f;
+            scope.spawn(move || {
+                for (p, o) in s.chunks_exact(4).zip(d.chunks_exact_mut(4)) {
+                    f(p, o);
+                }
+            });
+        }
+    });
 }
 
 /// One box blur of radius r, across then down, with a running sum.
@@ -2757,20 +2772,58 @@ impl PixelBrushes {
                 }
             }
         }
-        for p in stamps.iter().skip(1) {
-            for oy in -r..=r {
-                for ox in -r..=r {
-                    let d = ((ox * ox + oy * oy) as f32).sqrt() / radius;
-                    if d > 1.0 {
-                        continue;
+        // The brush's footprint once, row by row: its first column and each pixel's weight.
+        let rows: Vec<(i32, Vec<f32>)> = (-r..=r).map(|oy| {
+            let ws: Vec<f32> = (-r..=r).map(|ox| {
+                let d = ((ox * ox + oy * oy) as f32).sqrt() / radius;
+                if d <= 1.0 { strength * (1.0 - d * d) } else { -1.0 }
+            }).collect();
+            (oy, ws)
+        }).collect();
+        let keep = 1.0 - strength;
+        // One row of a dab: the paint under it and the paint carried mixed into each other.
+        let dab_row = |line: &mut [f32], car: &mut [f32], ws: &[f32], first: usize| {
+            for (n, px) in line.chunks_exact_mut(4).enumerate() {
+                let w = ws[first + n];
+                if w < 0.0 {
+                    continue;
+                }
+                let k = (first + n) * 4;
+                let car = &mut car[k..k + 4];
+                if px[3] == 0.0 && car[3] == 0.0 {
+                    continue;  // nothing under and nothing carried: both stay empty
+                }
+                if pigment {
+                    mix_px_pair(px, car, w, keep);
+                } else {
+                    for c in 0..4 {
+                        let (u, v) = (px[c], car[c]);
+                        px[c] = u + (v - u) * w;
+                        car[c] = v + (u - v) * keep;
                     }
-                    let Some(i) = at(p.x as i32 - x0 as i32 + ox, p.y as i32 - y0 as i32 + oy) else { continue };
-                    let k = ((oy + r) as usize * side + (ox + r) as usize) * 4;
-                    let w = strength * (1.0 - d * d);
-                    let under = [region[i * 4], region[i * 4 + 1], region[i * 4 + 2], region[i * 4 + 3]];
-                    let carried = [carry[k], carry[k + 1], carry[k + 2], carry[k + 3]];
-                    mix_px(&mut region[i * 4..i * 4 + 4], &carried, w, pigment);
-                    mix_px(&mut carry[k..k + 4], &under, 1.0 - strength, pigment);
+                }
+            }
+        };
+        for p in stamps.iter().skip(1) {
+            let (cx, cy) = (p.x as i32 - x0 as i32, p.y as i32 - y0 as i32);
+            let (ylo, yhi) = ((cy - r).max(0), (cy + r).min(rh as i32 - 1));
+            let (lo, hi) = ((cx - r).max(0), (cx + r).min(rw as i32 - 1));
+            if ylo > yhi || lo > hi {
+                continue;
+            }
+            let first = (lo - (cx - r)) as usize;
+            let top = (ylo - (cy - r)) as usize;
+            let block = &mut region[ylo as usize * rw * 4..(yhi as usize + 1) * rw * 4];
+            let carried = &mut carry[top * side * 4..(top + (yhi - ylo) as usize + 1) * side * 4];
+            let span = (lo as usize * 4, (hi as usize + 1) * 4);
+            if pigment {
+                // Paint mixes cost a spectrum each: a dab's rows (each with rows of its own, here and in
+                // the carried paint) are shared out over the cores.
+                block.par_chunks_mut(rw * 4).zip(carried.par_chunks_mut(side * 4)).zip(rows[top..].par_iter()).with_min_len(4)
+                    .for_each(|((line, car), (_, ws))| dab_row(&mut line[span.0..span.1], car, ws, first));
+            } else {
+                for ((line, car), (_, ws)) in block.chunks_mut(rw * 4).zip(carried.chunks_mut(side * 4)).zip(rows[top..].iter()) {
+                    dab_row(&mut line[span.0..span.1], car, ws, first);
                 }
             }
         }
@@ -2805,6 +2858,29 @@ fn mix_px(px: &mut [f32], src: &[f32], w: f32, pigment: bool) {
     px[3] = a * 255.0;
 }
 
+/// A smudge's two pigment mixes at a pixel, as mix_px gives them, sharing the paints' spectra:
+/// the pixel `w` of the way to the carried paint, the carried paint `keep` of the way to the pixel.
+fn mix_px_pair(px: &mut [f32], car: &mut [f32], w: f32, keep: f32) {
+    let (a0, a1) = (px[3] / 255.0, car[3] / 255.0);
+    let (under, carried) = ([px[0], px[1], px[2], px[3]], [car[0], car[1], car[2], car[3]]);
+    if a0 < 0.004 || a1 < 0.004 {
+        mix_px(px, &carried, w, true);
+        mix_px(car, &under, keep, true);
+        return;
+    }
+    let t = (w * a1) / (w * a1 + (1.0 - w) * a0).max(1e-6);
+    let u = (keep * a0) / (keep * a0 + (1.0 - keep) * a1).max(1e-6);
+    // The carried paint u of the way to the pixel's is the pixel's 1 - u of the way to it.
+    let (on_px, on_car) = pigment::mix_both([px[0] / px[3], px[1] / px[3], px[2] / px[3]], [car[0] / car[3], car[1] / car[3], car[2] / car[3]], t, 1.0 - u);
+    let (a, ac) = (a0 + (a1 - a0) * w, a1 + (a0 - a1) * keep);
+    for c in 0..3 {
+        px[c] = on_px[c].clamp(0.0, 1.0) * a * 255.0;
+        car[c] = on_car[c].clamp(0.0, 1.0) * ac * 255.0;
+    }
+    px[3] = a * 255.0;
+    car[3] = ac * 255.0;
+}
+
 /// The part of the image a stroke along `path` can touch (premultiplied),
 /// as (x, y, width, height, pixels); None when it misses the image.
 fn region_of(px: &[u8], width: i32, height: i32, path: &PackedVector2Array, pad: f32)
@@ -2828,11 +2904,21 @@ fn region_of(px: &[u8], width: i32, height: i32, path: &PackedVector2Array, pad:
         return None;
     }
     let (rw, rh) = ((x1 - x0) as usize, (y1 - y0) as usize);
-    let mut region = Vec::with_capacity(rw * rh * 4);
-    for y in 0..rh {
-        let row = ((y0 as usize + y) * width as usize + x0 as usize) * 4;
-        region.extend_from_slice(&premultiply(&px[row..row + rw * 4]));
-    }
+    let mut region = vec![0f32; rw * rh * 4];
+    let per = rh.div_ceil(workers(rh));
+    std::thread::scope(|scope| {
+        for (k, out) in region.chunks_mut(per * rw * 4).enumerate() {
+            scope.spawn(move || {
+                for (dy, row_out) in out.chunks_mut(rw * 4).enumerate() {
+                    let row = ((y0 as usize + k * per + dy) * width as usize + x0 as usize) * 4;
+                    for (p, o) in px[row..row + rw * 4].chunks_exact(4).zip(row_out.chunks_exact_mut(4)) {
+                        let a = p[3] as f32 / 255.0;
+                        o.copy_from_slice(&[p[0] as f32 * a, p[1] as f32 * a, p[2] as f32 * a, p[3] as f32]);
+                    }
+                }
+            });
+        }
+    });
     Some((x0 as usize, y0 as usize, rw, rh, region))
 }
 

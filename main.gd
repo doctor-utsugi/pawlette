@@ -5076,7 +5076,7 @@ func _on_pen_down(s: PenSample) -> void:
 			if stroke_tool == Tool.PEN and pen_paint.mix_mode != "":
 				var tr: Vector4 = current.texture_rect()
 				mix_rect = Rect2(tr.x, tr.y, tr.z, tr.w)
-				mix_screen = current.ink.get_texture().get_image() if mix_rect.size.x > 1.0 else Image.create(1, 1, false, Image.FORMAT_RGBA8)
+				mix_screen = _ink_image(current) if mix_rect.size.x > 1.0 else Image.create(1, 1, false, Image.FORMAT_RGBA8)
 			mix_carry = pen_color
 			mix_carry_a = -1.0
 			overflow_mask = PackedByteArray()
@@ -6244,6 +6244,49 @@ func _eraser_stroke() -> Stroke:
 	s.spacing = e.spacing
 	s.pressure_flow = false
 	return s
+
+
+var _mix_ahead: Image  # the current layer's viewport pixels, read while it rests, for the next mixing stroke
+var _mix_ahead_key := []  # what they were read from (_mix_ahead_key_of)
+var _mix_ahead_rest := 0  # frames the layer has rested with a mixing tool in hand
+var _mix_ahead_page := PackedByteArray()  # the same as _layer_page_bytes gives it, for the tools that read that
+
+
+## Mixing pens read the layer back from the GPU as they begin, smudge and the like as they lift: a
+## stall on the tablet. Read once the layer rests after a stroke instead, used if nothing changed.
+func _read_mix_ahead() -> void:
+	var wants := (stroke_tool == Tool.PEN and pen_paint.mix_mode != "") or stroke_tool in [Tool.BLUR, Tool.SMUDGE, Tool.MIXER, Tool.LIQUIFY, Tool.CLONE]
+	if not wants:
+		_mix_ahead = null
+		_mix_ahead_page = PackedByteArray()
+		_mix_ahead_key = []
+	if not wants or active != null or smearing or current == null or current.kind != "raster" or not current.is_attached() or not current.settled():
+		_mix_ahead_rest = 0
+		return
+	_mix_ahead_rest += 1
+	if _mix_ahead_rest != 3:
+		return
+	var key := _mix_ahead_key_of(current)
+	if key != _mix_ahead_key and current.area().has_area() and Vector2i(current.ink.size) == current.area().size:
+		_mix_ahead_page = PackedByteArray()
+		_mix_ahead = current.ink.get_texture().get_image()
+		_mix_ahead_key = key
+		if stroke_tool != Tool.PEN:
+			_mix_ahead_page = _layer_page_bytes(current)  # these tools read the page un-multiplied
+
+
+## The layer's viewport pixels, from the read made while it rested when nothing changed since.
+func _ink_image(layer: Layer) -> Image:
+	if _mix_ahead and _mix_ahead_key == _mix_ahead_key_of(layer):
+		return _mix_ahead
+	return layer.ink.get_texture().get_image()
+
+
+func _mix_ahead_key_of(layer: Layer) -> Array:
+	var ids := PackedInt64Array()
+	for s in layer.strokes:
+		ids.append(s.get_instance_id())  # (a stroke undone and another put in its place, alike as signature() sees them)
+	return [layer, layer.signature(), hash(ids), layer.area(), layer.settled()]
 
 
 ## The paint's colour at page point p: the brush's own against what the page showed there,
@@ -8463,6 +8506,7 @@ func _process(delta: float) -> void:
 		o.flush()
 	for l in light_layers:
 		l.flush()
+	_read_mix_ahead()
 	var pose_shown := current.kind == "pose" and current.visible and current.pose() != null
 	pose_handles.visible = pose_shown
 	if pose_shown:
@@ -8918,8 +8962,11 @@ func _layer_page_bytes(layer: Layer) -> PackedByteArray:
 		var clear := PackedByteArray()
 		clear.resize(page.x * page.y * 4)
 		return clear
-	var img := layer.ink.get_texture().get_image()
+	if not _mix_ahead_page.is_empty() and _mix_ahead_key == _mix_ahead_key_of(layer):
+		return _mix_ahead_page
+	var img := _ink_image(layer)
 	if img.get_format() != Image.FORMAT_RGBA8:
+		img = img.duplicate() as Image  # (the read made at rest stays as it was read)
 		img.convert(Image.FORMAT_RGBA8)
 	return Ops.unpremultiply_page(img.get_data(), img.get_width(), img.get_height(), a.position.x, a.position.y, page.x, page.y)
 
@@ -18681,6 +18728,7 @@ func _apply_pixel_brush(kind: String, path: PackedVector2Array) -> void:
 	var t0 := Time.get_ticks_msec()
 	var own := _layer_image(current)
 	var img := _composite(true) if smear_refer_all and kind in ["blur", "smudge"] else own
+	var read_ms := Time.get_ticks_msec() - t0
 	var radius := maxf(pen_width * 0.5, 4.0)
 	var got: Dictionary
 	match kind:
@@ -18696,6 +18744,7 @@ func _apply_pixel_brush(kind: String, path: PackedVector2Array) -> void:
 			got = Ops.liquify_mode(img.get_data(), img.get_width(), img.get_height(), path, radius, 0.9, _liquify_flags())
 		_:
 			got = PixelBrushes.smudge_along(img.get_data(), img.get_width(), img.get_height(), path, radius, 0.75, pen_paint.pigment)
+	var work_ms := Time.get_ticks_msec() - t0 - read_ms
 	if got.is_empty():
 		return
 	var rect: Rect2i = got["rect"]
@@ -18719,11 +18768,16 @@ func _apply_pixel_brush(kind: String, path: PackedVector2Array) -> void:
 	var patch := Fill.new()
 	patch.setup(Image.create_from_data(rect.size.x, rect.size.y, false, Image.FORMAT_RGBA8, rgba), Vector2(rect.position))
 	patch.replace = true
-	print("PENSMEAR kind=%s ms=%d refer_all=%s" % [kind, Time.get_ticks_msec() - t0, img != own])
+	print("PENSMEAR kind=%s ms=%d read_ms=%d work_ms=%d rect=%s refer_all=%s" % [kind, Time.get_ticks_msec() - t0, read_ms, work_ms, rect.size, img != own])
 	var also := picked_layers.filter(func(l: Layer) -> bool: return l != current and l.kind == "raster" and l.visible and not l.locked) \
 			if kind == "liquify" else []
 	if also.is_empty():
-		_add_item(patch, kind)
+		# On top of everything and replacing its rect: laid as it is, not a repaint of every stroke under it.
+		_checkpoint()
+		current.strokes.append(patch)
+		current.index.add(patch)
+		current.lay_on_top(patch)
+		_log_op(kind)
 		return
 	# CSP liquifies every picked layer alike: one stroke, one undo.
 	_checkpoint()
