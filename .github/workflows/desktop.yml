@@ -45,9 +45,12 @@ jobs:
           else
             vs=$(cygpath -u "$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)")
             for dll in vcomp140.dll msvcp140.dll; do
-              f=$(find "$vs/VC" -ipath '*arm64*' -not -ipath '*onecore*' -not -ipath '*debug*' -iname "$dll" | sort | tail -1)
+              f=$(find "$vs/VC/Redist/MSVC" -ipath '*/arm64/microsoft.vc*' -not -ipath '*onecore*' -not -ipath '*debug*' -iname "$dll" | sort | tail -1)
               [ -n "$f" ] || { find "$vs/VC/Redist" -maxdepth 4 -type d; exit 1; }
               echo "$f" && cp "$f" bin/
+            done
+            for dll in bin/*.dll; do  # PE machine 0xAA64: a DLL for another CPU would stop the app at start
+              python -c "import struct,sys;d=open(sys.argv[1],'rb').read();o=struct.unpack_from('<I',d,0x3c)[0];m=struct.unpack_from('<H',d,o+4)[0];print(sys.argv[1],hex(m));sys.exit(m!=0xaa64)" "$dll"
             done
           fi
       - name: Godot and its export templates
