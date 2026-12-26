@@ -540,8 +540,14 @@ func _step_regrow() -> void:
 	_regrow_frame = Engine.get_process_frames()
 	match _regrow_stage:
 		0:
-			_regrow.render_target_update_mode = SubViewport.UPDATE_ONCE
+			# What was painted before the hold must be in the ink before the copy: the copy renders
+			# ahead of the ink in a frame, so dabs the ink laid in the copy's frame were lost.
+			if painter.laying():
+				wake()
+				return
 		1:
+			_regrow.render_target_update_mode = SubViewport.UPDATE_ONCE
+		2:
 			var old := _area
 			_area = _regrow_to
 			_drop_snaps()

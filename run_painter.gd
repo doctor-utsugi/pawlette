@@ -211,6 +211,11 @@ func clear() -> void:
 		r.clear()
 
 
+## Paints already handed to the runs, not yet laid (held ones not counted).
+func laying() -> bool:
+	return _runs.any(func(r: InkPainter) -> bool: return r.is_busy())
+
+
 func is_busy() -> bool:
 	return not _held.is_empty() or _runs.any(func(r: InkPainter) -> bool: return r.is_busy())
 
