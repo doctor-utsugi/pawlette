@@ -939,6 +939,7 @@ dependencies = [
  "png",
  "qrcode",
  "quick-xml",
+ "rayon",
  "rusqlite",
  "tract-onnx",
  "ureq",
