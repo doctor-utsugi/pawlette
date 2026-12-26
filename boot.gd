@@ -8,6 +8,9 @@ const MIN_SHOWN_MS := 1000
 
 func _ready() -> void:
 	_bring_old_data()  # before anything reads user://
+	if OpenWith.hand_to_running():  # opened from the file manager with Pawlette already open
+		get_tree().quit()
+		return
 	var launcher: Launcher = null
 	var shown := 0
 	if DisplayServer.get_name() != "headless" \

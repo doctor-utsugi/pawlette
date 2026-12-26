@@ -1082,6 +1082,35 @@ func _ready() -> void:
 	RatePrompt.count_day(settings)
 	if not crashed and not e2e_mode and RatePrompt.due(settings):
 		RatePrompt.ask.call_deferred(self)
+	_take_open_with()
+
+
+static var _given_opened := false  # the command line's file: once, not again when a theme change rebuilds the app
+
+
+## A file opened from the file manager: the one on the command line, then any a later launch leaves.
+func _take_open_with() -> void:
+	if OS.has_feature("mobile") or e2e_mode:
+		return
+	OpenWith.claim()
+	var given := OpenWith.path_given()
+	if given != "" and not _given_opened:
+		_given_opened = true
+		_open_file_path.call_deferred(given)
+	var asks := Timer.new()
+	asks.wait_time = 0.5
+	asks.autostart = true
+	asks.timeout.connect(_open_requested)
+	add_child(asks)
+
+
+func _open_requested() -> void:
+	OpenWith.beat()
+	var paths := OpenWith.take_requests()
+	if paths.is_empty():
+		return
+	get_window().move_to_foreground()
+	_open_file_path(paths[paths.size() - 1])
 
 
 ## Startup: how long each part of _ready took (PENSTART), to find what makes launching slow.
@@ -18927,7 +18956,7 @@ func _open_gallery() -> void:
 	_report_buttons.call_deferred()
 
 
-const OPENABLE := ["paw", "can", "dgc", "psd", "clip", "ora", "png", "jpg", "jpeg", "webp"]
+const OPENABLE := OpenWith.KINDS
 
 
 ## Any file Pawlette reads, picked: a drawing opens as itself, the rest as a new drawing.

@@ -1,0 +1,4 @@
+[Thumbnailer Entry]
+TryExec=pawlette-thumbnailer
+Exec=pawlette-thumbnailer %i %o
+MimeType=application/x-pawlette;

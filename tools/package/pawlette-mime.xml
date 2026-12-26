@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+	<mime-type type="application/x-pawlette">
+		<comment>Pawlette drawing</comment>
+		<sub-class-of type="application/zip"/>
+		<generic-icon name="image-x-generic"/>
+		<magic priority="70">
+			<match type="string" value="PK\003\004" offset="0">
+				<match type="string" value="mimetypeapplication/x-pawlette" offset="30"/>
+			</match>
+		</magic>
+		<glob pattern="*.paw"/>
+		<glob pattern="*.can"/>
+	</mime-type>
+</mime-info>
