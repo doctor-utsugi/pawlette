@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""Thumbnail of a Pawlette drawing for file managers: the picture the .paw keeps inside.
+"""Thumbnail of a Pawlette drawing for file managers: the picture the .paw keeps inside, with
+Pawlette's mark in a corner so the file reads as a drawing, not as an exported picture.
 
-Usage: pawlette-thumbnailer <drawing> <output.png>   (the freedesktop thumbnailer's %i %o)
+Usage: pawlette-thumbnailer [-s size] <drawing> <output.png>   (the freedesktop thumbnailer's %s %i %o)
 Drawings saved before they had a picture fall back to the one Pawlette keeps beside them.
+Without Pillow the picture is written as it is, unmarked.
 """
+import io
 import struct
 import sys
 import zipfile
 from pathlib import Path
 
 THUMB_HIGH = 300  # Pawlette's own thumbnails; another PNG beside a drawing is the user's export
+BADGE = "pawlette-badge.png"
+BADGE_SHARE = 0.3  # the mark's side, of the thumbnail's longer side
 
 
 def embedded(path: Path) -> bytes | None:
@@ -35,15 +40,47 @@ def beside(path: Path) -> bytes | None:
 	return data
 
 
+def badge_file() -> Path | None:
+	here = Path(__file__).resolve().parent
+	for p in (here / BADGE, here.parent / "share/pawlette" / BADGE, Path.home() / ".local/share/pawlette" / BADGE):
+		if p.is_file():
+			return p
+	return None
+
+
+def marked(data: bytes, size: int) -> bytes:
+	"""The picture at most `size` px, the mark at its bottom right corner."""
+	try:
+		from PIL import Image
+	except ImportError:
+		return data
+	mark = badge_file()
+	pic = Image.open(io.BytesIO(data)).convert("RGBA")
+	pic.thumbnail((size, size), Image.LANCZOS)
+	if mark:
+		side = max(12, round(max(pic.size) * BADGE_SHARE))
+		b = Image.open(mark).convert("RGBA").resize((side, side), Image.LANCZOS)
+		margin = max(1, side // 10)
+		pic.alpha_composite(b, (pic.width - side - margin // 2, pic.height - side - margin // 2))
+	out = io.BytesIO()
+	pic.save(out, "PNG")
+	return out.getvalue()
+
+
 def main() -> int:
-	if len(sys.argv) != 3:
-		print(__doc__.strip().splitlines()[2], file=sys.stderr)
+	args = sys.argv[1:]
+	size = 256
+	if len(args) >= 2 and args[0] == "-s":
+		size = max(16, int(args[1]))
+		args = args[2:]
+	if len(args) != 2:
+		print(__doc__.strip().splitlines()[3], file=sys.stderr)
 		return 2
-	src = Path(sys.argv[1].removeprefix("file://"))
+	src = Path(args[0].removeprefix("file://"))
 	data = embedded(src) or beside(src)
 	if data is None:
 		return 1
-	Path(sys.argv[2]).write_bytes(data)
+	Path(args[1]).write_bytes(marked(data, size))
 	return 0
 
 

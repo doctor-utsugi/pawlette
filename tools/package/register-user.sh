@@ -10,6 +10,8 @@ mkdir -p "$data/mime/packages" "$data/thumbnailers" "$data/applications" "$data/
 
 cp "$here/pawlette-mime.xml" "$data/mime/packages/pawlette.xml"
 cp "$here/pawlette-thumbnailer" "$HOME/.local/bin/"
+mkdir -p "$data/pawlette"
+cp "$here/pawlette-badge.png" "$data/pawlette/"
 sed "s|^TryExec=.*|TryExec=$HOME/.local/bin/pawlette-thumbnailer|; s|^Exec=pawlette-thumbnailer|Exec=$HOME/.local/bin/pawlette-thumbnailer|" \
 	"$here/pawlette.thumbnailer" > "$data/thumbnailers/pawlette.thumbnailer"
 cp "$here/../../icons/pawlette.svg" "$data/icons/hicolor/scalable/apps/" 2>/dev/null || true

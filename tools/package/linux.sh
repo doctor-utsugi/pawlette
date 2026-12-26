@@ -27,6 +27,8 @@ lay_out() {
 	cp "$root/tools/package/pawlette-mime.xml" "$1/usr/share/mime/packages/pawlette.xml"
 	cp "$root/tools/package/pawlette.thumbnailer" "$1/usr/share/thumbnailers/"
 	cp "$root/tools/package/pawlette-thumbnailer" "$1/usr/bin/"
+	mkdir -p "$1/usr/share/pawlette"
+	cp "$root/tools/package/pawlette-badge.png" "$1/usr/share/pawlette/"
 }
 
 lay_out "$work/deb"
@@ -37,7 +39,7 @@ Version: $version
 Architecture: amd64
 Maintainer: Doctor Utsugi <doctor.utsugi@protonmail.com>
 Installed-Size: $(du -sk "$work/deb/opt" | cut -f1)
-Depends: libc6, python3, libx11-6, libxcursor1, libxinerama1, libxrandr2, libxi6, libgl1
+Depends: libc6, python3, python3-pil, libx11-6, libxcursor1, libxinerama1, libxrandr2, libxi6, libgl1
 Section: graphics
 Priority: optional
 Homepage: https://pawlette.art
