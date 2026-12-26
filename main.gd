@@ -5419,12 +5419,6 @@ func _on_pen_move(s: PenSample) -> void:
 			_pick_latest.call_deferred()
 		_pick_at = s.position  # the pen reports faster than the screen: one pick a frame, of where it is now
 		return
-	if not layer_drag.is_empty():
-		if not layer_drag.has("to"):
-			layer_drag["from"] = s.position  # from the first move: a press can come with the last tap's place
-		layer_drag["to"] = s.position
-		current.sprite.position = layer_drag["at"] + (s.position - layer_drag["from"])
-		return
 	if erasing or (active and active.erase):
 		cursor.show_at(s.position, _eraser_reach() * view.zoom)  # what it takes, while it takes it
 	if _pressure_pad() and _pressure_pad()._drawing:
@@ -5437,6 +5431,12 @@ func _on_pen_move(s: PenSample) -> void:
 		held_still = false
 	_edge_pen = s.duplicate_sample()
 	s.position = view.to_page(s.position)
+	if not layer_drag.is_empty():
+		if not layer_drag.has("to"):
+			layer_drag["from"] = s.position  # from the first move: a press can come with the last tap's place
+		layer_drag["to"] = s.position
+		current.sprite.position = layer_drag["at"] + (s.position - layer_drag["from"])
+		return
 	if placed_grab >= 0:
 		_placed_move(_snap_grid(s.position))
 		return
