@@ -1,5 +1,13 @@
 ; Pawlette's Windows installer: per user, no administrator needed.
-; Built by CI with /DVersion=x.y /DSource=<export folder> /DOutput=<folder>.
+; Built by CI with /DVersion=x.y /DArch=x86_64|arm64 /DSource=<export folder> /DOutput=<folder>.
+#ifndef Arch
+  #define Arch "x86_64"
+#endif
+#if Arch == "arm64"
+  #define Machines "arm64"
+#else
+  #define Machines "x64compatible"
+#endif
 [Setup]
 AppId={{6E0B6C7E-3F2A-4C0E-9C1D-9A7B2B4E5D11}
 AppName=Pawlette
@@ -9,11 +17,11 @@ AppPublisherURL=https://pawlette.art
 DefaultDirName={autopf}\Pawlette
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#Machines}
+ArchitecturesInstallIn64BitMode={#Machines}
 LicenseFile=..\..\LICENSE
 OutputDir={#Output}
-OutputBaseFilename=pawlette-{#Version}-windows-x86_64-setup
+OutputBaseFilename=pawlette-{#Version}-windows-{#Arch}-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

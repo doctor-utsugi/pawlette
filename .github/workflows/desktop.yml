@@ -15,25 +15,38 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, target: x86_64-pc-windows-msvc, ncnn: x64 }
+          - { arch: arm64, target: aarch64-pc-windows-msvc, ncnn: arm64 }  # cross-compiled on x64
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - name: ncnn (the image models on the GPU, through Vulkan)
         shell: bash
         run: |
           curl -sSfLo ncnn.zip https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-windows-vs2022.zip
           7z x -bd -o"$RUNNER_TEMP" ncnn.zip > /dev/null
-          echo "NCNN_DIR=$RUNNER_TEMP/ncnn-20261020-windows-vs2022/x64" >> "$GITHUB_ENV"
+          echo "NCNN_DIR=$RUNNER_TEMP/ncnn-20261020-windows-vs2022/${{ matrix.ncnn }}" >> "$GITHUB_ENV"
       - name: Native library
         working-directory: native
-        run: cargo build --release
+        run: cargo build --release --target ${{ matrix.target }}
       - name: Library into bin/
         shell: bash
         run: |
           mkdir -p bin
-          cp native/target/release/pawlette_core.dll bin/pawlette_core.windows.x86_64.dll
+          cp native/target/${{ matrix.target }}/release/pawlette_core.dll bin/pawlette_core.windows.${{ matrix.arch }}.dll
           # ncnn's OpenMP and C++ runtime, beside the game, for systems without the VC++ redistributable
-          cp /c/Windows/System32/vcomp140.dll /c/Windows/System32/msvcp140.dll bin/
+          if [ "${{ matrix.arch }}" = x86_64 ]; then
+            cp /c/Windows/System32/vcomp140.dll /c/Windows/System32/msvcp140.dll bin/
+          else
+            vs=$(cygpath -u "$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)")
+            cp "$(ls -d "$vs"/VC/Redist/MSVC/14.*/arm64/Microsoft.VC14*.OpenMP | tail -1)/vcomp140.dll" bin/
+            cp "$(ls -d "$vs"/VC/Redist/MSVC/14.*/arm64/Microsoft.VC14*.CRT | tail -1)/msvcp140.dll" bin/
+          fi
       - name: Godot and its export templates
         shell: bash
         run: |
@@ -49,6 +62,7 @@ jobs:
         shell: bash
         run: |
           godot_bin=$(ls godot/*console.exe | head -1)
+          sed -i 's/^binary_format\/architecture="x86_64"/binary_format\/architecture="${{ matrix.arch }}"/' export_presets.cfg
           mkdir -p build/windows
           "$godot_bin" --headless --path . --import || true
           "$godot_bin" --headless --path . --export-release "Windows Desktop" build/windows/pawlette.exe
@@ -58,13 +72,13 @@ jobs:
         run: |
           version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
           mkdir -p dist
-          (cd build/windows && 7z a "../../dist/pawlette-$version-windows-x86_64.zip" . > /dev/null)
+          (cd build/windows && 7z a "../../dist/pawlette-$version-windows-${{ matrix.arch }}.zip" . > /dev/null)
           choco install innosetup -y --no-progress > /dev/null
-          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp "/DVersion=$version" \
+          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp "/DVersion=$version" "/DArch=${{ matrix.arch }}" \
             "/DSource=$(cygpath -w "$PWD/build/windows")" "/DOutput=$(cygpath -w "$PWD/dist")" tools/package/windows.iss
       - uses: actions/upload-artifact@v4
         with:
-          name: pawlette-windows
+          name: pawlette-windows-${{ matrix.arch }}
           path: dist/*
 
   macos:
@@ -128,30 +142,50 @@ jobs:
           path: dist/*
 
   linux:
-    runs-on: ubuntu-22.04  # an older glibc, so the build starts on older systems too
+    runs-on: ${{ matrix.runner }}  # 22.04: an older glibc, so the build starts on older systems too
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: ncnn (the image models on the GPU, through Vulkan)
         run: |
-          curl -sSfLo ncnn.zip https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-ubuntu-2204.zip
-          unzip -q ncnn.zip -d "$RUNNER_TEMP"
-          echo "NCNN_DIR=$RUNNER_TEMP/ncnn-20261020-ubuntu-2204" >> "$GITHUB_ENV"
+          if [ "${{ matrix.arch }}" = x86_64 ]; then
+            curl -sSfLo ncnn.zip https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-ubuntu-2204.zip
+            unzip -q ncnn.zip -d "$RUNNER_TEMP"
+            echo "NCNN_DIR=$RUNNER_TEMP/ncnn-20261020-ubuntu-2204" >> "$GITHUB_ENV"
+          else
+            # ncnn ships no Linux ARM build: built here from its source, static and position independent
+            curl -sSfLo src.zip https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-full-source.zip
+            unzip -q src.zip -d "$RUNNER_TEMP/ncnn-src"
+            cmake -S "$RUNNER_TEMP/ncnn-src" -B "$RUNNER_TEMP/ncnn-build" -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/ncnn" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+              -DNCNN_VULKAN=ON -DNCNN_SHARED_LIB=OFF -DNCNN_BUILD_TOOLS=OFF -DNCNN_BUILD_EXAMPLES=OFF \
+              -DNCNN_BUILD_BENCHMARK=OFF -DNCNN_BUILD_TESTS=OFF > /dev/null
+            cmake --build "$RUNNER_TEMP/ncnn-build" -j"$(nproc)" > /dev/null
+            cmake --install "$RUNNER_TEMP/ncnn-build" > /dev/null
+            find "$RUNNER_TEMP/ncnn-build" -name '*.a' -exec cp -n {} "$RUNNER_TEMP/ncnn/lib/" \;  # glslang's too
+            ls "$RUNNER_TEMP/ncnn/lib"
+            echo "NCNN_DIR=$RUNNER_TEMP/ncnn" >> "$GITHUB_ENV"
+          fi
       - name: Native library
         working-directory: native
         run: cargo build --release
       - name: Library into bin/
         run: |
           mkdir -p bin
-          cp native/target/release/libpawlette_core.so bin/libpawlette_core.linux.x86_64.so
+          cp native/target/release/libpawlette_core.so bin/libpawlette_core.linux.${{ matrix.arch }}.so
       - uses: actions/upload-artifact@v4
         with:
-          name: lib-linux
-          path: bin/libpawlette_core.linux.x86_64.so
+          name: lib-linux-${{ matrix.arch }}
+          path: bin/libpawlette_core.linux.${{ matrix.arch }}.so
       - name: Godot and its export templates
         run: |
           base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
-          curl -sSfL -o godot.zip $base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          curl -sSfL -o godot.zip $base/Godot_v${GODOT_VERSION}-stable_linux.${{ matrix.arch }}.zip
           unzip -q godot.zip -d godot
           curl -sSfL -o templates.tpz $base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
           unzip -q templates.tpz -d templates
@@ -160,20 +194,22 @@ jobs:
           cp templates/templates/* "$dest/"
       - name: Export
         run: |
-          godot_bin=$(ls godot/Godot_v*_linux.x86_64 | head -1)
+          godot_bin=$(ls godot/Godot_v*_linux.${{ matrix.arch }} | head -1)
+          sed -i 's/^binary_format\/architecture="x86_64"/binary_format\/architecture="${{ matrix.arch }}"/' export_presets.cfg
           mkdir -p build/linux
           "$godot_bin" --headless --path . --import || true
-          "$godot_bin" --headless --path . --export-release "Linux" build/linux/pawlette.x86_64
-          test -s build/linux/pawlette.x86_64
+          "$godot_bin" --headless --path . --export-release "Linux" build/linux/pawlette.${{ matrix.arch }}
+          test -s build/linux/pawlette.${{ matrix.arch }}
       - name: tar.gz, .deb and AppImage
         run: |
           version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
-          curl -sSfL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          tool=$([ "${{ matrix.arch }}" = x86_64 ] && echo x86_64 || echo aarch64)
+          curl -sSfL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$tool.AppImage
           chmod +x appimagetool
-          APPIMAGETOOL="$PWD/appimagetool" tools/package/linux.sh build/linux "$version" dist
+          APPIMAGETOOL="$PWD/appimagetool" tools/package/linux.sh build/linux "$version" dist ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with:
-          name: pawlette-linux
+          name: pawlette-linux-${{ matrix.arch }}
           path: dist/*
 
   # The tag must say the app's own version. The release stays a draft until published by hand.

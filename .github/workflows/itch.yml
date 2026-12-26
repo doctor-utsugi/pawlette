@@ -1,5 +1,5 @@
-# Puts a published release's desktop builds on itch.io with butler, one channel per system, so the
-# itch app updates them. Needs the BUTLER_API_KEY secret and the ITCH_GAME variable ("user/game");
+# Puts a published release's desktop builds on itch.io with butler, one channel per system and CPU
+# (windows, windows-arm64, mac, linux, linux-arm64), so the itch app updates them. Needs the BUTLER_API_KEY secret and the ITCH_GAME variable ("user/game");
 # without them it does nothing. By hand: give the tag of a published release.
 
 on:
@@ -36,21 +36,25 @@ jobs:
         if: steps.ready.outputs.go == 'true'
         run: |
           mkdir -p rel && cd rel
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "*windows-x86_64.zip" -p "*macos-universal.dmg" -p "*linux-x86_64.tar.gz" -p SHA256SUMS
-          grep -E "windows-x86_64.zip|macos-universal.dmg|linux-x86_64.tar.gz" SHA256SUMS | sha256sum -c -
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "*windows-*.zip" -p "*macos-universal.dmg" -p "*linux-*.tar.gz" -p SHA256SUMS
+          sha256sum -c --ignore-missing SHA256SUMS
       - name: One folder per channel
         if: steps.ready.outputs.go == 'true'
         run: |
-          mkdir -p ch/windows ch/mac ch/linux
-          unzip -q rel/*windows-x86_64.zip -d ch/windows
-          cp rel/*macos-universal.dmg ch/mac/
-          tar -xzf rel/*linux-x86_64.tar.gz -C ch/linux
+          # a channel whose build the release lacks (older ones had no ARM) is left out
+          for a in x86_64 arm64; do
+            c=$([ $a = x86_64 ] && echo "" || echo "-$a")
+            if ls rel/*windows-$a.zip > /dev/null 2>&1; then mkdir -p "ch/windows$c" && unzip -q rel/*windows-$a.zip -d "ch/windows$c"; fi
+            if ls rel/*linux-$a.tar.gz > /dev/null 2>&1; then mkdir -p "ch/linux$c" && tar -xzf rel/*linux-$a.tar.gz -C "ch/linux$c"; fi
+          done
+          mkdir -p ch/mac && cp rel/*macos-universal.dmg ch/mac/
+          ls ch
       - name: butler
         if: steps.ready.outputs.go == 'true'
         run: |
           curl -sSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip -q butler.zip -d butler && chmod +x butler/butler
           version="${TAG#v}"
-          for c in windows mac linux; do
+          for c in $(ls ch); do
             ./butler/butler push "ch/$c" "$ITCH_GAME:$c" --userversion "$version"
           done
