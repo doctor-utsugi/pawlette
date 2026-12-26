@@ -3,13 +3,14 @@ extends Control
 
 ## A catalog plugin before it is downloaded: its icon, name and summary, a before and after
 ## picture with a handle to drag, how to use it in a few steps, the facts, Cancel and Download.
+## An installed one's details (`installed`): the same, what it adds, and Close.
 
 signal chosen(download: bool)
 
 var _ui := 1.0
 
 
-func open(e: Dictionary, icon: Texture2D, pictures: Array, size_text: String, ui_scale: float) -> void:
+func open(e: Dictionary, icon: Texture2D, pictures: Array, size_text: String, ui_scale: float, installed := false) -> void:
 	_ui = ui_scale
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
@@ -34,11 +35,16 @@ func open(e: Dictionary, icon: Texture2D, pictures: Array, size_text: String, ui
 	var how: Variant = e.get("how", [])
 	if how is Array and not how.is_empty():
 		_steps(box, how.slice(0, 4))
+	var actions: Variant = e.get("actions", [])
+	if installed and actions is Array and not actions.is_empty():
+		_adds(box, actions)
 	_facts(box, e, size_text)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", roundi(10 * ui_scale))
 	box.add_child(buttons)
-	for b: Array in [["Cancel", false, "Plugin_sheet_cancel", "DialogButton"], ["Download", true, "Plugin_sheet_download", "PrimaryButton"]]:
+	var choices := [["Close", false, "Plugin_sheet_close", "DialogButton"]] if installed else \
+			[["Cancel", false, "Plugin_sheet_cancel", "DialogButton"], ["Download", true, "Plugin_sheet_download", "PrimaryButton"]]
+	for b: Array in choices:
 		var button := Button.new()
 		button.text = b[0]
 		button.theme_type_variation = b[3]
@@ -110,6 +116,28 @@ func _steps(box: VBoxContainer, how: Array) -> void:
 		step.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		step.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(step)
+
+
+## Its menu entries, each with what it works on and where the result goes.
+func _adds(box: VBoxContainer, actions: Array) -> void:
+	var caption := Label.new()
+	caption.text = "WHAT IT ADDS"
+	caption.theme_type_variation = "Hint"
+	box.add_child(caption)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", roundi(16 * _ui))
+	grid.add_theme_constant_override("v_separation", roundi(6 * _ui))
+	box.add_child(grid)
+	for a: Dictionary in actions:
+		var action_name := Label.new()
+		action_name.text = str(a.get("name", ""))
+		action_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(action_name)
+		var does := Label.new()
+		does.text = {"layer": "Current layer, result on a new layer", "selection": "Selection, result on a new layer"}.get(a.get("input"), "Whole page, saved as a picture")
+		does.add_theme_color_override("font_color", UiTheme.DIM)
+		grid.add_child(does)
 
 
 func _facts(box: VBoxContainer, e: Dictionary, size_text: String) -> void:

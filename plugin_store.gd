@@ -87,7 +87,7 @@ static func _kept(f: Dictionary) -> String:
 	return ICONS.path_join(str(f["sha256"]).to_lower().validate_filename() + ".png")
 
 
-func _entry(id: String) -> Dictionary:
+func entry_of(id: String) -> Dictionary:
 	for e: Dictionary in entries:
 		if e["id"] == id:
 			return e
@@ -96,13 +96,13 @@ func _entry(id: String) -> Dictionary:
 
 ## The icon of catalog entry `id`, if it has arrived.
 func icon_of(id: String) -> Texture2D:
-	var f := _icon_file(_entry(id)) if not _entry(id).is_empty() else {}
+	var f := _icon_file(entry_of(id)) if not entry_of(id).is_empty() else {}
 	return Plugins.icon_at(_kept(f)) if not f.is_empty() else null
 
 
 ## Its preview pictures, once all of them have arrived.
 func preview_of(id: String) -> Array:
-	var e := _entry(id)
+	var e := entry_of(id)
 	var out := []
 	for f: Dictionary in _preview_files(e) if not e.is_empty() else []:
 		var t := Plugins.icon_at(_kept(f))

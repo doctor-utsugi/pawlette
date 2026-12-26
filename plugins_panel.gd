@@ -257,7 +257,7 @@ func _fill() -> void:
 			if _wanted(m):
 				_installed_card(m)
 		_line_under.text = "%d on this device, %s." % [here.size(), Plugins.readable_size(total)]
-		_footer.text = "Deleting a plugin never touches your drawings."
+		_footer.visible = false
 		_line_under.visible = true
 		if here.is_empty():
 			_words("No plugin installed. Browse to get one.")
@@ -267,6 +267,7 @@ func _fill() -> void:
 	_line_under.visible = false
 	var url := PluginStore.catalog_url()
 	_footer.text = "From " + url.trim_prefix("https://").get_base_dir() if url != "" else ""
+	_footer.visible = url != ""
 	var have := {}
 	for m: Dictionary in here:
 		have[m["id"]] = int(m.get("version", 1))
@@ -425,22 +426,14 @@ func _installed_card(m: Dictionary) -> void:
 					Plugins.remove(m["id"])
 					changed.emit()
 					_fill()))
-	if actions.is_empty() or not on:
-		return
-	var column: VBoxContainer = parts[0]
-	column.add_child(HSeparator.new())
-	_caption("WHAT IT ADDS", column)
-	for a: Dictionary in actions:
-		var line := HBoxContainer.new()
-		column.add_child(line)
-		var action_name := Label.new()
-		action_name.text = str(a["name"])
-		action_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		line.add_child(action_name)
-		var does := Label.new()
-		does.text = {"layer": "Current layer, result on a new layer", "selection": "Selection, result on a new layer"}.get(a.get("input"), "Whole page, saved as a picture")
-		does.add_theme_color_override("font_color", UiTheme.DIM)
-		line.add_child(does)
+	var details := _button("Details", "Plugin_details_" + m["id"], parts[1])
+	details.theme_type_variation = "DialogButton"
+	parts[1].move_child(details, toggle.get_index())  # read first, then the switch and Delete
+	details.pressed.connect(func() -> void:
+		var e: Dictionary = _store.entry_of(m["id"]).merged(m, true)  # the catalog's words and pictures, this copy's facts
+		var sheet := PluginSheet.new()
+		add_child(sheet)
+		sheet.open(e, _own_icon(m), _store.preview_of(m["id"]), size_text, ui_scale, true))
 
 
 func _bundled_card(m: Dictionary) -> void:
