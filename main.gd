@@ -1784,6 +1784,7 @@ func _clear_canvas(park := false) -> void:
 		else:
 			layer.detach()
 	layers.clear()
+	quick_mask_layer = null  # it was one of the drawing's layers
 	light_cels.clear()
 	camera_keys.clear()
 	camera_ease.clear()
@@ -16170,6 +16171,8 @@ func _open_document(path: String) -> void:
 func _stash_doc() -> DocState:
 	var d := DocState.new()
 	d.loaded = true
+	if quick_mask_layer:
+		_toggle_quick_mask()  # its paint becomes the selection the tab keeps
 	_set_selected(null)
 	_remember_view()
 	_sync_page()
