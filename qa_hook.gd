@@ -126,6 +126,24 @@ func _do(c: PackedStringArray) -> void:
 			_say("has %s %s" % [id, _button(c[2]) != null])
 		"probe":  # frame cost of each part on screen: hide it a moment and time the frames
 			await _probe(c[2] if c.size() > 2 else "")
+		"shot":  # shot|id|file name: the screen as it is now, into user://
+			await _wait(4)
+			get_viewport().get_texture().get_image().save_png("user://" + c[2])
+			_say("shot %s" % id)
+		"layer":  # layer|id|file name: the current layer's pixels as the page holds them, into user://
+			await _wait(4)
+			main._layer_image(main.current).save_png("user://" + c[2])
+			_say("layer %s" % id)
+		"repaint":  # the current layer laid again from its strokes, waited for
+			main.current.repaint()
+			for i in 600:
+				await _wait(1)
+				if main.current.settled():
+					break
+			await _wait(6)
+			_say("repainted %s" % id)
+		"bench":  # bench|id|brush or tool:NAME|pigment 0/1|strokes: paints them and times every frame
+			await _bench(id, c[2], c.size() > 3 and c[3] == "1", int(c[4]) if c.size() > 4 else 6, c[5] if c.size() > 5 else "")
 
 
 ## The object holding the last part of a dotted path from main, and that part's name.
@@ -174,6 +192,100 @@ func _probe(under: String) -> void:
 		print("PENPROBE %.1f without %s (%s, %d below%s)" % [ms, n.get_path(), n.get_class(), n.get_child_count(), what])
 	DisplayServer.window_set_vsync_mode(sync)
 	_say("probed %s" % under)
+
+
+## Strokes fed through the pen's own path at 240 samples a second, each a fast curve over the
+## page in its own colour with pressure rising and falling, crossing the ones before. Every
+## frame is timed with vsync off, as are its process step and its render, and each stroke's
+## settle time: from the pen's lift until its layer has nothing left to paint.
+func _bench(id: String, what: String, pigment: bool, strokes: int, shot := "") -> void:
+	await _close_dialogs()
+	if what.begins_with("tool:"):
+		main._set_tool(main.Tool[what.substr(5)])
+	else:
+		var found: Brush = null
+		for b: Brush in main.brushes:
+			if b.title == what:
+				found = b
+		if found == null:
+			_say("bench %s no brush %s" % [id, what])
+			return
+		main._set_tool(main.Tool.PEN)
+		main._pick_brush(found)
+	main.pen_paint.pigment = pigment
+	if main.current.kind != "raster":
+		main._run_action("add_raster_layer")
+		await _wait(10)
+	var vp := get_viewport()
+	var views: Array[RID] = [vp.get_viewport_rid(), main.wet.get_viewport_rid(), main.current.ink.get_viewport_rid()]
+	for v in views:
+		RenderingServer.viewport_set_measure_render_time(v, true)
+	var sync := DisplayServer.window_get_vsync_mode()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var colors := [Color(0.85, 0.2, 0.15), Color(0.15, 0.3, 0.8), Color(0.95, 0.8, 0.1), Color(0.1, 0.6, 0.3), Color(0.5, 0.2, 0.6), Color(0.95, 0.95, 0.9)]
+	var page: Vector2 = main.view.page_size
+	var xf: Transform2D = main.view.transform
+	var frames := PackedFloat32Array()
+	var rcpu := 0.0
+	var painted := 0
+	var rgpu := 0.0
+	var settles := PackedFloat32Array()
+	var samples := 0
+	await _wait(10)
+	for k in strokes:
+		main._pick_color(colors[k % colors.size()], false)
+		var t0 := Time.get_ticks_msec()
+		var secs := 1.4
+		var n := int(secs * 240.0)
+		var sent := 0
+		var last := Time.get_ticks_usec()
+		while sent <= n:
+			var now := Time.get_ticks_msec() - t0
+			while sent <= n and sent * 1000.0 / 240.0 <= now:
+				var u := float(sent) / n
+				var a := u * TAU * 1.5 + k * 0.9
+				var p := Vector2(0.5 + 0.32 * sin(a * 1.3 + k), 0.5 + 0.3 * sin(a * 2.1)) * page
+				var s := PenSample.new()
+				s.kind = PenSample.DOWN if sent == 0 else (PenSample.UP if sent == n else PenSample.MOVE)
+				s.time_ms = t0 + sent * 1000.0 / 240.0
+				s.position = xf * p
+				s.pressure = 0.25 + 0.65 * pow(sin(u * PI), 0.6) * (0.8 + 0.2 * sin(u * 37.0))
+				main.pen.feed(s)
+				sent += 1
+				samples += 1
+			await get_tree().process_frame
+			if shot != "" and k == 2 and sent > n / 2:
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("user://" + shot)  # the screen mid-stroke
+				shot = ""
+			var t := Time.get_ticks_usec()
+			frames.append((t - last) / 1000.0)
+			last = t
+			painted += 1
+			for v in views:
+				rcpu += RenderingServer.viewport_get_measured_render_time_cpu(v)
+				rgpu += RenderingServer.viewport_get_measured_render_time_gpu(v)
+		var lifted := Time.get_ticks_usec()
+		while Time.get_ticks_usec() - lifted < 5_000_000 and (main.active != null or main.smearing or main.wet_sprite.visible or not main.current.settled()):
+			await get_tree().process_frame
+			var t := Time.get_ticks_usec()
+			frames.append((t - last) / 1000.0)
+			last = t
+		settles.append((Time.get_ticks_usec() - lifted) / 1000.0)
+		await _wait(6)
+		last = Time.get_ticks_usec()
+	DisplayServer.window_set_vsync_mode(sync)
+	var sorted := frames.duplicate()
+	sorted.sort()
+	var sum := 0.0
+	for f in frames:
+		sum += f
+	var at := func(q: float) -> float: return sorted[mini(sorted.size() - 1, int(q * sorted.size()))]
+	_say("bench %s what=%s pigment=%s frames=%d mean=%.2f p50=%.2f p95=%.2f p99=%.2f worst=%.1f over20=%d over33=%d rcpu=%.2f rgpu=%.2f settle=%s samples=%d" % [
+		id, what.replace(" ", "_"), pigment, frames.size(), sum / frames.size(), at.call(0.5), at.call(0.95), at.call(0.99), sorted[-1],
+		Array(frames).filter(func(f: float) -> bool: return f > 20.0).size(),
+		Array(frames).filter(func(f: float) -> bool: return f > 33.3).size(),
+		rcpu / painted, rgpu / painted, ",".join(Array(settles).map(func(f: float) -> String: return "%d" % f)), samples])
 
 
 func _input(e: InputEvent) -> void:
