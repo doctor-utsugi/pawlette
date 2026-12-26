@@ -15,8 +15,7 @@ from pathlib import Path
 THUMB_HIGH = 300  # Pawlette's own thumbnails; another PNG beside a drawing is the user's export
 BADGE = "pawlette-badge.png"
 BADGE_SHARE = 0.3  # the mark's side, of the thumbnail's longer side
-FRAME = (240, 60, 120, 255)  # a strong pink frame round the picture, Pawlette's own
-FRAME_SHARE = 0.025
+FRAME = (230, 40, 110, 255)  # a strong pink edge round the mark, so it stands out on any picture
 
 
 def embedded(path: Path) -> bytes | None:
@@ -51,7 +50,7 @@ def badge_file() -> Path | None:
 
 
 def marked(data: bytes, size: int) -> bytes:
-	"""The picture at most `size` px, framed in pink, the mark at its bottom right corner."""
+	"""The picture at most `size` px, the mark, edged in pink, at its bottom right corner."""
 	try:
 		from PIL import Image
 	except ImportError:
@@ -59,14 +58,15 @@ def marked(data: bytes, size: int) -> bytes:
 	mark = badge_file()
 	pic = Image.open(io.BytesIO(data)).convert("RGBA")
 	pic.thumbnail((size, size), Image.LANCZOS)
-	from PIL import ImageDraw
-	edge = max(2, round(max(pic.size) * FRAME_SHARE))
-	ImageDraw.Draw(pic).rectangle((0, 0, pic.width - 1, pic.height - 1), outline=FRAME, width=edge)
 	if mark:
+		from PIL import ImageDraw
 		side = max(12, round(max(pic.size) * BADGE_SHARE))
+		edge = max(1, side // 14)
 		b = Image.open(mark).convert("RGBA").resize((side, side), Image.LANCZOS)
-		margin = max(1, side // 10)
-		pic.alpha_composite(b, (pic.width - side - margin // 2, pic.height - side - margin // 2))
+		framed = Image.new("RGBA", (side + 2 * edge, side + 2 * edge))
+		ImageDraw.Draw(framed).rounded_rectangle((0, 0, framed.width - 1, framed.height - 1), radius=round(framed.width * 0.24), fill=FRAME)
+		framed.alpha_composite(b, (edge, edge))
+		pic.alpha_composite(framed, (pic.width - framed.width, pic.height - framed.height))
 	out = io.BytesIO()
 	pic.save(out, "PNG")
 	return out.getvalue()
