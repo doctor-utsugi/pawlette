@@ -42,6 +42,11 @@ fn main() {
                 for fw in ["Metal", "IOSurface", "QuartzCore", "CoreGraphics", "IOKit", "Foundation", "AppKit"] {
                     println!("cargo::rustc-link-lib=framework={fw}");
                 }
+                // MoltenVK's @available checks call into clang's runtime, which rustc does not link
+                let res = std::process::Command::new("cc").arg("--print-resource-dir").output().expect("cc");
+                let res = PathBuf::from(String::from_utf8_lossy(&res.stdout).trim().to_string());
+                println!("cargo::rustc-link-search=native={}", res.join("lib/darwin").display());
+                println!("cargo::rustc-link-lib=static=clang_rt.osx");
             }
             println!("cargo::rustc-link-lib=c++");
         }
