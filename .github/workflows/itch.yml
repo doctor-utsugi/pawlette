@@ -1,0 +1,56 @@
+# Puts a published release's desktop builds on itch.io with butler, one channel per system, so the
+# itch app updates them. Needs the BUTLER_API_KEY secret and the ITCH_GAME variable ("user/game");
+# without them it does nothing. By hand: give the tag of a published release.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v0.4.13"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  itch:
+    runs-on: ubuntu-latest
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_GAME: ${{ vars.ITCH_GAME }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Set up or skipped
+        id: ready
+        run: |
+          if [ -z "$BUTLER_API_KEY" ] || [ -z "$ITCH_GAME" ]; then
+            echo "::notice::BUTLER_API_KEY or ITCH_GAME not set: nothing sent to itch.io"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Release assets
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          mkdir -p rel && cd rel
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "*windows-x86_64.zip" -p "*macos-universal.dmg" -p "*linux-x86_64.tar.gz" -p SHA256SUMS
+          grep -E "windows-x86_64.zip|macos-universal.dmg|linux-x86_64.tar.gz" SHA256SUMS | sha256sum -c -
+      - name: One folder per channel
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          mkdir -p ch/windows ch/mac ch/linux
+          unzip -q rel/*windows-x86_64.zip -d ch/windows
+          cp rel/*macos-universal.dmg ch/mac/
+          tar -xzf rel/*linux-x86_64.tar.gz -C ch/linux
+      - name: butler
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          curl -sSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler
+          version="${TAG#v}"
+          for c in windows mac linux; do
+            ./butler/butler push "ch/$c" "$ITCH_GAME:$c" --userversion "$version"
+          done
