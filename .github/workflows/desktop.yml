@@ -44,8 +44,11 @@ jobs:
             cp /c/Windows/System32/vcomp140.dll /c/Windows/System32/msvcp140.dll bin/
           else
             vs=$(cygpath -u "$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)")
-            cp "$(ls -d "$vs"/VC/Redist/MSVC/14.*/arm64/Microsoft.VC14*.OpenMP | tail -1)/vcomp140.dll" bin/
-            cp "$(ls -d "$vs"/VC/Redist/MSVC/14.*/arm64/Microsoft.VC14*.CRT | tail -1)/msvcp140.dll" bin/
+            for dll in vcomp140.dll msvcp140.dll; do
+              f=$(find "$vs/VC" -ipath '*arm64*' -not -ipath '*onecore*' -not -ipath '*debug*' -iname "$dll" | sort | tail -1)
+              [ -n "$f" ] || { find "$vs/VC/Redist" -maxdepth 4 -type d; exit 1; }
+              echo "$f" && cp "$f" bin/
+            done
           fi
       - name: Godot and its export templates
         shell: bash
@@ -135,7 +138,10 @@ jobs:
           codesign --force --deep -s - image/Pawlette.app  # the bundle changed: signed again, ad hoc as Godot did
           ln -s /Applications image/Applications
           lipo -info image/Pawlette.app/Contents/MacOS/*
-          hdiutil create -volname Pawlette -srcfolder image -ov -format UDZO "dist/pawlette-$version-macos-universal.dmg"
+          for i in 1 2 3 4 5; do  # hdiutil now and then answers "Resource busy" on the runners
+            hdiutil create -volname Pawlette -srcfolder image -ov -format UDZO "dist/pawlette-$version-macos-universal.dmg" && break
+            [ $i = 5 ] && exit 1; sleep 10
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: pawlette-macos

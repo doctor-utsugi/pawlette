@@ -1,6 +1,7 @@
 # Puts a published release's desktop builds on itch.io with butler, one channel per system and CPU
-# (windows, windows-arm64, mac, linux, linux-arm64), so the itch app updates them. Needs the BUTLER_API_KEY secret and the ITCH_GAME variable ("user/game");
-# without them it does nothing. By hand: give the tag of a published release.
+# (windows, windows-arm64, mac, linux, linux-arm64), so the itch app updates them. Needs the
+# BUTLER_API_KEY secret and the ITCH_GAME variable ("user/game"); without them it does nothing.
+# By hand: give the tag of a published release.
 
 on:
   release:
