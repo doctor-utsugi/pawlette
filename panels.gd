@@ -277,11 +277,12 @@ func detach() -> void:
 
 
 func _apply_open() -> void:
-	for id: String in layout["open"]:
+	var wanted: Dictionary = layout["open"].duplicate()  # a section opened here rewrites layout["open"] from the screen
+	for id: String in wanted:
 		var f: PanelFrame = frames.get(id)
 		if f == null:
 			continue
-		var want: bool = layout["open"][id]
+		var want: bool = wanted[id]
 		if id in SECTIONS:
 			main.dock_sections.set_folds({id: want})
 		else:
@@ -301,20 +302,22 @@ func section_folded() -> void:
 	var now: Dictionary = main.dock_sections.folds()
 	for id: String in SECTIONS:
 		var sec: Control = node_of(id)
-		if sec:
-			now[id] = _section_open(sec)
+		var shown: Variant = _section_open(sec) if sec else null
+		if shown != null:
+			now[id] = shown
 	for id: String in SECTIONS:
 		layout["open"][id] = now.get(id, false)
 	save()
 	main._layout()
 
 
-func _section_open(sec: Control) -> bool:
+## Null when the section's fold is not a direct child (Materials keeps its own inside it).
+func _section_open(sec: Control) -> Variant:
 	for c in sec.get_children():
 		if c is DockSections.Roll:
 			for body in c.get_children():
 				return (body as Control).visible
-	return false
+	return null
 
 
 # --- Placing ------------------------------------------------------------------------------
