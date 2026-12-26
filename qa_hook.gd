@@ -159,7 +159,7 @@ func _on_screen(filter: String) -> PackedStringArray:
 		if not (n is BaseButton or n is LineEdit or n is Range or n.has_meta("ui_name")) or not n.is_visible_in_tree():
 			continue
 		var at: Vector2 = n.get_global_transform_with_canvas() * (n.size / 2.0)
-		if not seen.has_point(at):
+		if not seen.has_point(at) or _clipped(n, at):
 			continue
 		var label := "%s|%s|%s|%s" % [n.get_meta("ui_name", ""), n.get("text") if n.get("text") != null else "", n.tooltip_text.left(40), n.get_class()]
 		if filter != "" and filter.to_lower() not in label.to_lower():
@@ -167,6 +167,16 @@ func _on_screen(filter: String) -> PackedStringArray:
 		var p: Vector2 = to_screen * at
 		out.append("%s|%d|%d,%d" % [label.replace("\n", " "), n.size.x * to_screen.get_scale().x, p.x, p.y])
 	return out
+
+
+## True when a clipping parent (a scrolled list) hides the control's centre: a tap there lands on something else.
+func _clipped(n: Control, at: Vector2) -> bool:
+	var up := n.get_parent()
+	while up is Control:
+		if (up as Control).clip_contents and not (up.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, up.size)).has_point(at):
+			return true
+		up = up.get_parent()
+	return false
 
 
 ## The object holding the last part of a dotted path from main, and that part's name.
