@@ -8935,7 +8935,7 @@ func _render_layers(into: Node, group: Layer, for_export: bool) -> void:
 		if _group_of(layer) != group or not (layer.visible and layer.shown_by_folders):
 			continue
 		if layer.kind == "folder":
-			if layer.group_blend:
+			if _as_group(layer):
 				var sub := SubViewport.new()
 				sub.size = Vector2i(view.page_size)
 				sub.disable_3d = true
@@ -10668,10 +10668,11 @@ func _restack() -> void:
 		_predictor_at_layer(false)
 	if active:
 		_predictor_at_layer.call_deferred(true)  # over the layer drawn on, wherever the order put it
+	_set_clip_bases()
 	_apply_folders()
 	var active := {}
 	for layer in layers:
-		if layer.kind == "folder" and layer.group_blend:
+		if layer.kind == "folder" and _as_group(layer):
 			active[layer] = _group_nodes(layer)
 	# Each layer that reads what is under it gets a copy of the page just
 	# before it (Layer.backbuffer); a layer in a group folder goes into the group's view.
@@ -10732,17 +10733,25 @@ func _restack() -> void:
 		n["layers"] = cached.keys().filter(func(l: Layer) -> bool: return cached[l] == which)
 		n["sign"] = []
 	_update_groups()
-	# A clipped layer clips to the nearest unclipped layer below it.
+
+
+## A clipped layer clips to the nearest unclipped layer below it; a folder it sits on is then
+## drawn as one picture, for it to clip to.
+func _set_clip_bases() -> void:
+	_clip_folders.clear()
 	var base: Layer
 	for layer in layers:
 		if layer.clipped:
 			layer.clip_base = base
+			if base and base.kind == "folder":
+				_clip_folders[base] = true
 		else:
 			layer.clip_base = null
 			base = layer
 
 
 var _groups := {}  # folder blending as a group -> {view, holder, sprite, bb}
+var _clip_folders := {}  # folders a clipped layer sits on: drawn as one picture, as a group folder is
 var _stack := {}  # "below" / "above" -> {view, holder, sprite, paper, layers, sign, warm}
 var _stack_for: Layer  # the layer the caches were laid out round
 
@@ -10842,10 +10851,16 @@ func _update_stack() -> void:
 
 ## The nearest folder round a layer that blends as a group, or null.
 func _group_of(layer: Layer) -> Layer:
+	if layer.clips_to_folder() and _clip_folders.has(layer.clip_base):
+		return layer.clip_base
 	var f := layer.folder
-	while f and not f.group_blend:
+	while f and not _as_group(f):
 		f = f.folder
 	return f
+
+
+func _as_group(folder: Layer) -> bool:
+	return folder.group_blend or _clip_folders.has(folder)
 
 
 func _is_group_holder(n: Node) -> bool:
@@ -28882,7 +28897,7 @@ func _apply_folders() -> void:
 		var f := layer.folder
 		while f:
 			shown = shown and f.visible
-			grouped = grouped or f.group_blend
+			grouped = grouped or _as_group(f)
 			if not grouped:
 				op *= f.opacity
 			f = f.folder
