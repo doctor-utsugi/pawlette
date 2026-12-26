@@ -13830,7 +13830,7 @@ func _inner_border_panel() -> void:
 	var m := [r.position.x, r.position.y, view.page_size.x - r.end.x, view.page_size.y - r.end.y]
 	var was: Variant = manuscript.get("inner")
 	var dpi := float(manuscript.get("dpi", 300))
-	var set_side := func(k: int, mm: float) -> void:
+	var set_side := func(mm: float, k: int) -> void:  # bind() puts the side after the slider's value
 		m[k] = roundi(mm / 25.4 * dpi)
 		manuscript["inner"] = m.duplicate()
 		_show_manuscript()
