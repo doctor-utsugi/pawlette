@@ -35,7 +35,7 @@ var _binding_right: Button
 var _cmyk: SwitchButton
 
 
-func open(ui_scale: float, desktop := false, drawing_open := true) -> void:
+func open(ui_scale: float, desktop := false, drawing_open := true, page_width := 2480.0) -> void:
 	_scale = ui_scale
 	_touch = (38.0 if desktop else 50.0) * ui_scale
 	position = Vector2.ZERO
@@ -135,7 +135,7 @@ func open(ui_scale: float, desktop := false, drawing_open := true) -> void:
 		make.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	make.pressed.connect(_create)
 	foot.add_child(make)
-	_pick("A4")
+	_pick(_card_of_width(page_width))
 
 
 func close() -> void:
@@ -293,6 +293,15 @@ func _build_set_up(box: VBoxContainer) -> void:
 
 
 ## A size card taken: its pixels go to the fields. Custom keeps what is there.
+## The card the "New page size" setting names, by its width.
+func _card_of_width(width: float) -> String:
+	for g: Array in GROUPS:
+		for entry: Array in g[1]:
+			if entry[0] != "Custom" and is_equal_approx(entry[1].x, width):
+				return entry[0]
+	return "A4"
+
+
 func _pick(key: String) -> void:
 	_picked = key
 	(_cards[key] as Button).set_pressed_no_signal(true)

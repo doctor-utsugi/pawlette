@@ -16085,7 +16085,7 @@ func _open_new_page() -> void:
 	panel.closed.connect(_on_modal_closed)
 	panel.chosen.connect(func(page: Vector2, comic := false, options := {}) -> void:
 		_busy_while("Making the drawing...", _new_page.bind(page, comic, options), true))
-	panel.open(ui_scale, desktop, not no_drawing)
+	panel.open(ui_scale, desktop, not no_drawing, float(settings.get_value("canvas", "page_width")))
 	_report_buttons.call_deferred()
 
 
