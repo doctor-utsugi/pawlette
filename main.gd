@@ -26116,6 +26116,13 @@ func _stack_column(ids: Array, x: float, w: float, top: float, h: float, shown: 
 			least[id] = minf(want[id], f.get_combined_minimum_size().y + 60.0 * ui_scale)
 	if not shown:
 		return
+	if least.has("navigator") and want["navigator"] > least["navigator"]:
+		# The map and its buttons do not scroll usefully: the navigator keeps what the others leave at their least.
+		var others := 0.0
+		for id: String in ids:
+			if id != "navigator":
+				others += least[id]
+		least["navigator"] = clampf(h - others, least["navigator"], want["navigator"])
 	var total := 0.0
 	var give := 0.0
 	for id: String in ids:
@@ -26131,13 +26138,6 @@ func _stack_column(ids: Array, x: float, w: float, top: float, h: float, shown: 
 		heights[id] = want[id]
 		if over > 0.0 and give > 0.0:  # too tall: the ones that scroll give up their share of it
 			heights[id] = maxf(least[id], want[id] - over * (want[id] - least[id]) / give)
-	if least.has("navigator") and want["navigator"] > least["navigator"]:
-		# The map and its buttons do not scroll usefully: the navigator keeps what the others leave at their least.
-		var others := 0.0
-		for id: String in ids:
-			if id != "navigator":
-				others += least[id]
-		least["navigator"] = clampf(h - others, least["navigator"], want["navigator"])
 		used += heights[id]
 	for id: String in fills:
 		heights[id] = maxf(least[id], (h - used) / fills.size())
@@ -28963,28 +28963,6 @@ func _layer_matches(layer: Layer, words: String) -> bool:
 
 
 ## The layer search shown or put away (put away, the whole list again).
-func _toggle_layer_search() -> void:
-	layer_search.visible = not layer_search.visible
-	if layer_search.visible:
-		layer_search.grab_focus()
-	else:
-		layer_search.text = ""
-		layer_filter = ""
-		_refresh_layers()
-	_layout.call_deferred()
-	_report_buttons.call_deferred()
-
-
-func _row_shown(layer: Layer) -> bool:
-	var f := layer.folder
-	while f:
-		if f.collapsed:
-			return false
-		f = f.folder
-	return true
-
-
-## What the bucket and the magic wand look at.
 ## Find layers being typed in on a tablet: the panel holding the field lifted above the on-screen
 ## keyboard (a dock low on the screen sat under it, the letters unseen); the next layout puts it back.
 func _lift_layer_search() -> void:
@@ -29009,6 +28987,28 @@ func _lift_layer_search() -> void:
 		_lifted_frame = frame
 
 
+func _toggle_layer_search() -> void:
+	layer_search.visible = not layer_search.visible
+	if layer_search.visible:
+		layer_search.grab_focus()
+	else:
+		layer_search.text = ""
+		layer_filter = ""
+		_refresh_layers()
+	_layout.call_deferred()
+	_report_buttons.call_deferred()
+
+
+func _row_shown(layer: Layer) -> bool:
+	var f := layer.folder
+	while f:
+		if f.collapsed:
+			return false
+		f = f.folder
+	return true
+
+
+## What the bucket and the magic wand look at.
 func _fill_reference(by_lines := true) -> Image:
 	if by_lines and _colour_lines_on() and colour_lines.visible and colour_lines.shown_by_folders:
 		return _ref_lines_image(_page_i(), [colour_lines] as Array[Layer])  # the line layer picked for colouring, kept between fills
