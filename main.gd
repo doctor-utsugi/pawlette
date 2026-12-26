@@ -10265,6 +10265,7 @@ func _build_layer_row(row: HBoxContainer, layer: Layer) -> void:
 	var pick := _button("", func() -> void:
 			if layer_held:  # the release of a long press that opened the menu
 				layer_held = false
+				_refresh_layers.call_deferred()  # the release toggled the row off: lit again as the layer it is
 				return
 			if picking_several or Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_SHIFT):
 				_toggle_picked(layer)
