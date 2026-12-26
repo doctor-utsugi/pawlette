@@ -4478,6 +4478,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var action := _next_bound(e.as_text_keycode())
+		if action in ["fill_selection", "clear_pixels", "delete_outside"] and not selection.has() \
+				and e.keycode in [KEY_DELETE, KEY_BACKSPACE, KEY_KP_PERIOD]:
+			action = "delete"  # Delete with Alt or Shift still held, nothing selected: a delete, not a refusal
 		if action == "delete" and layers_focused:
 			action = "delete_layer"  # the last press was in the layer dock, as CSP's layer palette has it
 		if action != "" and not modal:
