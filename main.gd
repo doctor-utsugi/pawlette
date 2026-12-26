@@ -2266,12 +2266,8 @@ func _build_top_bar() -> void:
 	stab_button = _button("", _pick_stabilizer, toolbar, "Stab")
 	Dropdown.mark(stab_button)
 	stab_button.gui_input.connect(_on_stab_button_input)
-	# As wide as its widest reading ("10.0") from the start: a number that
-	# changed width would move the whole top bar.
-	var font := stab_button.get_theme_font("font")
-	var fs := stab_button.get_theme_font_size("font_size")
-	stab_button.custom_minimum_size.x = font.get_string_size("10.0", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 22.0 * ui_scale + 26.0 * ui_scale
 	stab_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_fit_stab_button.call_deferred()  # after Dropdown has given it the field's look, with room for the chevron
 	stab_button.tooltip_text = "Stabilizer (right click or hold: fine)"
 	predict_button = _button("", _toggle_prediction, toolbar, "Predict")
 	predict_button.toggle_mode = true
@@ -8817,6 +8813,20 @@ func _toggle_prediction() -> void:
 ## pen's speed, and the guess bridges its short lag, so the line's tip stays under the pen.
 func _can_predict() -> bool:
 	return stabilizer.strength == 0  # a steadied line trails the pen by design: a guess ahead of it would jump back
+
+
+## As wide as its widest reading ("10.0") from the start: a number that changed width would move the whole top bar.
+func _fit_stab_button() -> void:
+	var font := stab_button.get_theme_font("font")
+	var fs := stab_button.get_theme_font_size("font_size")
+	var box := stab_button.get_theme_stylebox("normal").get_minimum_size().x
+	var icon_w := 0.0
+	if stab_button.icon:
+		icon_w = stab_button.icon.get_width() + stab_button.get_theme_constant("h_separation")
+		var cap := stab_button.get_theme_constant("icon_max_width")
+		if cap > 0:
+			icon_w = minf(icon_w, cap + stab_button.get_theme_constant("h_separation"))
+	stab_button.custom_minimum_size.x = ceilf(box + icon_w + font.get_string_size("10.0", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 2.0 * ui_scale)
 
 
 ## The stabilizer's label lives here too.
