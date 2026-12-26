@@ -7,16 +7,15 @@ extends Stroke
 
 var image: Image:
 	get:
-		if _image == null and not _png.is_empty():  # a layer's flattened picture: kept as PNG only
-			_image = Image.new()
-			_image.load_png_from_buffer(_png)
+		if _image == null and not _packed.is_empty():  # a layer's flattened picture: kept packed only
+			_image = unpack(_packed, _packed_size)
 		return _image
 	set(v):
 		_image = v
 var _image: Image
 var _flat := false  # a layer's strokes flattened: its picture let go once encoded, the PNG kept
-var _png_task := -1
-var _png_job := {}
+var _pack_task := -1
+var _pack_job := {}
 ## Made from the image when drawn; let go while the fill is off every layer
 ## (kept for undo only), so history holds no copies in video memory.
 var texture: Texture2D:
@@ -39,29 +38,68 @@ var place := Transform2D.IDENTITY
 var tile := false
 
 
-var _png := PackedByteArray()  # the image as PNG, made once for saving (a fill's image never changes after setup)
+## The image as the file keeps it: its RGBA8 pixels zstd-compressed, made once (a fill's image never
+## changes after setup). Ten times faster both ways than the PNG it was until file version 4.
+var _packed := PackedByteArray()
+var _packed_size := Vector2i.ZERO
 
 
-## Whether png() returns without waiting for its encode.
-func png_ready() -> bool:
-	return _png_task < 0 or WorkerThreadPool.is_task_completed(_png_task)
+static func pack(img: Image) -> PackedByteArray:
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img = img.duplicate()
+		img.convert(Image.FORMAT_RGBA8)
+	return img.get_data().compress(FileAccess.COMPRESSION_ZSTD)
 
 
+static func unpack(bytes: PackedByteArray, size: Vector2i) -> Image:
+	var raw := bytes.decompress(size.x * size.y * 4, FileAccess.COMPRESSION_ZSTD)
+	if raw.size() != size.x * size.y * 4:
+		return null
+	return Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, raw)
+
+
+var _kept_png := PackedByteArray()
+
+
+## A kept picture (an image layer's photo or scan) as PNG: there raw pixels compress far worse.
 func png() -> PackedByteArray:
-	if _png_task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_png_task)
-		_png_task = -1
-		_png = _png_job["png"]
+	if _kept_png.is_empty():
+		_kept_png = image.save_png_to_buffer()
+	return _kept_png
+
+
+## Whether packed() returns without waiting for its encode.
+func packed_ready() -> bool:
+	return _pack_task < 0 or WorkerThreadPool.is_task_completed(_pack_task)
+
+
+## [bytes, size] for the file.
+func packed() -> Array:
+	if _pack_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_pack_task)
+		_pack_task = -1
+		_packed = _pack_job["bytes"]
 		if _flat:
-			_image = null  # the layer's ink has it: made again from the PNG if it is ever painted
-	if _png.is_empty():
-		_png = image.save_png_to_buffer()
-	return _png
+			_image = null  # the layer's ink has it: made again from the bytes if it is ever painted
+	if _packed.is_empty():
+		_packed = pack(image)
+		_packed_size = image.get_size()
+	return [_packed, _packed_size]
+
+
+## A file's copy of the pixels kept as read: saved again without encoding them again.
+func keep_packed(bytes: PackedByteArray, size: Vector2i) -> void:
+	_packed = bytes
+	_packed_size = size
+
+
+func keep_kept_png(bytes: PackedByteArray) -> void:
+	_kept_png = bytes
 
 
 func setup(img: Image, at: Vector2) -> void:
 	image = img
-	_png = PackedByteArray()
+	_packed = PackedByteArray()
 	origin = at
 	_texture = ImageTexture.create_from_image(img)
 	# Its corners as its "samples": they give it bounds for repaints.
@@ -70,23 +108,24 @@ func setup(img: Image, at: Vector2) -> void:
 
 
 ## A layer's strokes as one picture of what they show, `img` already on its ink: no texture made,
-## and the PNG encoded on a worker.
+## and the pixels packed on a worker.
 func setup_flat(img: Image, at: Vector2) -> void:
 	_image = img
-	_png = PackedByteArray()
+	_packed = PackedByteArray()
+	_packed_size = img.get_size()
 	_flat = true
 	origin = at
 	add_sample(at, 1.0)
 	add_sample(at + Vector2(img.get_size()), 1.0)
 	var job := {}
-	_png_job = job
-	_png_task = WorkerThreadPool.add_task(func() -> void: job["png"] = img.save_png_to_buffer())
+	_pack_job = job
+	_pack_task = WorkerThreadPool.add_task(func() -> void: job["bytes"] = Fill.pack(img))
 
 
 ## A picture kept whole (an image layer's item), laid by `xform`.
 func setup_kept(img: Image, xform: Transform2D, tiled := false) -> void:
 	image = img
-	_png = PackedByteArray()
+	_packed = PackedByteArray()
 	kept = true
 	place = xform
 	tile = tiled

@@ -1638,8 +1638,12 @@ func _flatten_layers(least: int) -> void:
 		var w := img.get_width()
 		var h := img.get_height()
 		var before := l.strokes.size()
-		l.flatten(Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, Ops.unpremultiply_page(img.get_data(), w, h, 0, 0, w, h)))
-		print("PENFLAT layer=%s strokes=%d size=%dx%d" % [l.title, before, w, h])
+		var flat := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, Ops.unpremultiply_page(img.get_data(), w, h, 0, 0, w, h))
+		var used := flat.get_used_rect()  # only what is painted: a corner of a page-wide layer was the whole page
+		if not used.has_area():
+			used = Rect2i(0, 0, 1, 1)
+		l.flatten(flat.get_region(used), Vector2(used.position))
+		print("PENFLAT layer=%s strokes=%d size=%dx%d of %dx%d" % [l.title, before, used.size.x, used.size.y, w, h])
 
 
 func _autosave_in_background() -> void:
@@ -1654,7 +1658,7 @@ func _autosave_in_background() -> void:
 	_flatten_layers(FLATTEN_WHILE_DRAWING)
 	for l in layers:  # a flattened layer's PNG still being encoded: packed once it is, not waited for here
 		var saved := l.file_strokes()
-		if saved.size() == 1 and saved[0] is Fill and not saved[0].png_ready():
+		if saved.size() == 1 and saved[0] is Fill and not saved[0].packed_ready():
 			save_in = 0.2
 			return
 	_sync_page()

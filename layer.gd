@@ -1249,11 +1249,12 @@ func flat_current() -> bool:
 	return not _flat.is_empty() and _flat["of"] == strokes
 
 
-## The picture of its strokes (`img`, the ink's area un-multiplied) kept for the file only: the
+## The picture of its strokes (`img`, the part of the ink's area un-multiplied that has paint, `offset`
+## into it) kept for the file only: the
 ## strokes stay, so undo, which holds stroke lists, never has to lay them all again.
-func flatten(img: Image) -> Fill:
+func flatten(img: Image, offset := Vector2.ZERO) -> Fill:
 	var f := Fill.new()
-	f.setup_flat(img, Vector2(_area.position))
+	f.setup_flat(img, Vector2(_area.position) + offset)
 	_flat = {"of": strokes.duplicate(), "fill": f}
 	return f
 

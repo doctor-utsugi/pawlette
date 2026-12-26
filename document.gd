@@ -8,6 +8,7 @@ extends RefCounted
 ##
 ## Version 1 had a single list of strokes; it loads as one layer. Version 2
 ## had one page; version 3 holds a list of pages, and either loads as pages.
+## Version 4 packs raster patches as zstd-compressed pixels instead of PNG.
 ##
 ## The .paw file (.can until 0.4.12, the same inside), Pawlette's own and what new drawings are kept in, holds
 ## the same drawing in a zip anyone can look inside:
@@ -23,7 +24,7 @@ const EXT := "paw"  # new drawings'; .can (its name until 0.4.12) and .dgc still
 
 const FORMAT := "pawlette"
 const OLD_FORMAT := "digicanva"  # what files saved before the rename carry
-const VERSION := 3
+const VERSION := 4  # 4: raster patches packed with zstd, not PNG (an older app refuses the file, not drops them)
 const CAN_MIME := "application/x-pawlette"
 const CAN_VERSION := 1
 
@@ -119,7 +120,11 @@ static func save_pages(path: String, pages: Array) -> Error:
 
 ## The drawing packed into plain data to write (on the main thread: it reads the strokes), or an
 ## error code. write_packed then writes it, and may do so on another thread.
+static var _wrote_packed := false  # this packing put zstd patches in: the file says version 4
+
+
 static func pack_pages(pages: Array) -> Variant:
+	_wrote_packed = false
 	var packed := []
 	for page in pages:
 		if not page is Dictionary or not page.has("page_size") or not page.has("layers"):
@@ -135,7 +140,7 @@ static func pack_pages(pages: Array) -> Variant:
 			listed.append({"title": layer["title"], "kind": layer.get("kind", "vector"), "visible": layer["visible"],
 					"opacity": layer.get("opacity", 1.0), "blend": layer.get("blend", "normal")})
 		manifest["pages"].append({"size": [page["page_size"].x, page["page_size"].y], "layers": listed})
-	return {"doc": {"format": FORMAT, "version": VERSION, "pages": packed}, "manifest": manifest}
+	return {"doc": {"format": FORMAT, "version": VERSION if _wrote_packed else 3, "pages": packed}, "manifest": manifest}
 
 
 ## A packed drawing (pack_pages) written to `path`: plain data and files only, so a worker
@@ -160,6 +165,7 @@ static func _save_can(path: String, doc: Dictionary, manifest: Dictionary) -> Er
 	var err := zip.open(tmp)
 	if err != OK:
 		return err
+	zip.compression_level = ZIPPacker.COMPRESSION_FAST  # the pixels in it are compressed already
 	var parts := [["mimetype", CAN_MIME.to_ascii_buffer()], ["manifest.json", JSON.stringify(manifest, "\t").to_utf8_buffer()]]
 	var thumb := thumbnail_of(path.trim_suffix(".tmp"))
 	if FileAccess.file_exists(thumb) and is_own_thumbnail(thumb):
@@ -202,7 +208,7 @@ static func _keep_previous(path: String) -> void:
 		DirAccess.rename_absolute(keep + ".tmp", keep)
 
 
-## Every raster patch's PNG in `doc` decoded at once on all cores, each Image left beside its
+## Every raster patch's pixels in `doc` decoded at once on all cores, each Image left beside its
 ## bytes as "fill_img": a painted drawing holds a thousand or more, and one after another on
 ## the main thread they were most of a second on a desktop, seconds on a tablet.
 static func _decode_pictures(doc: Variant) -> void:
@@ -211,15 +217,23 @@ static func _decode_pictures(doc: Variant) -> void:
 	if found.size() < 4:
 		return
 	var task := WorkerThreadPool.add_group_task(func(k: int) -> void:
-		var img := Image.new()
-		if img.load_png_from_buffer(found[k]["fill_png"]) == OK:
+		var img := _picture(found[k])
+		if img:
 			found[k]["fill_img"] = img, found.size())
 	WorkerThreadPool.wait_for_group_task_completion(task)
 
 
+## A raster patch's pixels from its file entry: packed (version 4 on) or PNG; null if damaged.
+static func _picture(d: Dictionary) -> Image:
+	if d.has("fill_zst"):
+		return Fill.unpack(d["fill_zst"], d["fill_size"])
+	var img := Image.new()
+	return img if img.load_png_from_buffer(d["fill_png"]) == OK else null
+
+
 static func _find_pictures(v: Variant, found: Array[Dictionary]) -> void:
 	if v is Dictionary:
-		if v.has("fill_png"):
+		if v.has("fill_png") or v.has("fill_zst"):
 			found.append(v)
 			return
 		for k in v:
@@ -306,8 +320,16 @@ static func _pack_strokes(list: Array) -> Array:
 			strokes.append({"pose": s.pose, "born": s.born})
 			continue
 		if s is Fill:
-			strokes.append({"fill_png": s.png(), "origin": s.origin, "replace": s.replace, "erase": s.erase, "born": s.born,
-					"kept": s.kept, "place": s.place, "tile": s.tile})
+			var entry := {"origin": s.origin, "replace": s.replace, "erase": s.erase, "born": s.born,
+					"kept": s.kept, "place": s.place, "tile": s.tile}
+			if s.kept:
+				entry["fill_png"] = s.png()
+			else:
+				var p: Array = s.packed()
+				entry["fill_zst"] = p[0]
+				entry["fill_size"] = p[1]
+				_wrote_packed = true
+			strokes.append(entry)
 			continue
 		if s is Frame:
 			strokes.append({"frame": s.polygon, "border": s.border, "born": s.born, "rough": s.rough})
@@ -487,10 +509,10 @@ static func _unpack_strokes(list: Array) -> Array[Stroke]:
 				at += 1
 			strokes.append(item)
 			continue
-		if d.has("fill_png"):
-			var img: Image = d["fill_img"] if d.has("fill_img") else Image.new()
-			if not d.has("fill_img"):
-				img.load_png_from_buffer(d["fill_png"])
+		if d.has("fill_png") or d.has("fill_zst"):
+			var img: Image = d["fill_img"] if d.has("fill_img") else _picture(d)
+			if img == null:
+				continue  # a damaged patch is left out, the rest kept
 			var fill := Fill.new()
 			if d.get("kept", false):
 				fill.setup_kept(img, d.get("place", Transform2D.IDENTITY), d.get("tile", false))
@@ -498,7 +520,10 @@ static func _unpack_strokes(list: Array) -> Array[Stroke]:
 				fill.setup(img, d["origin"])
 			fill.replace = d.get("replace", false)
 			fill.erase = d.get("erase", false)
-			fill._png = d["fill_png"]  # as read: saved again without encoding it again
+			if d.has("fill_zst"):  # as read: saved again without packing it again
+				fill.keep_packed(d["fill_zst"], d["fill_size"])
+			elif fill.kept:
+				fill.keep_kept_png(d["fill_png"])
 			strokes.append(fill)
 			continue
 		var s := Stroke.new()
