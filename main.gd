@@ -25670,6 +25670,9 @@ func _fill_menu_quick() -> void:
 		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		caption.add_theme_font_override("font", UiTheme.narrow())
 		face.add_child(caption)
+		# The face is no container child, so a larger text size has to grow the button by hand.
+		face.minimum_size_changed.connect(func() -> void:
+			b.custom_minimum_size.y = maxf(70.0 * ui_scale, face.get_combined_minimum_size().y + 8.0 * ui_scale))
 	menu_quick.visible = menu_quick.get_child_count() > 0
 
 
