@@ -368,6 +368,10 @@ func get_value(section: String, key: String) -> Variant:
 	return _cfg.get_value(section, key, DEFAULTS.get(section, {}).get(key))
 
 
+func has_value(section: String, key: String) -> bool:
+	return _cfg.has_section_key(section, key)
+
+
 func set_value(section: String, key: String, value: Variant) -> void:
 	_cfg.set_value(section, key, value)
 	SafeCfg.save(_cfg, _path)
