@@ -3788,7 +3788,7 @@ const ICONS := {
 	"Flip_V": "flip-horizontal-2", "Copy": "copy", "Paste": "clipboard-paste", "Dup": "copy-plus",
 	# New layers: each kind's own icon (as the list marks it) with a plus on it.
 	"Add_layer": "spline+", "Add_raster_layer": "brush+", "Add_more": "layers+", "Cmd_flip_view": "flip-horizontal", "Cmd_fullscreen": "maximize", "Add_frames_layer": "layout-dashboard+",
-	"Add_adjust_layer": "sliders-horizontal+", "Add_pose_layer": "person-standing+", "Add_fill_layer": "paint-bucket+", "Add_gradient_layer": "blend+", "Delete_layer": "trash-2",
+	"Add_adjust_layer": "sliders-horizontal+", "Add_pose_layer": "person-standing+", "Add_fill_layer": "paint-bucket+", "Add_gradient_layer": "blend+", "Delete_layer": "trash-2", "Delete_layer_bar": "trash-2",
 	"Layer_up": "arrow-up", "Layer_down": "arrow-down", "Layer_menu": "ellipsis",
 	"Rename_layer": "pencil-line", "Duplicate_layer": "copy", "Merge_down": "merge-down", "Clear_layer": "circle-slash",
 	"Lock_layer": "lock", "Clip_layer": "paperclip", "Tone_pattern": "grid-3x3", "Tone_angle": "rotate-cw", "Tone_opacity": "circle-dot",
@@ -3818,7 +3818,7 @@ const ICONS := {
 const ICON_ONLY := ["Undo", "Redo", "Cmd_flip_view", "Cmd_fullscreen", "Symmetry", "Hand", "Eyedropper", "Palette", "Fit", "100%", "Turn_lock", "Clone", "Menu", "Predict", "Toggle_tools", "Toggle_layers",
 	"Width_-", "Width_+", "Pen", "Tool_pencil", "Tool_brush", "Tool_airbrush", "Tool_decoration", "Select", "Eraser", "Fill", "Frame", "Ruler", "Shape", "Text", "Balloon",
 	"Blur", "Smudge", "Add_layer", "Add_raster_layer", "Add_more", "Add_frames_layer", "Add_adjust_layer", "Add_pose_layer", "Add_fill_layer", "Add_gradient_layer",
-	"Delete_layer", "Layer_up", "Layer_down", "Layer_menu", "Frame_prev", "Play", "Frame_next", "Frame_add",
+	"Delete_layer", "Delete_layer_bar", "Layer_up", "Layer_down", "Layer_menu", "Frame_prev", "Play", "Frame_next", "Frame_add",
 	"Frame_duplicate", "Frame_delete", "Keep_color", "Drop_color", "UI_compact", "Marquee", "Mixer", "Liquify",
 	"Marquee_rect", "Marquee_ellipse", "Marquee_lasso", "Marquee_wand", "Marquee_poly", "Marquee_pen",
 	"Marquee_unpen", "Marquee_gamut", "Marquee_magnetic", "Marquee_shrink", "Marquee_mode_new", "Marquee_mode_add", "Marquee_mode_subtract", "Marquee_mode_intersect",
@@ -9161,6 +9161,8 @@ func _build_layer_panel() -> void:
 	opens.offset_left = -18.0 * ui_scale
 	opens.offset_right = -4.0 * ui_scale
 	more.add_child(opens)
+	var drop := _button("Delete layer", _run_action.bind("delete_layer"), adds, "Delete_layer_bar")  # desktop: its row below is hidden
+	drop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Up and down are gone from here: a layer is held and dragged (and the menu has them).
 	var head := HFlowContainer.new()
 	box.add_child(head)
@@ -9592,6 +9594,8 @@ func _apply_desktop_dock() -> void:
 	for b in layer_panel.find_children("*", "Button", true, false):
 		if b.get_meta("ui_name", "") in DESKTOP_HIDES:
 			b.visible = not desktop
+		if b.get_meta("ui_name", "") == "Delete_layer_bar":
+			b.visible = desktop
 		if b.get_meta("ui_name", "") == "Mask_quick":
 			b.get_parent().visible = not desktop
 	_refresh_layer_menu()
