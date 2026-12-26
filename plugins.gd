@@ -209,7 +209,7 @@ static func widget_values(settings, plugin_id: String, manifest := {}) -> Dictio
 		for m: Dictionary in enabled():
 			if m["id"] == plugin_id:
 				manifest = m
-	var stored: Variant = settings.get_value("plugin_settings", plugin_id) if settings else null
+	var stored: Variant = settings.get_value("plugin_settings", plugin_id) if settings and settings.has_section_key("plugin_settings", plugin_id) else null
 	if not stored is Dictionary:
 		stored = {}
 	var out := {}
