@@ -26131,6 +26131,13 @@ func _stack_column(ids: Array, x: float, w: float, top: float, h: float, shown: 
 		heights[id] = want[id]
 		if over > 0.0 and give > 0.0:  # too tall: the ones that scroll give up their share of it
 			heights[id] = maxf(least[id], want[id] - over * (want[id] - least[id]) / give)
+	if least.has("navigator") and want["navigator"] > least["navigator"]:
+		# The map and its buttons do not scroll usefully: the navigator keeps what the others leave at their least.
+		var others := 0.0
+		for id: String in ids:
+			if id != "navigator":
+				others += least[id]
+		least["navigator"] = clampf(h - others, least["navigator"], want["navigator"])
 		used += heights[id]
 	for id: String in fills:
 		heights[id] = maxf(least[id], (h - used) / fills.size())
