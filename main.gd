@@ -3645,7 +3645,7 @@ func _build_rail() -> void:
 	# The colour sets: the user's own and those read from files, one at a
 	# time; + keeps the pen's colour in it, - drops the last.
 	var set_page := VBoxContainer.new()
-	set_button = _button("Mine", _run_action.bind("next_color_set"), set_page, "Color_set")
+	set_button = _button("My colours", _run_action.bind("next_color_set"), set_page, "Color_set")
 	set_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	set_button.clip_text = true
 	var set_row := HFlowContainer.new()  # onto a second line in a narrow dock
@@ -18140,7 +18140,7 @@ func _build_own_colors() -> void:
 		c.queue_free()
 	var own := _set_colors()
 	var name: String = settings.get_value("colors", "set")
-	set_button.text = name if name != "" else "Mine"
+	set_button.text = name if name != "" else "My colours"
 	set_button.tooltip_text = "Colour set: %s (tap for the next)" % set_button.text  # its name, not an icon: the row is tight
 	for k in own.size():
 		var b := _button("", _pick_color.bind(own[k]), own_grid, "Own_color_%d" % (k + 1))
@@ -21126,7 +21126,7 @@ func _save_set() -> void:
 	var stops: Array = _gradient_sets().get(gradient_set, [])
 	var options := []
 	if not colours.is_empty():
-		options.append(["Colour set: " + (colour_name if colour_name != "" else "Mine"), "colors", "Mat_set_colors", "palette"])
+		options.append(["Colour set: " + (colour_name if colour_name != "" else "My colours"), "colors", "Mat_set_colors", "palette"])
 	if not stops.is_empty():
 		options.append(["Gradient set: " + gradient_set, "gradient", "Mat_set_gradient", "blend"])
 	if options.is_empty():
