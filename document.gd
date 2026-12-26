@@ -202,6 +202,36 @@ static func _keep_previous(path: String) -> void:
 		DirAccess.rename_absolute(keep + ".tmp", keep)
 
 
+## Every raster patch's PNG in `doc` decoded at once on all cores, each Image left beside its
+## bytes as "fill_img": a painted drawing holds a thousand or more, and one after another on
+## the main thread they were most of a second on a desktop, seconds on a tablet.
+static func _decode_pictures(doc: Variant) -> void:
+	var found: Array[Dictionary] = []
+	_find_pictures(doc, found)
+	if found.size() < 4:
+		return
+	var task := WorkerThreadPool.add_group_task(func(k: int) -> void:
+		var img := Image.new()
+		if img.load_png_from_buffer(found[k]["fill_png"]) == OK:
+			found[k]["fill_img"] = img, found.size())
+	WorkerThreadPool.wait_for_group_task_completion(task)
+
+
+static func _find_pictures(v: Variant, found: Array[Dictionary]) -> void:
+	if v is Dictionary:
+		if v.has("fill_png"):
+			found.append(v)
+			return
+		for k in v:
+			var x: Variant = v[k]
+			if x is Dictionary or x is Array:
+				_find_pictures(x, found)
+	elif v is Array:
+		for x in v:
+			if x is Dictionary or x is Array:
+				_find_pictures(x, found)
+
+
 ## A .can file's drawing, as the .dgc's Variant, or null.
 static func _read_can(path: String) -> Variant:
 	var zip := ZIPReader.new()
@@ -333,6 +363,7 @@ static func load(path: String) -> Dictionary:
 		doc = f.get_var()
 	if not doc is Dictionary or not doc.get("format") in [FORMAT, OLD_FORMAT] or int(doc.get("version", 0)) > VERSION:
 		return {}
+	_decode_pictures(doc)
 	var pages := []
 	for page in (doc["pages"] if doc.has("pages") else [doc]):
 		if page is Dictionary and (page.has("layers") or page.has("strokes")):  # a damaged page is left out, the rest kept
@@ -457,8 +488,9 @@ static func _unpack_strokes(list: Array) -> Array[Stroke]:
 			strokes.append(item)
 			continue
 		if d.has("fill_png"):
-			var img := Image.new()
-			img.load_png_from_buffer(d["fill_png"])
+			var img: Image = d["fill_img"] if d.has("fill_img") else Image.new()
+			if not d.has("fill_img"):
+				img.load_png_from_buffer(d["fill_png"])
 			var fill := Fill.new()
 			if d.get("kept", false):
 				fill.setup_kept(img, d.get("place", Transform2D.IDENTITY), d.get("tile", false))
@@ -525,9 +557,7 @@ static func _unpack_strokes(list: Array) -> Array[Stroke]:
 		s.tip_opts = d.get("tip_opts", {})
 		var pts: PackedVector2Array = d["points"]
 		var prs: PackedFloat32Array = d["pressures"]
-		var az: PackedFloat32Array = d.get("azimuths", PackedFloat32Array())
-		for i in pts.size():
-			s.add_sample(pts[i], prs[i], az[i] if i < az.size() else 0.0)
+		s.set_samples(pts, prs, d.get("azimuths", PackedFloat32Array()))
 		s.pins = d.get("pins", PackedInt32Array())
 		s.widths = d.get("widths", PackedFloat32Array())
 		s.mixed = d.get("mixed", PackedColorArray())

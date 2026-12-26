@@ -170,6 +170,33 @@ var bounds := Rect2()
 var _chunks: Array[Rect2] = []
 
 
+## All of a saved stroke's samples at once, as add_sample would leave them: opening a painted
+## drawing went through hundreds of thousands of samples one call at a time.
+func set_samples(pts: PackedVector2Array, prs: PackedFloat32Array, az: PackedFloat32Array) -> void:
+	points = pts
+	pressures = prs
+	if pressures.size() < points.size():
+		pressures.resize(points.size())
+	azimuths = PackedFloat32Array()
+	if tip_angle == "tilt":
+		azimuths = az
+		azimuths.resize(points.size())
+	_lengths.clear()
+	_chunks.clear()
+	if points.is_empty():
+		bounds = Rect2()
+		return
+	var lo := points[0]
+	var hi := points[0]
+	var bows := _bows()
+	for i in range(1, points.size()):
+		var p := points[i]
+		var b := points[i - 1].distance_to(p) * 0.25 if bows else 0.0
+		lo = Vector2(minf(lo.x, p.x - b), minf(lo.y, p.y - b))
+		hi = Vector2(maxf(hi.x, p.x + b), maxf(hi.y, p.y + b))
+	bounds = Rect2(lo, hi - lo)
+
+
 func add_sample(p: Vector2, pressure: float, azimuth := 0.0) -> void:
 	if points.is_empty():
 		bounds = Rect2(p, Vector2.ZERO)
