@@ -8177,7 +8177,10 @@ func _snapshot() -> Dictionary:
 	var folders := {}
 	for layer in layers:
 		folders[layer] = layer.folder
-	return {"order": layers.duplicate(), "lists": lists, "current": current, "cels": cels,
+	var masks := {}
+	for layer in layers:
+		masks[layer] = layer.mask
+	return {"order": layers.duplicate(), "lists": lists, "current": current, "cels": cels, "masks": masks,
 			"frame": anim_frame, "frames": anim_frames, "holds": anim_holds.duplicate(), "folders": folders,
 			"anim_folders": layers.filter(func(l: Layer) -> bool: return l.anim_folder), "fills": _fills_held(),
 			"groups": layers.filter(func(l: Layer) -> bool: return l.group_blend), "blends": _blends_held(),
@@ -8320,7 +8323,7 @@ func _redo() -> void:
 func _panel_signature() -> Array:
 	var sig: Array = [current]
 	for l: Layer in layers:
-		sig.append([l, l.folder, l.blend, l.anim_folder, l.group_blend])
+		sig.append([l, l.folder, l.blend, l.anim_folder, l.group_blend, l.mask])
 	return sig
 
 
@@ -8340,6 +8343,12 @@ func _apply(snap: Dictionary) -> void:
 	_fit_holds()
 	frame_thumbs.clear()  # whatever undo brought back, drawn again on the next play
 	for layer in layers:
+		if snap.has("masks") and layer.mask != snap["masks"].get(layer):  # a mask added, deleted or applied since
+			if layer.mask:
+				layer.mask.detach()
+			layer.mask = snap["masks"].get(layer)
+			if layer.mask and layer.is_attached():
+				layer.mask.attach_hidden(self)
 		layer.cels = snap.get("cels", {}).get(layer, []).duplicate()
 		layer.set_strokes(snap["lists"][layer])
 		if layer.mask and snap["lists"].has(layer.mask):
@@ -8375,6 +8384,10 @@ func _apply(snap: Dictionary) -> void:
 			snap_button.text = "Snap on" if ruler.snap else "Snap off"
 			sym_lines_button.text = "%d line%s" % [ruler.lines, "" if ruler.lines == 1 else "s"]
 	current = snap["current"]
+	mask_owner = null  # editing a mask is where the step left current: on one, or not
+	for l: Layer in layers:
+		if l.mask and l.mask == current:
+			mask_owner = l
 	_set_selected(null)
 	clip_before.clear()
 	_ref_lines = null
@@ -18737,6 +18750,7 @@ func _add_mask() -> void:
 	_end_mask_edit()
 	if current.mask or current.kind == "frames":
 		return
+	_checkpoint()
 	var mask := Layer.new(current.title + " mask", view.page_size, "raster")
 	current.mask = mask
 	mask.attach_hidden(self)
@@ -18804,6 +18818,7 @@ func _toggle_show_mask() -> void:
 func _delete_mask() -> void:
 	_end_mask_edit()
 	if current.mask:
+		_checkpoint()
 		current.mask.detach()
 		current.mask = null
 		_refresh_layers()
