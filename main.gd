@@ -5733,7 +5733,10 @@ func _on_pen_up(s: PenSample) -> void:
 				free.fill = sub_color
 				_add_item(free, "balloon")
 		elif ballooning and balloon_from.distance_to(s.position) > 30.0 * ui_scale / view.zoom:
+			_set_selected(null)
 			_place_balloon(Balloon.make(balloon_from, s.position, maxf(pen_width * 0.5, 3.0), balloon_shape, balloon_bend))
+		elif ballooning and balloon_from.distance_to(s.position) <= 3.0:
+			_set_selected(_balloon_at(s.position))  # a tap picks a balloon for the look settings to change
 		elif tail_of and s.position.distance_to(balloon_from) > 3.0:
 			var inside := tail_of.boxes().any(func(r: Rect2) -> bool: return r.has_point(s.position))
 			if tail_index < 0:
@@ -6607,7 +6610,7 @@ func _set_tool(which: Tool) -> void:
 	tool = which
 	_name_tool_options()
 	_show_tool_info.call_deferred()
-	if tool != Tool.SELECT:
+	if tool != Tool.SELECT and not (tool == Tool.BALLOON and selected is Balloon):
 		_set_selected(null)
 	# The tool's button lit, however the tool was picked (a key too): the
 	# buttons live in the strip at the edge, not the panel beside it.
