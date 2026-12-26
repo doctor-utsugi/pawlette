@@ -12294,7 +12294,7 @@ func _load_plugins() -> void:
 	TOOLBAR_ITEMS = TOOLBAR_ITEMS.filter(func(item: Array) -> bool: return not String(item[0]).begins_with("plugin:"))
 	for key: String in plugins_installed:
 		var entry: Dictionary = plugins_installed[key]
-		ACTIONS[key] = "%s: %s" % [entry["plugin"]["name"], entry["action"]["name"]]
+		ACTIONS[key] = _plugin_label(entry, true)
 		if "toolbar" in entry["action"].get("slots", []):
 			TOOLBAR_ITEMS.append([key, _plugin_icon(key)])
 	_load_plugin_panels()
@@ -12342,6 +12342,20 @@ func _plugin_icon(key: String) -> String:
 	return icon if Plugins.safe_id(icon) and ResourceLoader.exists("res://icons/ui/%s.png" % icon) else "sparkles"
 
 
+## What a plugin's action works on, as its menu entry says it: a name alone did not tell
+## whether "Clean the picture" meant the layer or the whole page.
+const PLUGIN_TARGETS := {"layer": "current layer", "selection": "the selection", "page": "whole page"}
+
+
+## An action's menu name: the plugin's name first (`with_plugin`) unless the action says it again,
+## then what it works on.
+func _plugin_label(entry: Dictionary, with_plugin: bool) -> String:
+	var plugin: String = entry["plugin"]["name"]
+	var action: String = entry["action"]["name"]
+	var named := action if not with_plugin or action.to_lower().begins_with(plugin.to_lower()) else "%s: %s" % [plugin, action]
+	return "%s  ·  %s" % [named, PLUGIN_TARGETS.get(str(entry["action"].get("input", "page")), "whole page")]
+
+
 ## [plugin's name, [[action's name, key, ui_name]]] for each installed plugin with menu entries.
 func _plugin_menu_groups() -> Array:
 	var groups := {}
@@ -12351,7 +12365,7 @@ func _plugin_menu_groups() -> Array:
 			var name: String = entry["plugin"]["name"]
 			if not groups.has(name):
 				groups[name] = []
-			groups[name].append([entry["action"]["name"], key, "M_" + key.replace(":", "_").replace("/", "_")])
+			groups[name].append([_plugin_label(entry, false), key, "M_" + key.replace(":", "_").replace("/", "_")])
 	return groups.keys().map(func(name: String) -> Array: return [name, groups[name]])
 
 
@@ -25661,7 +25675,7 @@ func _fill_menu_bar() -> void:
 	var from_plugins := []
 	for group: Array in _plugin_menu_groups():
 		for entry: Array in group[1]:
-			from_plugins.append(["%s: %s" % [group[0], entry[0]], entry[1]])
+			from_plugins.append([_plugin_label(plugins_installed[entry[1]], true), entry[1]])
 	from_plugins.append(["Manage plugins...", "manage_plugins"])
 	var menus := MENUS.duplicate()
 	menus[menus.size() - 2] = ["Window", _preset_menu_items()]
