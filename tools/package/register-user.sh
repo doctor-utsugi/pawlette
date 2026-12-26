@@ -6,13 +6,14 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 app="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
-mkdir -p "$data/mime/packages" "$data/thumbnailers" "$data/applications" "$data/icons/hicolor/scalable/apps" "$HOME/.local/bin"
+mkdir -p "$data/mime/packages" "$data/thumbnailers" "$data/applications" "$data/icons/hicolor/scalable/apps" "$data/icons/hicolor/scalable/mimetypes" "$HOME/.local/bin"
 
 cp "$here/pawlette-mime.xml" "$data/mime/packages/pawlette.xml"
 cp "$here/pawlette-thumbnailer" "$HOME/.local/bin/"
 sed "s|^TryExec=.*|TryExec=$HOME/.local/bin/pawlette-thumbnailer|; s|^Exec=pawlette-thumbnailer|Exec=$HOME/.local/bin/pawlette-thumbnailer|" \
 	"$here/pawlette.thumbnailer" > "$data/thumbnailers/pawlette.thumbnailer"
 cp "$here/../../icons/pawlette.svg" "$data/icons/hicolor/scalable/apps/" 2>/dev/null || true
+cp "$here/pawlette-file.svg" "$data/icons/hicolor/scalable/mimetypes/pawlette-drawing.svg"
 sed "s|^Exec=pawlette|Exec=\"$app\"|" "$here/pawlette.desktop" > "$data/applications/pawlette.desktop"
 
 update-mime-database "$data/mime" >/dev/null 2>&1 || true

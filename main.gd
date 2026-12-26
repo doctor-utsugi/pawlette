@@ -20361,7 +20361,12 @@ func _pick_image_layers() -> void:
 
 
 ## Pictures dragged onto the window from the file manager: an image layer each, in the drawing open.
+## A drawing dropped (or opened from the Finder, which macOS hands over the same way) opens as itself.
 func _on_files_dropped(paths: PackedStringArray) -> void:
+	for p in paths:
+		if p.get_extension().to_lower() in ["paw", "can", "dgc", "psd", "clip", "ora"]:
+			_open_file_path(p)
+			return
 	var pictures := PackedStringArray()
 	for p in paths:
 		if p.get_extension().to_lower() in ["png", "jpg", "jpeg", "webp"]:

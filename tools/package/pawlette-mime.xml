@@ -3,6 +3,7 @@
 	<mime-type type="application/x-pawlette">
 		<comment>Pawlette drawing</comment>
 		<sub-class-of type="application/zip"/>
+		<icon name="pawlette-drawing"/>  <!-- not application-x-…: themes such as Papirus would match their generic file icon first -->
 		<generic-icon name="image-x-generic"/>
 		<magic priority="70">
 			<match type="string" value="PK\003\004" offset="0">

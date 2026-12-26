@@ -117,6 +117,8 @@ jobs:
           version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
           mkdir -p dist image
           ditto -x -k build/macos/Pawlette.zip image
+          cp tools/package/pawlette-file.icns image/Pawlette.app/Contents/Resources/  # the .paw icon Info.plist names
+          codesign --force --deep -s - image/Pawlette.app  # the bundle changed: signed again, ad hoc as Godot did
           ln -s /Applications image/Applications
           lipo -info image/Pawlette.app/Contents/MacOS/*
           hdiutil create -volname Pawlette -srcfolder image -ov -format UDZO "dist/pawlette-$version-macos-universal.dmg"
