@@ -10909,7 +10909,7 @@ func _update_groups() -> void:
 ## A layer taken into the several picked, or let go of (the current one
 ## stays: it is always among them).
 func _toggle_picked(layer: Layer) -> void:
-	if layer == current:
+	if layer == current or layer == mask_owner:
 		return
 	if layer in picked_layers:
 		picked_layers.erase(layer)
@@ -10957,9 +10957,10 @@ func _pick_one_layer() -> void:
 
 ## The current layer and the others picked with it, bottom first.
 func _picked_all() -> Array[Layer]:
-	var out: Array[Layer] = [current]
+	var own := mask_owner if mask_owner else current  # on a mask: the layer it belongs to, which the list shows lit
+	var out: Array[Layer] = [own]
 	for l in picked_layers:
-		if l in layers and l != current:
+		if l in layers and l != own:
 			out.append(l)
 	out.sort_custom(func(a: Layer, b: Layer) -> bool: return layers.find(a) < layers.find(b))
 	return out
@@ -11173,6 +11174,7 @@ func _regenerate(item: Gradient2DItem) -> void:
 
 
 func _delete_layer() -> void:
+	_end_mask_edit()
 	var those := _picked_all()
 	var gone: Array[Layer] = layers.filter(func(l: Layer) -> bool: return those.any(func(t: Layer) -> bool: return l == t or _inside(l, t)))
 	picked_layers.clear()
@@ -16080,6 +16082,7 @@ func _merge_down() -> void:
 ## The picked layers merged into the lowest of them, in their order (as
 ## Merge down, layer by layer: the same kinds, or anything into a raster).
 func _merge_picked() -> void:
+	_end_mask_edit()
 	var those := _picked_all()
 	var target: Layer = those[0]
 	var into := those.slice(1).filter(func(l: Layer) -> bool:
@@ -28803,6 +28806,7 @@ func _depth(layer: Layer) -> int:
 
 ## A folder round the current layer (CSP's new folder, with the layer in it).
 func _add_folder() -> void:
+	_end_mask_edit()
 	_checkpoint()
 	var those := _picked_all()  # several picked: all go in it, above the topmost of them
 	var f := _make_layer("", "folder")
