@@ -26099,7 +26099,7 @@ func _stack_column(ids: Array, x: float, w: float, top: float, h: float, shown: 
 	var want := {}  # what shows a panel whole
 	var least := {}  # what it can be squeezed to (its bar and a little, for those that scroll)
 	var fills := []
-	var layers_floor := 0.0  # the layers' buttons and one row: what they give up to for the navigator
+	var layers_floor := 0.0  # the layers' buttons and one row: what they give up to for the navigator and materials
 	var pad := 16.0 * ui_scale
 	for id: String in ids:
 		var f: PanelFrame = panels.frames[id]
@@ -26133,14 +26133,16 @@ func _stack_column(ids: Array, x: float, w: float, top: float, h: float, shown: 
 			least[id] = minf(want[id], f.get_combined_minimum_size().y + 60.0 * ui_scale)
 	if not shown:
 		return
-	if least.has("navigator") and want["navigator"] > least["navigator"]:
-		# The map and its buttons do not scroll usefully: up to a third of the column, the layers' list
-		# giving up rows for it.
-		least["navigator"] = maxf(least["navigator"], minf(want["navigator"], h * 0.33))
+	for id: String in ["navigator", "materials"]:
+		if not least.has(id) or want[id] <= least[id]:
+			continue
+		# The navigator's map and buttons, the materials' tabs and a row of them: up to a third of the
+		# column, the layers' list giving up rows for it.
+		least[id] = maxf(least[id], minf(want[id], h * 0.33))
 		if least.has("layers") and "layers" in fills:
 			var short := -h
-			for id: String in ids:
-				short += least[id]
+			for other: String in ids:
+				short += least[other]
 			if short > 0.0:
 				least["layers"] = maxf(least["layers"] - short, layers_floor)
 	var total := 0.0
