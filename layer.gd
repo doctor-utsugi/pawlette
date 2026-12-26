@@ -1096,10 +1096,15 @@ func _new_bake(area: Rect2, k: float) -> SubViewport:
 	vp.add_child(holder)
 	var p := InkPainter.new()
 	p.raw = true
-	p.budget = 1 << 30
+	p.budget = bake_dabs
 	holder.add_child(p)
 	ink.add_child(vp)
 	return vp
+
+
+## Dabs a bake draws a frame: a long Oil paint stroke's all in one frame took the tablet 80-100 ms
+## as the pen lifted; 2000 kept it under 40 (the wet stroke shows meanwhile).
+static var bake_dabs := 2000
 
 
 static var _dual_sub: Shader
@@ -1134,9 +1139,12 @@ func _fill_bake(s: Stroke, vp: SubViewport, area: Rect2, k: float, done: Callabl
 	if not s.dual.is_empty():
 		mask = _new_bake(area, k)
 		var d := s.dual_stroke()
-		mask.get_child(0).get_child(0).paint(d, 0, d.points.size() - 1)
+		var mask_painter: InkPainter = mask.get_child(0).get_child(0)
+		mask_painter.paint(d, 0, d.points.size() - 1)
 		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED  # nothing to render until the mask is in
 		await RenderingServer.frame_post_draw
+		while is_instance_valid(mask_painter) and mask_painter.is_busy():
+			await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		if not is_instance_valid(vp):
 			mask.queue_free()
@@ -1168,6 +1176,8 @@ func _fill_bake(s: Stroke, vp: SubViewport, area: Rect2, k: float, done: Callabl
 		holder.add_child(keep)  # after the painter: its dabs cut to the mask
 	painter.paint(s, 0, s.points.size() - 1)
 	await RenderingServer.frame_post_draw
+	while is_instance_valid(painter) and painter.is_busy():
+		await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	if is_instance_valid(vp):
 		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED

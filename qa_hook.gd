@@ -134,6 +134,9 @@ func _do(c: PackedStringArray) -> void:
 			await _wait(4)
 			main._layer_image(main.current).save_png("user://" + c[2])
 			_say("layer %s" % id)
+		"bakedabs":  # bakedabs|id|N: dabs a translucent stroke's bake draws a frame
+			Layer.bake_dabs = int(c[2])
+			_say("bakedabs %s %d" % [id, Layer.bake_dabs])
 		"repaint":  # the current layer laid again from its strokes, waited for
 			main.current.repaint()
 			for i in 600:
