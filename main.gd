@@ -26138,7 +26138,10 @@ func _stack_column(ids: Array, x: float, w: float, top: float, h: float, shown: 
 			continue
 		# The navigator's map and buttons, the materials' tabs and a row of them: up to a third of the
 		# column, the layers' list giving up rows for it.
-		least[id] = maxf(least[id], minf(want[id], h * 0.33))
+		var room := h * 0.33
+		if id == "materials":
+			room = maxf(room, want[id] - materials_dock.past_first_row())
+		least[id] = maxf(least[id], minf(want[id], room))
 		if least.has("layers") and "layers" in fills:
 			var short := -h
 			for other: String in ids:

@@ -182,6 +182,17 @@ func is_open() -> bool:
 	return _body.visible
 
 
+## What the materials list takes below its first row: a squeezed panel can give it up and still
+## show its tabs, tools and a row of materials.
+func past_first_row() -> float:
+	var row := 0.0
+	for c: Control in _grid.get_children():
+		if c.visible:
+			row = c.get_combined_minimum_size().y
+			break
+	return maxf(_grid.get_combined_minimum_size().y - row, 0.0)
+
+
 func open() -> void:
 	if not _body.visible:
 		toggle()
