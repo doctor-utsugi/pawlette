@@ -412,25 +412,33 @@ impl Raster {
             return out;
         }
         let tol = (tolerance.clamp(0.0, 1.0) * 255.0) as i32;
-        let mask = if gap > 0 {
-            // The line art (everything unlike the seed), thickened to close gaps;
-            // the flood keeps to what is left.
-            let seed = (y as usize * w + x as usize) * 4;
-            let seed_px = [px[seed], px[seed + 1], px[seed + 2], px[seed + 3]];
-            let art: Vec<bool> = (0..w * h)
-                .map(|i| (0..4).any(|c| (px[i * 4 + c] as i32 - seed_px[c] as i32).abs() > tol))
-                .collect();
-            let wall = dilate(&art, w, h, gap as usize);
-            let open: Vec<u8> = wall.iter().flat_map(|&b| if b { [0u8, 0, 0, 0] } else { [255u8; 4] }).collect();
-            if wall[y as usize * w + x as usize] {
-                return out; // the seed is in the closed-up art itself
-            }
-            dilate(&flood(&open, w, h, x as usize, y as usize, 0), w, h, gap as usize)
-        } else if !contiguous {
-            let seed = (y as usize * w + x as usize) * 4;
+        let seed = (y as usize * w + x as usize) * 4;
+        let mask = if !contiguous {
             (0..w * h).map(|i| (0..4).all(|c| (px[i * 4 + c] as i32 - px[seed + c] as i32).abs() <= tol)).collect()
         } else {
-            flood(px, w, h, x as usize, y as usize, tol)
+            // The line art (everything unlike the seed), thickened to close gaps; the flood keeps to
+            // what is left. A line tapped floods as with no gap: its pixels are all in the closed-up art.
+            let ink = px[seed + 3] > 128 && (px[seed] as u32 * 299 + px[seed + 1] as u32 * 587 + px[seed + 2] as u32 * 114) < 128_000;
+            let closed = if gap > 0 && !ink {
+                let seed_px = [px[seed], px[seed + 1], px[seed + 2], px[seed + 3]];
+                let art: Vec<bool> = (0..w * h)
+                    .map(|i| (0..4).any(|c| (px[i * 4 + c] as i32 - seed_px[c] as i32).abs() > tol))
+                    .collect();
+                let wall = dilate(&art, w, h, gap as usize);
+                if wall[y as usize * w + x as usize] {
+                    return out; // the seed is in the closed-up art: an area narrower than the gap
+                }
+                Some(wall)
+            } else {
+                None
+            };
+            match closed {
+                Some(wall) => {
+                    let open: Vec<u8> = wall.iter().flat_map(|&b| if b { [0u8, 0, 0, 0] } else { [255u8; 4] }).collect();
+                    dilate(&flood(&open, w, h, x as usize, y as usize, 0), w, h, gap as usize)
+                }
+                None => flood(px, w, h, x as usize, y as usize, tol),
+            }
         };
         let mask = match (grow > 0, grow_mode) {
             (false, _) => mask,
