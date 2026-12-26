@@ -11275,7 +11275,8 @@ func _toggle_solo(layer: Layer) -> void:
 ## CSP's Hide all other layers: only `layer` (and the folders it is in) showing; again, the
 ## layers that hid come back.
 func _solo_layer(layer: Layer = null) -> void:
-	layer = layer if layer else current
+	if layer == null:
+		layer = mask_owner if mask_owner else current  # on its mask: the layer it belongs to shows, not nothing
 	var others := layers.filter(func(l: Layer) -> bool: return l != layer and not _inside(layer, l) and l.kind != "folder")
 	if not _solo_hidden.is_empty() and others.all(func(l: Layer) -> bool: return not l.visible):
 		for l: Layer in _solo_hidden:
