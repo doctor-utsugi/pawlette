@@ -494,8 +494,11 @@ func _grow_to(r: Rect2) -> void:
 		return
 	if _takes_whole_page():
 		t = Rect2i(Vector2i.ZERO, _page)
-	if _regrow:
+	if _regrow and _regrow_stage <= 2:
 		_regrow_to = _regrow_to.merge(t)
+	elif _regrow:  # grown already, its copy still on show: the next growth waits for it, painting held
+		_regrow_more = _regrow_more.merge(t) if _regrow_more.has_area() else t
+		painter.holding = true
 	elif _area.has_area() and ink.is_inside_tree() and ink.size == _area.size and not _full and not _veiled and _cached.is_empty() \
 			and not region.is_busy():
 		_begin_regrow(_area.merge(t))
@@ -510,6 +513,7 @@ var _regrow_to := Rect2i()
 var _regrow_stage := 0
 var _regrow_put: Sprite2D  # the copy drawn back, the frame the viewport grows
 var _regrow_frame := 0  # the frame it last stepped in: one step a frame, the first the frame after it began
+var _regrow_more := Rect2i()  # asked for once grown, while the copy was still drawn back
 
 
 func _begin_regrow(a: Rect2i) -> void:
@@ -566,6 +570,15 @@ func _step_regrow() -> void:
 			area_changed.emit()
 			print("PENREGROW layer=%s from=%s to=%s" % [title, old, _area])
 		_:
+			if _regrow_more.has_area():
+				var more := _regrow_more
+				_regrow_more = Rect2i()
+				_regrow_put.queue_free()
+				_regrow_put = null
+				_regrow.queue_free()
+				_regrow = null
+				_begin_regrow(_area.merge(more))  # the paint still held, for the bigger ink
+				return
 			_cancel_regrow()
 			return
 	_regrow_stage += 1
@@ -573,6 +586,7 @@ func _step_regrow() -> void:
 
 
 func _cancel_regrow() -> void:
+	_regrow_more = Rect2i()
 	if _regrow == null:
 		return
 	if _regrow_put:
