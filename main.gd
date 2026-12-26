@@ -20420,8 +20420,9 @@ func _pick_image_layers() -> void:
 					_busy_while("Bringing in the pictures...", _image_layers_from.bind(paths)))
 
 
-## Pictures dragged onto the window from the file manager: an image layer each, in the drawing open.
-## A drawing dropped (or opened from the Finder, which macOS hands over the same way) opens as itself.
+## Files dragged onto the window from the file manager. A drawing (or one the Finder hands over)
+## opens as itself. Pictures dropped on the tab row open as drawings of their own; dropped on the
+## canvas, the user picks: a tab of its own, or a layer each in the drawing open.
 func _on_files_dropped(paths: PackedStringArray) -> void:
 	for p in paths:
 		if p.get_extension().to_lower() in ["paw", "can", "dgc", "psd", "clip", "ora"]:
@@ -20431,13 +20432,35 @@ func _on_files_dropped(paths: PackedStringArray) -> void:
 	for p in paths:
 		if p.get_extension().to_lower() in ["png", "jpg", "jpeg", "webp"]:
 			pictures.append(p)
-	print("PENDROP files=%d pictures=%d" % [paths.size(), pictures.size()])
+	for i in 3:  # the pointer's place arrives once the file manager lets go of it
+		await get_tree().process_frame
+	var on_tabs := tab_bar != null and tab_bar.is_visible_in_tree() and tab_bar.get_global_rect().has_point(get_viewport().get_mouse_position())
+	print("PENDROP files=%d pictures=%d on_tabs=%s" % [paths.size(), pictures.size(), on_tabs])
 	if pictures.is_empty():
-		_warn("Only pictures can be dropped here", "PNG, JPEG or WebP: each one goes on a layer of its own.")
+		_warn("Only drawings and pictures can be dropped here", "PNG, JPEG or WebP, or a Pawlette, Photoshop, Clip Studio or OpenRaster file.")
 		return
-	if no_drawing or layers.is_empty():
-		_warn("Open a drawing first", "The pictures go on layers of the drawing open.")
+	if on_tabs or no_drawing or layers.is_empty():
+		_open_dropped(pictures)
 		return
+	var one := pictures.size() == 1
+	PickPanel.ask(self, "\"%s\"" % pictures[0].get_file() if one else "%d pictures" % pictures.size(),
+			["Open in a new tab" if one else "Open each in a new tab", "Add to this drawing as a layer" if one else "Add to this drawing, a layer each"], -1,
+			func(k: int) -> void:
+				if k == 0:
+					_open_dropped(pictures)
+				elif k == 1:
+					_add_dropped(pictures))
+
+
+## Each picture as a drawing of its own size, in its own tab.
+func _open_dropped(pictures: PackedStringArray) -> void:
+	for p in pictures:
+		await _open_picture(p)
+		while _opening:
+			await get_tree().process_frame
+
+
+func _add_dropped(pictures: PackedStringArray) -> void:
 	await _busy_while("Bringing in the pictures...", _image_layers_from.bind(pictures))
 	_toast("%d picture%s added as layers" % [pictures.size(), "" if pictures.size() == 1 else "s"], "image-plus")
 
