@@ -21400,6 +21400,9 @@ func _page_thumbs() -> Array:
 func _remember_page_thumb() -> void:
 	if canvas_busy:
 		return  # the screen shows the busy card, not the page (taken before it, see _run_action)
+	for n in get_children():
+		if n is ChoicePanel or n is RenamePanel:
+			return  # a dialog answered this frame still covers the page on screen: the older picture stays
 	if not doc_pages.is_empty() and page_index < doc_pages.size():
 		var img := _page_thumb(0)
 		if img:
