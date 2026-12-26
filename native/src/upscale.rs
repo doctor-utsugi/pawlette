@@ -134,14 +134,116 @@ fn run(model: &[u8], px: &[u8], l: Layout, threads: usize, shared: &Shared) -> T
     }))
 }
 
-/// The same tiles through ncnn, one at a time on ncnn's own thread (it is the GPU that works).
+/// The same tiles through ncnn, run one at a time on ncnn's own thread.
 #[cfg(ncnn)]
 fn run_ncnn(param: &str, bin: Vec<u8>, px: &[u8], l: Layout, threads: usize, shared: &Shared) -> Option<Vec<u8>> {
     crate::gpu::on_worker(move || {
-        let model = crate::gpu::Model::load(param, bin, threads)?;
-        Some(tiles(px, l, 0, shared, &|mut input: Vec<f32>| model.run(&mut input, l.tile, l.scale)))
+        crate::gpu::with_model(param, bin, threads, |model| {
+            tiles_piped(px, l, shared, &|mut input: Vec<f32>| model.run(&mut input, l.tile, l.scale))
+        })
     })
     .flatten()
+}
+
+/// Whether the cell has anything drawn in it: an empty one stays clear, unworked.
+fn drawn(px: &[u8], l: &Layout, cx: usize, cy: usize) -> bool {
+    let core = l.tile - 2 * l.overlap;
+    let (x0, y0) = (cx * core, cy * core);
+    (y0..(y0 + core).min(l.h)).any(|y| (x0..(x0 + core).min(l.w)).any(|x| px[(y * l.w + x) * 4 + 3] > 0))
+}
+
+/// The one colour of a tile, overlap included, when it has nothing else (paper, a flat fill): the
+/// model gives back the same colour within 1%, so it is put straight in, unworked.
+fn flat(px: &[u8], l: &Layout, cx: usize, cy: usize) -> Option<[u8; 4]> {
+    let core = l.tile - 2 * l.overlap;
+    let (x0, y0) = ((cx * core).saturating_sub(l.overlap), (cy * core).saturating_sub(l.overlap));
+    let (x1, y1) = ((cx * core + core + l.overlap).min(l.w), (cy * core + core + l.overlap).min(l.h));
+    let at = |x: usize, y: usize| -> [u8; 4] { px[(y * l.w + x) * 4..(y * l.w + x) * 4 + 4].try_into().unwrap() };
+    let first = at(x0, y0);
+    (y0..y1).all(|y| px[(y * l.w + x0) * 4..(y * l.w + x1) * 4].chunks_exact(4).all(|p| p == first)).then_some(first)
+}
+
+/// A cell of one colour into the result.
+fn put_flat(result: &Mutex<Vec<u8>>, l: &Layout, cx: usize, cy: usize, rgba: [u8; 4]) {
+    let core = l.tile - 2 * l.overlap;
+    let (x0, y0) = (cx * core, cy * core);
+    let ow = l.w * l.out;
+    let (cw, ch) = (core.min(l.w - x0) * l.out, core.min(l.h - y0) * l.out);
+    let mut whole = result.lock().unwrap();
+    for j in 0..ch {
+        let at = ((y0 * l.out + j) * ow + x0 * l.out) * 4;
+        for p in whole[at..at + cw * 4].chunks_exact_mut(4) {
+            p.copy_from_slice(&rgba);
+        }
+    }
+}
+
+/// A tile's model output, cut to its cell and scaled, into the result.
+fn put_cell(result: &Mutex<Vec<u8>>, px: &[u8], l: &Layout, cx: usize, cy: usize, values: &[f32]) {
+    let core = l.tile - 2 * l.overlap;
+    let (x0, y0) = (cx * core, cy * core);
+    let ow = l.w * l.out;
+    let (cw, ch, piece) = cell_output(px, l, cx, cy, values);
+    let mut whole = result.lock().unwrap();
+    for j in 0..ch {
+        let at = ((y0 * l.out + j) * ow + x0 * l.out) * 4;
+        whole[at..at + cw * 4].copy_from_slice(&piece[j * cw * 4..(j + 1) * cw * 4]);
+    }
+}
+
+/// `tiles` with `infer` on this thread only, while other threads cut the next tiles and put the
+/// finished ones in place, so the GPU is not left waiting on the CPU.
+fn tiles_piped(px: &[u8], l: Layout, shared: &Shared, infer: &dyn Fn(Vec<f32>) -> Option<Vec<f32>>) -> Vec<u8> {
+    let core = l.tile - 2 * l.overlap;
+    let (across, down) = (l.w.div_ceil(core), l.h.div_ceil(core));
+    shared.total.store(across * down, Ordering::Relaxed);
+    let result = Mutex::new(vec![0u8; l.w * l.out * l.h * l.out * 4]);
+    let (in_tx, in_rx) = std::sync::mpsc::sync_channel::<(usize, Vec<f32>)>(2);
+    let (out_tx, out_rx) = std::sync::mpsc::sync_channel::<(usize, Vec<f32>)>(2);
+    let out_rx = Mutex::new(out_rx);
+    let whole = &result;
+    std::thread::scope(|scope| {
+        scope.spawn(move || loop {
+            let k = shared.next.fetch_add(1, Ordering::Relaxed);
+            if k >= across * down || shared.stop.load(Ordering::Relaxed) {
+                break;
+            }
+            if !drawn(px, &l, k % across, k / across) {
+                shared.done.fetch_add(1, Ordering::Relaxed);
+            } else if let Some(rgba) = flat(px, &l, k % across, k / across) {
+                put_flat(whole, &l, k % across, k / across, rgba);
+                shared.done.fetch_add(1, Ordering::Relaxed);
+            } else if in_tx.send((k, tile_input(px, &l, k % across, k / across))).is_err() {
+                break;
+            }
+        });
+        for _ in 0..2 {
+            scope.spawn(|| loop {
+                let Ok((k, values)) = out_rx.lock().unwrap().recv() else { break };
+                put_cell(&result, px, &l, k % across, k / across, &values);
+                shared.done.fetch_add(1, Ordering::Relaxed);
+            });
+        }
+        for (k, input) in in_rx.iter() {
+            if shared.stop.load(Ordering::Relaxed) {
+                break;
+            }
+            let Some(values) = infer(input) else {
+                shared.failed.store(true, Ordering::Relaxed);
+                shared.stop.store(true, Ordering::Relaxed);
+                break;
+            };
+            if out_tx.send((k, values)).is_err() {
+                break;
+            }
+        }
+        drop(in_rx);
+        drop(out_tx);
+    });
+    if shared.stop.load(Ordering::Relaxed) {
+        return Vec::new();
+    }
+    result.into_inner().unwrap()
 }
 
 /// The picture cut into overlapping tiles, each run through `infer` (3 planes in, 3 planes of
@@ -150,8 +252,7 @@ fn tiles(px: &[u8], l: Layout, threads: usize, shared: &Shared, infer: &(dyn Fn(
     let core = l.tile - 2 * l.overlap;
     let (across, down) = (l.w.div_ceil(core), l.h.div_ceil(core));
     shared.total.store(across * down, Ordering::Relaxed);
-    let (ow, oh) = (l.w * l.out, l.h * l.out);
-    let result = Mutex::new(vec![0u8; ow * oh * 4]);
+    let result = Mutex::new(vec![0u8; l.w * l.out * l.h * l.out * 4]);
     let work = || {
         loop {
             let k = shared.next.fetch_add(1, Ordering::Relaxed);
@@ -159,21 +260,15 @@ fn tiles(px: &[u8], l: Layout, threads: usize, shared: &Shared, infer: &(dyn Fn(
                 break;
             }
             let (cx, cy) = (k % across, k / across);
-            let (x0, y0) = (cx * core, cy * core);
-            // A cell with nothing drawn in it stays clear, unworked.
-            let drawn = (y0..(y0 + core).min(l.h)).any(|y| (x0..(x0 + core).min(l.w)).any(|x| px[(y * l.w + x) * 4 + 3] > 0));
-            if drawn {
+            if let Some(rgba) = drawn(px, &l, cx, cy).then(|| flat(px, &l, cx, cy)).flatten() {
+                put_flat(&result, &l, cx, cy, rgba);
+            } else if drawn(px, &l, cx, cy) {
                 let Some(values) = infer(tile_input(px, &l, cx, cy)) else {
                     shared.failed.store(true, Ordering::Relaxed);
                     shared.stop.store(true, Ordering::Relaxed);
                     break;
                 };
-                let (cw, ch, piece) = cell_output(px, &l, cx, cy, &values);
-                let mut whole = result.lock().unwrap();
-                for j in 0..ch {
-                    let at = ((y0 * l.out + j) * ow + x0 * l.out) * 4;
-                    whole[at..at + cw * 4].copy_from_slice(&piece[j * cw * 4..(j + 1) * cw * 4]);
-                }
+                put_cell(&result, px, &l, cx, cy, &values);
             }
             shared.done.fetch_add(1, Ordering::Relaxed);
         }

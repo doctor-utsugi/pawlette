@@ -60,6 +60,28 @@ pub fn on_worker<R: Send>(f: impl FnOnce() -> R + Send) -> Option<R> {
     done_rx.recv().ok()
 }
 
+thread_local! {
+    /// The last model loaded on the ncnn thread, kept for the next job: loading it (weights to the
+    /// GPU, shaders compiled) takes longer than many tiles.
+    static LOADED: std::cell::RefCell<Option<(u64, Model)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `f` with the model of `param` and `bin`, loaded once and kept while the same one is asked for.
+/// Only on the ncnn thread (`on_worker`).
+pub fn with_model<R>(param: &str, bin: Vec<u8>, threads: usize, f: impl FnOnce(&Model) -> R) -> Option<R> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (param, &bin, threads).hash(&mut h);
+    let key = h.finish();
+    LOADED.with_borrow_mut(|slot| {
+        if slot.as_ref().is_none_or(|(k, _)| *k != key) {
+            *slot = None; // the old model leaves the GPU before the new one comes
+            *slot = Some((key, Model::load(param, bin, threads)?));
+        }
+        slot.as_ref().map(|(_, m)| f(m))
+    })
+}
+
 /// The Vulkan device ncnn would use, or "" when there is none (ncnn then runs on the CPU).
 pub fn device() -> String {
     unsafe {
