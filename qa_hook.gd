@@ -122,6 +122,8 @@ func _do(c: PackedStringArray) -> void:
 			var back: Variant = main.callv(c[2], JSON.parse_string(c[3]) if c.size() > 3 else [])
 			await _wait(45)
 			_say("called %s %s -> %s" % [id, c[2], var_to_str(back) if not back is Object else str(back)])
+		"ls":  # ls|id|filter: the buttons and fields on screen, with where to tap them in screen px
+			_say("ls %s\n%s" % [id, "\n".join(_on_screen(c[2] if c.size() > 2 else ""))])
 		"has":  # is this button on screen now?
 			_say("has %s %s" % [id, _button(c[2]) != null])
 		"probe":  # frame cost of each part on screen: hide it a moment and time the frames
@@ -147,6 +149,24 @@ func _do(c: PackedStringArray) -> void:
 			_say("repainted %s" % id)
 		"bench":  # bench|id|brush or tool:NAME|pigment 0/1|strokes: paints them and times every frame
 			await _bench(id, c[2], c.size() > 3 and c[3] == "1", int(c[4]) if c.size() > 4 else 6, c[5] if c.size() > 5 else "")
+
+
+func _on_screen(filter: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var to_screen := get_viewport().get_final_transform()
+	var seen := get_viewport().get_visible_rect()
+	for n in main.get_tree().root.find_children("*", "Control", true, false):
+		if not (n is BaseButton or n is LineEdit or n is Range) or not n.is_visible_in_tree():
+			continue
+		var at: Vector2 = n.get_global_transform_with_canvas() * (n.size / 2.0)
+		if not seen.has_point(at):
+			continue
+		var label := "%s|%s|%s|%s" % [n.get_meta("ui_name", ""), n.get("text") if n.get("text") != null else "", n.tooltip_text.left(40), n.get_class()]
+		if filter != "" and filter.to_lower() not in label.to_lower():
+			continue
+		var p: Vector2 = to_screen * at
+		out.append("%s|%d,%d" % [label.replace("\n", " "), p.x, p.y])
+	return out
 
 
 ## The object holding the last part of a dotted path from main, and that part's name.
