@@ -134,52 +134,59 @@ fn run(model: &[u8], px: &[u8], l: Layout, threads: usize, shared: &Shared) -> T
     }))
 }
 
-/// The same tiles through ncnn: on the GPU one at a time (it is the GPU that works), on the CPU
-/// ncnn spreads each tile over the cores itself.
+/// The same tiles through ncnn, one at a time on ncnn's own thread (it is the GPU that works).
 #[cfg(ncnn)]
 fn run_ncnn(param: &str, bin: Vec<u8>, px: &[u8], l: Layout, threads: usize, shared: &Shared) -> Option<Vec<u8>> {
-    let model = crate::gpu::Model::load(param, bin, threads)?;
-    Some(tiles(px, l, 1, shared, &|mut input: Vec<f32>| model.run(&mut input, l.tile, l.scale)))
+    crate::gpu::on_worker(move || {
+        let model = crate::gpu::Model::load(param, bin, threads)?;
+        Some(tiles(px, l, 0, shared, &|mut input: Vec<f32>| model.run(&mut input, l.tile, l.scale)))
+    })
+    .flatten()
 }
 
 /// The picture cut into overlapping tiles, each run through `infer` (3 planes in, 3 planes of
-/// side tile * scale out) on `threads` threads, and put together; empty if stopped or failed.
+/// side tile * scale out) on `threads` threads (0: on this one), and put together; empty if stopped or failed.
 fn tiles(px: &[u8], l: Layout, threads: usize, shared: &Shared, infer: &(dyn Fn(Vec<f32>) -> Option<Vec<f32>> + Sync)) -> Vec<u8> {
     let core = l.tile - 2 * l.overlap;
     let (across, down) = (l.w.div_ceil(core), l.h.div_ceil(core));
     shared.total.store(across * down, Ordering::Relaxed);
     let (ow, oh) = (l.w * l.out, l.h * l.out);
     let result = Mutex::new(vec![0u8; ow * oh * 4]);
-    std::thread::scope(|scope| {
-        for _ in 0..threads.max(1) {
-            scope.spawn(|| {
-                loop {
-                    let k = shared.next.fetch_add(1, Ordering::Relaxed);
-                    if k >= across * down || shared.stop.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    let (cx, cy) = (k % across, k / across);
-                    let (x0, y0) = (cx * core, cy * core);
-                    // A cell with nothing drawn in it stays clear, unworked.
-                    let drawn = (y0..(y0 + core).min(l.h)).any(|y| (x0..(x0 + core).min(l.w)).any(|x| px[(y * l.w + x) * 4 + 3] > 0));
-                    if drawn {
-                        let Some(values) = infer(tile_input(px, &l, cx, cy)) else {
-                            shared.failed.store(true, Ordering::Relaxed);
-                            shared.stop.store(true, Ordering::Relaxed);
-                            break;
-                        };
-                        let (cw, ch, piece) = cell_output(px, &l, cx, cy, &values);
-                        let mut whole = result.lock().unwrap();
-                        for j in 0..ch {
-                            let at = ((y0 * l.out + j) * ow + x0 * l.out) * 4;
-                            whole[at..at + cw * 4].copy_from_slice(&piece[j * cw * 4..(j + 1) * cw * 4]);
-                        }
-                    }
-                    shared.done.fetch_add(1, Ordering::Relaxed);
+    let work = || {
+        loop {
+            let k = shared.next.fetch_add(1, Ordering::Relaxed);
+            if k >= across * down || shared.stop.load(Ordering::Relaxed) {
+                break;
+            }
+            let (cx, cy) = (k % across, k / across);
+            let (x0, y0) = (cx * core, cy * core);
+            // A cell with nothing drawn in it stays clear, unworked.
+            let drawn = (y0..(y0 + core).min(l.h)).any(|y| (x0..(x0 + core).min(l.w)).any(|x| px[(y * l.w + x) * 4 + 3] > 0));
+            if drawn {
+                let Some(values) = infer(tile_input(px, &l, cx, cy)) else {
+                    shared.failed.store(true, Ordering::Relaxed);
+                    shared.stop.store(true, Ordering::Relaxed);
+                    break;
+                };
+                let (cw, ch, piece) = cell_output(px, &l, cx, cy, &values);
+                let mut whole = result.lock().unwrap();
+                for j in 0..ch {
+                    let at = ((y0 * l.out + j) * ow + x0 * l.out) * 4;
+                    whole[at..at + cw * 4].copy_from_slice(&piece[j * cw * 4..(j + 1) * cw * 4]);
                 }
-            });
+            }
+            shared.done.fetch_add(1, Ordering::Relaxed);
         }
-    });
+    };
+    if threads == 0 {
+        work();
+    } else {
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                scope.spawn(work);
+            }
+        });
+    }
     if shared.stop.load(Ordering::Relaxed) {
         return Vec::new();
     }

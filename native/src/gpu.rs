@@ -31,6 +31,35 @@ unsafe extern "C" {
     fn pawlette_gpu_shutdown();
 }
 
+type Work = Box<dyn FnOnce() + Send + 'static>;
+
+/// Runs `f` on the one thread all ncnn work uses, and waits for it. libomp shuts down when the thread
+/// that started it ends, and starting it again aborts on some Android devices, so that thread never ends.
+pub fn on_worker<R: Send>(f: impl FnOnce() -> R + Send) -> Option<R> {
+    static TX: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Work>>> = std::sync::OnceLock::new();
+    let tx = TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Work>();
+        std::thread::Builder::new()
+            .name("ncnn".into())
+            .spawn(move || {
+                for work in rx {
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+                }
+            })
+            .expect("ncnn thread");
+        std::sync::Mutex::new(tx)
+    });
+    let (done_tx, done_rx) = std::sync::mpsc::sync_channel(1);
+    let work: Box<dyn FnOnce() + Send + '_> = Box::new(move || {
+        let _ = done_tx.send(f());
+    });
+    // SAFETY: this call blocks until `work` has run or been dropped (done_rx returns), so what `f`
+    // borrows outlives it.
+    let work: Work = unsafe { std::mem::transmute(work) };
+    tx.lock().unwrap().send(work).ok()?;
+    done_rx.recv().ok()
+}
+
 /// The Vulkan device ncnn would use, or "" when there is none (ncnn then runs on the CPU).
 pub fn device() -> String {
     unsafe {
