@@ -570,16 +570,19 @@ func _drop(at: Vector2) -> void:
 	move(id, t[0], idx)
 
 
-## A place among the column's shown modules as a place in its layout list (hidden ones keep theirs).
+## A place among the column's shown modules as a place in its layout list (hidden ones keep theirs),
+## counted without the module moved: move() takes it out before it puts it back.
 func _layout_index(col: String, shown_at: int) -> int:
-	var shown := column(col).filter(func(x: String) -> bool: return x != _drag.get("id", ""))
-	if shown_at >= shown.size():
-		return layout[col].size()
-	var before: String = shown[shown_at]
-	for i in layout[col].size():
-		if layout[col][i]["id"] == before:
+	var id: String = _drag.get("id", "")
+	var shown := column(col).filter(func(x: String) -> bool: return x != id)
+	var before: String = shown[shown_at] if shown_at < shown.size() else ""
+	var i := 0
+	for e: Dictionary in layout[col]:
+		if e["id"] == before:
 			return i
-	return layout[col].size()
+		if e["id"] != id:
+			i += 1
+	return i
 
 
 func _on_corner(e: InputEvent, id: String) -> void:
