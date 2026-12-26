@@ -26099,6 +26099,7 @@ func _stack_column(ids: Array, x: float, w: float, top: float, h: float, shown: 
 	var want := {}  # what shows a panel whole
 	var least := {}  # what it can be squeezed to (its bar and a little, for those that scroll)
 	var fills := []
+	var layers_floor := 0.0  # the layers' buttons and one row: what they give up to for the navigator
 	var pad := 16.0 * ui_scale
 	for id: String in ids:
 		var f: PanelFrame = panels.frames[id]
@@ -26116,6 +26117,7 @@ func _stack_column(ids: Array, x: float, w: float, top: float, h: float, shown: 
 			if id == "layers":  # its buttons, and a few rows of the list under them (all in its own scroll)
 				var controls: float = layer_panel.get_child(0).get_child(0).get_combined_minimum_size().y
 				least[id] = minf(f.bar_height() + controls + 140.0 * ui_scale, h * 0.6)
+				layers_floor = minf(f.bar_height() + controls + 60.0 * ui_scale, least[id])
 			else:  # the rail's least is what it was last given: not measured, or it never shrinks
 				least[id] = f.bar_height() + 200.0 * ui_scale
 		elif id == "color":
@@ -26132,12 +26134,15 @@ func _stack_column(ids: Array, x: float, w: float, top: float, h: float, shown: 
 	if not shown:
 		return
 	if least.has("navigator") and want["navigator"] > least["navigator"]:
-		# The map and its buttons do not scroll usefully: the navigator keeps what the others leave at their least.
-		var others := 0.0
-		for id: String in ids:
-			if id != "navigator":
-				others += least[id]
-		least["navigator"] = clampf(h - others, least["navigator"], want["navigator"])
+		# The map and its buttons do not scroll usefully: up to a third of the column, the layers' list
+		# giving up rows for it.
+		least["navigator"] = maxf(least["navigator"], minf(want["navigator"], h * 0.33))
+		if least.has("layers") and "layers" in fills:
+			var short := -h
+			for id: String in ids:
+				short += least[id]
+			if short > 0.0:
+				least["layers"] = maxf(least["layers"] - short, layers_floor)
 	var total := 0.0
 	var give := 0.0
 	for id: String in ids:
