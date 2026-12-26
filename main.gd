@@ -28998,6 +28998,7 @@ func _lift_layer_search() -> void:
 	var under := layer_search.get_global_rect().end.y - (get_viewport_rect().size.y - kb - 12.0 * ui_scale)
 	if under > 1.0:
 		frame.position.y -= under
+		frame.size.y += under  # its bottom stays: the field, clipped there, comes into view
 		frame.z_index = 1
 		_lifted_frame = frame
 
