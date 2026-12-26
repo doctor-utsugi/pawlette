@@ -6621,6 +6621,8 @@ func _set_tool(which: Tool) -> void:
 	tool = which
 	_name_tool_options()
 	_show_tool_info.call_deferred()
+	if tool == Tool.RULER:
+		ruler_line = selected  # From line, in the ruler's options, makes a ruler of it
 	if tool != Tool.SELECT and not (tool == Tool.BALLOON and selected is Balloon):
 		_set_selected(null)
 	# The tool's button lit, however the tool was picked (a key too): the
@@ -15436,11 +15438,15 @@ func _pick_polygon_sides() -> void:
 ## CSP's figure tools set to make a ruler: a line a linear ruler, a rectangle or an ellipse a
 ## figure ruler round its box, a curve (of any kind) a curve ruler through points along it.
 ## CSP 4.0's ruler from a vector line: the picked line becomes a straight or a curve ruler.
+var ruler_line: Stroke  # the line picked when the Ruler tool was taken up
+
+
 func _ruler_from_line() -> void:
-	if selected == null or selected.points.size() < 2 or selected is Fill or selected is TextItem or selected is Balloon:
+	var line := selected if selected else ruler_line if ruler_line in current.strokes else null
+	if line == null or line.points.size() < 2 or line is Fill or line is TextItem or line is Balloon:
 		_warn("Pick a line first (Object)")
 		return
-	var pts := selected.points
+	var pts := line.points
 	var straight := true
 	var chord := pts[0].distance_to(pts[-1])
 	for p in pts:
