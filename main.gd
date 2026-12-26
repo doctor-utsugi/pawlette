@@ -12260,7 +12260,9 @@ func _menu_group(section: String, title_text: String, items: Array) -> void:
 			_layout.call_deferred()
 			_menu_command(target), cells, item[2])
 		if b.icon == null and plugins_installed.has(target):
-			b.icon = UiTheme.icon(_plugin_icon(target))
+			b.icon = _plugin_picture(target)
+			if b.icon == null:
+				b.icon = UiTheme.icon(_plugin_icon(target))
 		elif b.icon == null and icons.has(target):
 			b.icon = UiTheme.icon(icons[target])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -12309,6 +12311,25 @@ func _load_plugin_panels() -> void:
 			panels.add_module("plugin_panel:%s/%s" % [m["id"], panel["id"]], str(panel["title"]), body)
 
 
+var _plugin_pictures := {}  # plugin id -> its own icon, small, for the menus (null: it has none)
+
+
+## The plugin's own picture for action `key`, as menus show it, or null.
+func _plugin_picture(key: String) -> Texture2D:
+	var m: Dictionary = plugins_installed.get(key, {}).get("plugin", {})
+	if m.is_empty() or not m.has("icon"):
+		return null
+	if not _plugin_pictures.has(m["id"]):
+		var tex := Plugins.icon_at(str(m["dir"]).path_join(str(m["icon"])))
+		if tex:
+			var side := roundi(20 * ui_scale)
+			var img := tex.get_image()
+			img.resize(side, side, Image.INTERPOLATE_LANCZOS)
+			tex = ImageTexture.create_from_image(img)
+		_plugin_pictures[m["id"]] = tex
+	return _plugin_pictures[m["id"]]
+
+
 func _plugin_icon(key: String) -> String:
 	var icon := str(plugins_installed.get(key, {}).get("action", {}).get("icon", ""))
 	return icon if Plugins.safe_id(icon) and ResourceLoader.exists("res://icons/ui/%s.png" % icon) else "sparkles"
@@ -12342,6 +12363,7 @@ func _fill_plugin_menu() -> void:
 
 ## A plugin installed or deleted: menus and bars built again with what there is.
 func _reload_plugins() -> void:
+	_plugin_pictures.clear()
 	PoseLibrary.forget()
 	PoseHair.forget()
 	AnimLibrary.forget()
@@ -25646,7 +25668,14 @@ func _fill_menu_bar() -> void:
 				popup.add_separator()
 				ids.append("")
 				continue
-			popup.add_item(item[0], ids.size())
+			if String(item[1]).begins_with("plugin:") or item[1] == "manage_plugins":
+				var pic := _plugin_picture(item[1]) if item[1] != "manage_plugins" else null
+				popup.add_icon_item(pic if pic else UiTheme.icon(_plugin_icon(item[1]) if item[1] != "manage_plugins" else "import"), item[0], ids.size())
+				if not pic:
+					popup.set_item_icon_modulate(popup.item_count - 1, UiTheme.TEXT)
+				popup.add_theme_constant_override("icon_max_width", roundi(18 * ui_scale))
+			else:
+				popup.add_item(item[0], ids.size())
 			ids.append(item[1])
 			var chord := settings.chord_for(item[1])
 			if chord != "":
