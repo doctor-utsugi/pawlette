@@ -122,7 +122,7 @@ func _do(c: PackedStringArray) -> void:
 			var back: Variant = main.callv(c[2], JSON.parse_string(c[3]) if c.size() > 3 else [])
 			await _wait(45)
 			_say("called %s %s -> %s" % [id, c[2], var_to_str(back) if not back is Object else str(back)])
-		"ls":  # ls|id|filter: the buttons and fields on screen, with where to tap them in screen px
+		"ls":  # ls|id|filter: the buttons, fields and named controls on screen, their width and where to tap them, in screen px
 			_say("ls %s\n%s" % [id, "\n".join(_on_screen(c[2] if c.size() > 2 else ""))])
 		"has":  # is this button on screen now?
 			_say("has %s %s" % [id, _button(c[2]) != null])
@@ -156,7 +156,7 @@ func _on_screen(filter: String) -> PackedStringArray:
 	var to_screen := get_viewport().get_final_transform()
 	var seen := get_viewport().get_visible_rect()
 	for n in main.get_tree().root.find_children("*", "Control", true, false):
-		if not (n is BaseButton or n is LineEdit or n is Range) or not n.is_visible_in_tree():
+		if not (n is BaseButton or n is LineEdit or n is Range or n.has_meta("ui_name")) or not n.is_visible_in_tree():
 			continue
 		var at: Vector2 = n.get_global_transform_with_canvas() * (n.size / 2.0)
 		if not seen.has_point(at):
@@ -165,7 +165,7 @@ func _on_screen(filter: String) -> PackedStringArray:
 		if filter != "" and filter.to_lower() not in label.to_lower():
 			continue
 		var p: Vector2 = to_screen * at
-		out.append("%s|%d,%d" % [label.replace("\n", " "), p.x, p.y])
+		out.append("%s|%d|%d,%d" % [label.replace("\n", " "), n.size.x * to_screen.get_scale().x, p.x, p.y])
 	return out
 
 
