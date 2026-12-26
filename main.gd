@@ -20983,7 +20983,8 @@ func _move_materials(picked: Array) -> void:
 		_hint("Pick your own pictures to move (3D and brushes stay in their tabs)")
 		return
 	var places: Array = ["images", "patterns"] + Materials.folders()
-	var options := places.map(func(f: String) -> Array: return [f.capitalize(), f, "Mat_move_" + f.replace(" ", "_"), "folder"])
+	var shown := func(f: String) -> String: return f.capitalize() if f in ["images", "patterns"] else f  # a folder by the name it was given
+	var options := places.map(func(f: String) -> Array: return [shown.call(f), f, "Mat_move_" + f.replace(" ", "_"), "folder"])
 	options.append(["Cancel", "cancel", "Mat_move_cancel", "x"])
 	if modal:
 		modal.close()
@@ -20998,8 +20999,8 @@ func _move_materials(picked: Array) -> void:
 			Materials.relocate(it[0], to, it[0]["name"])
 		materials_dock.picked.clear()
 		materials_dock.refresh()
-		_toast("Moved to " + to.capitalize(), "folder-input"))
-	ask.open("Move %d materials to" % movable.size(), "", options, ui_scale, "cancel")
+		_toast("Moved to " + shown.call(to), "folder-input"))
+	ask.open("Move the material to" if movable.size() == 1 else "Move %d materials to" % movable.size(), "", options, ui_scale, "cancel")
 
 
 ## The current layer, or what is selected on it, kept in the library under
