@@ -42,6 +42,7 @@
 - **Timelapse length** and **Smaller timelapse**: keep drawing files small.
 - **GIF plays**: how many times an exported GIF repeats.
 - **Sync** and its folder: see [Sync](#sync).
+- **Updates** (computer): **Stable versions** tells you when a new version is out. **Nightlies too** also offers the build made from the latest changes, at most one a day. A nightly can have faults, so keep copies of your drawings. Back on **Stable versions**, you hear about the next stable one; to leave a nightly sooner, install the stable version from [the releases page](https://github.com/doctor-utsugi/pawlette/releases/latest) yourself.
 - **Key preset** (the default follows Clip Studio Paint), **Keys, pen button and finger taps**, **Phone as remote**, compact **Toolbar** and **Top buttons**: put your frequent commands within reach.
 
 ## Workspaces {#workspaces}

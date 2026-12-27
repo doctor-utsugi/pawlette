@@ -26,7 +26,11 @@ godot --headless --path . --export-release Linux build/pawlette.x86_64
 ```
 
 Windows and macOS are built the same way with the "Windows Desktop" and
-"macOS" export presets; `.github/workflows/desktop.yml` shows each step.
+"macOS" export presets; `.github/workflows/build.yml` shows each step.
+
+A nightly build of `main` is published as a
+[prerelease](https://github.com/doctor-utsugi/pawlette/releases) on the days it
+has something new. Settings > Files > Updates tells you about them.
 
 ## Files
 

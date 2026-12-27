@@ -17,6 +17,7 @@ permissions:
 
 jobs:
   itch:
+    if: ${{ !github.event.release.prerelease }}  # nightlies stay on GitHub
     runs-on: ubuntu-latest
     env:
       BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}

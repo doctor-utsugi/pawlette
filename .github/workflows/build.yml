@@ -1,10 +1,17 @@
-# Builds and packages the desktop app. Run by hand (artifacts) or by a v<version> tag, which also
-# leaves a draft release to publish by hand. Android is not here: it is sold on Google Play.
+# Builds and packages the desktop app, for desktop.yml (stable) and nightly.yml: artifacts named
+# pawlette-*. Android is not here: it is sold on Google Play.
 
 on:
-  workflow_dispatch:
-  push:
-    tags: ["v*"]
+  workflow_call:
+    inputs:
+      ref:
+        description: "Commit to build; the caller's own when empty"
+        type: string
+        default: ""
+      version:
+        description: "Version to build it as; project.godot's when empty"
+        type: string
+        default: ""
 
 env:
   GODOT_VERSION: 4.7.1
@@ -22,6 +29,14 @@ jobs:
           - { arch: arm64, target: aarch64-pc-windows-msvc, ncnn: arm64 }  # cross-compiled on x64
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Version
+        if: inputs.version != ''
+        shell: bash
+        run: |
+          py=$(command -v python || command -v python3)
+          "$py" tools/package/set_version.py "${{ inputs.version }}"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -91,6 +106,14 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Version
+        if: inputs.version != ''
+        shell: bash
+        run: |
+          py=$(command -v python || command -v python3)
+          "$py" tools/package/set_version.py "${{ inputs.version }}"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -160,6 +183,14 @@ jobs:
           - { arch: arm64, runner: ubuntu-22.04-arm }
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Version
+        if: inputs.version != ''
+        shell: bash
+        run: |
+          py=$(command -v python || command -v python3)
+          "$py" tools/package/set_version.py "${{ inputs.version }}"
       - uses: dtolnay/rust-toolchain@stable
       - name: ncnn (the image models on the GPU, through Vulkan)
         run: |
@@ -221,26 +252,3 @@ jobs:
         with:
           name: pawlette-linux-${{ matrix.arch }}
           path: dist/*
-
-  # The tag must say the app's own version. The release stays a draft until published by hand.
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, macos, linux]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          pattern: pawlette-*
-          merge-multiple: true
-      - name: Draft release with checksums
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
-          test "$GITHUB_REF_NAME" = "v$version"
-          (cd dist && sha256sum * > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Pawlette $version" --generate-notes

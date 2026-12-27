@@ -158,7 +158,10 @@ const DEFAULTS := {
 		"onion_step": 0.6,  # each cel further away this much fainter than the one nearer
 		"onion_mode": "color",  # CSP's colour mode: "color" (tinted), "half" (its own colours half tinted) or "mono" (grey)
 	},
-	"updates": {"skipped": ""},  # the version the user asked not to be told about again
+	"updates": {
+		"skipped": "",  # the version the user asked not to be told about again
+		"channel": "stable",  # or "nightly": the builds of main too (update_check.gd)
+	},
 	"files": {
 		"gif_plays": 0,  # CSP's GIF loop count: how many times an exported GIF plays (0: forever)
 		"autosave_delay": 2.0,

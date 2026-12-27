@@ -13811,6 +13811,8 @@ func _on_modal_closed() -> void:
 ## What can change at once does: the rest (interface scale) waits for a restart.
 func _on_setting_changed(section: String, key: String) -> void:
 	match [section, key]:
+		["updates", "channel"]:
+			UpdateCheck.run(self)
 		["canvas", "zoom_min"], ["canvas", "zoom_max"]:
 			CanvasView.MIN_ZOOM = settings.get_value("canvas", "zoom_min")
 			CanvasView.MAX_ZOOM = settings.get_value("canvas", "zoom_max")
