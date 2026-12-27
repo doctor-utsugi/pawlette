@@ -20,8 +20,8 @@ const NOTE_TINTS := ["#fff2a8", "#ffd6e0", "#d4f0dc", "#d6e6ff", "#ead9ff", "#ff
 var id := ""
 var title := ""
 var path := ""
-var items: Array = []  # [{"id", "kind": "picture"|"note"|"palette"|"snapshot", "x", "y", "w", "h", ...}]
-var view := {}  # {"zoom", "x", "y"}: where the board was looked at last
+var items: Array = []  # [{"id", "kind": "picture"|"note"|"palette"|"snapshot", "x", "y", "w", "h", ...}], and "rot" (radians) for one turned about its centre
+var view := {}  # {"zoom", "x", "y", "angle"}: where the board was looked at last
 var images := {}  # "images/<hash>.<ext>" -> PackedByteArray
 var _shown := {}  # the same keys -> Image, decoded once and capped at SHOWN_MAX
 
@@ -190,11 +190,25 @@ static func foot(it: Dictionary) -> float:
 	return 28.0 if it.get("kind", "") == "snapshot" else 0.0
 
 
+## From a thing's own corner (0, 0 to w, h) to the board, turned about its centre.
+static func turned(it: Dictionary) -> Transform2D:
+	var half := Vector2(it["w"], it["h"]) * 0.5
+	var turn := Transform2D(float(it.get("rot", 0.0)), Vector2.ZERO)
+	return Transform2D(turn.x, turn.y, Vector2(it["x"], it["y"]) + half - turn * half)
+
+
+## The upright box a thing takes on the board, `under` more below it.
+static func area(it: Dictionary, under := 0.0) -> Rect2:
+	if float(it.get("rot", 0.0)) == 0.0:
+		return Rect2(it["x"], it["y"], it["w"], it["h"] + under)
+	return turned(it) * Rect2(0.0, 0.0, it["w"], it["h"] + under)
+
+
 func bounds(of: Array = items) -> Rect2:
 	var r := Rect2()
 	var first := true
 	for it: Dictionary in of:
-		var b := Rect2(it["x"], it["y"], it["w"], it["h"] + foot(it))
+		var b := area(it, foot(it))
 		r = b if first else r.merge(b)
 		first = false
 	return r
@@ -205,14 +219,15 @@ func bounds(of: Array = items) -> Rect2:
 static func place(w: float, h: float, among: Array, row := ROW_MIN) -> Vector2:
 	if among.is_empty():
 		return Vector2.ZERO
-	var group := Rect2(among[0]["x"], among[0]["y"], among[0]["w"], among[0]["h"])
-	for it: Dictionary in among:
-		group = group.merge(Rect2(it["x"], it["y"], it["w"], it["h"]))
+	var taken := among.map(func(it: Dictionary) -> Rect2: return area(it))
+	var group: Rect2 = taken[0]
+	for r: Rect2 in taken:
+		group = group.merge(r)
 	var right := group.position.x + maxf(row, group.size.x)
 	var spots: Array[Vector2] = []
-	for it: Dictionary in among:
-		spots.append(Vector2(it["x"] + it["w"] + GAP, it["y"]))
-		spots.append(Vector2(it["x"], it["y"] + it["h"] + GAP))
+	for r: Rect2 in taken:
+		spots.append(Vector2(r.end.x + GAP, r.position.y))
+		spots.append(Vector2(r.position.x, r.end.y + GAP))
 	spots.append(Vector2(group.position.x, group.end.y + GAP))
 	spots.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
 	for s: Vector2 in spots:
@@ -220,8 +235,8 @@ static func place(w: float, h: float, among: Array, row := ROW_MIN) -> Vector2:
 			continue  # past the row's end (a thing wider than the row still starts one)
 		var room := Rect2(s, Vector2(w, h)).grow(GAP * 0.5 - 0.01)
 		var free := true
-		for it: Dictionary in among:
-			if room.intersects(Rect2(it["x"], it["y"], it["w"], it["h"])):
+		for r: Rect2 in taken:
+			if room.intersects(r):
 				free = false
 				break
 		if free:
@@ -236,25 +251,27 @@ func tidy() -> void:
 	var start := bounds().position
 	var order := items.duplicate()
 	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["y"] < b["y"] or (a["y"] == b["y"] and a["x"] < b["x"]))
-	var area := 0.0
+	var whole := 0.0
 	var widest := 0.0
 	for it: Dictionary in items:
-		area += (it["w"] + GAP) * (it["h"] + foot(it) + GAP)
-		widest = maxf(widest, it["w"])
-	var row := maxf(widest, sqrt(area * SHAPE))
+		var b := area(it, foot(it))
+		whole += (b.size.x + GAP) * (b.size.y + GAP)
+		widest = maxf(widest, b.size.x)
+	var row := maxf(widest, sqrt(whole * SHAPE))
 	# Rows in reading order, each as tall as its tallest thing.
 	var x := 0.0
 	var y := 0.0
 	var tallest := 0.0
 	for it: Dictionary in order:
-		if x > 0.0 and x + it["w"] > row:
+		var b := area(it, foot(it))
+		if x > 0.0 and x + b.size.x > row:
 			x = 0.0
 			y += tallest + GAP
 			tallest = 0.0
-		it["x"] = start.x + x
-		it["y"] = start.y + y
-		x += it["w"] + GAP
-		tallest = maxf(tallest, it["h"] + foot(it))
+		it["x"] += start.x + x - b.position.x
+		it["y"] += start.y + y - b.position.y
+		x += b.size.x + GAP
+		tallest = maxf(tallest, b.size.y)
 
 
 ## The `n` main colours of a picture, darkest first (k-means on a small copy).
@@ -313,19 +330,36 @@ func thumbnail() -> Image:
 	out.fill(Color("#ebe8e2"))
 	for it: Dictionary in items:
 		var box := Rect2i(Vector2i(((Vector2(it["x"], it["y"]) - r.position) * k).round()), Vector2i(maxi(1, roundi(it["w"] * k)), maxi(1, roundi(it["h"] * k))))
+		var tile := Image.create(box.size.x, box.size.y, false, Image.FORMAT_RGBA8)
 		match it["kind"]:
 			"picture", "snapshot":
 				var img := shown(it.get("file", ""))
 				if img:
-					var copy := img.duplicate() as Image
-					copy.resize(box.size.x, box.size.y, Image.INTERPOLATE_BILINEAR)
-					out.blend_rect(copy, Rect2i(Vector2i.ZERO, box.size), box.position)
+					tile = img.duplicate() as Image
+					tile.resize(box.size.x, box.size.y, Image.INTERPOLATE_BILINEAR)
 			"note":
-				out.fill_rect(box, Color(it.get("tint", NOTE_TINTS[0])))
+				tile.fill(Color(it.get("tint", NOTE_TINTS[0])))
 			"palette":
 				var cols: Array = it.get("colours", [])
 				for i in cols.size():
-					var x0 := box.position.x + box.size.x * i / cols.size()
-					var x1 := box.position.x + box.size.x * (i + 1) / cols.size()
-					out.fill_rect(Rect2i(x0, box.position.y, maxi(1, x1 - x0), box.size.y), Color(cols[i]))
+					var x0 := box.size.x * i / cols.size()
+					var x1 := box.size.x * (i + 1) / cols.size()
+					tile.fill_rect(Rect2i(x0, 0, maxi(1, x1 - x0), box.size.y), Color(cols[i]))
+		if float(it.get("rot", 0.0)) == 0.0:
+			out.blend_rect(tile, Rect2i(Vector2i.ZERO, box.size), box.position)
+		else:
+			_blend_turned(out, tile, box.position, float(it["rot"]))
 	return out
+
+
+## `tile` with its corner at `at`, turned about its centre.
+static func _blend_turned(out: Image, tile: Image, at: Vector2i, rot: float) -> void:
+	var size := Vector2(tile.get_size())
+	var to_out := turned({"x": at.x, "y": at.y, "w": size.x, "h": size.y, "rot": rot})
+	var back := to_out.affine_inverse()
+	var over := Rect2i(to_out * Rect2(Vector2.ZERO, size)).grow(1).intersection(Rect2i(Vector2i.ZERO, out.get_size()))
+	for y in range(over.position.y, over.end.y):
+		for x in range(over.position.x, over.end.x):
+			var p := back * Vector2(x + 0.5, y + 0.5)
+			if p.x >= 0.0 and p.y >= 0.0 and p.x < size.x and p.y < size.y:
+				out.set_pixel(x, y, out.get_pixel(x, y).blend(tile.get_pixel(int(p.x), int(p.y))))

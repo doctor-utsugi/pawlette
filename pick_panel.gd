@@ -37,7 +37,8 @@ static func ask(from: Node, heading: String, labels: Array, current: int, done: 
 	if panel._dropdown:  # read before the panel covers what was pressed
 		var over: Control = from.get_viewport().gui_get_hovered_control()
 		panel._anchor = over.get_global_rect() if over is BaseButton else Rect2(from.get_viewport().get_mouse_position(), Vector2.ZERO)
-	host.add_child(panel)
+	var window := from.get_window()
+	(host if window == tree.root else window).add_child(panel)
 	var scale: float = host.get("ui_scale") if host.get("ui_scale") != null else 1.0
 	panel._build(labels, current, scale)
 	return panel

@@ -47,6 +47,9 @@ const DEFAULTS := {
 		# icon read as the eraser tool, and it wipes the layer.
 		"command_bar": ["save", "gallery", "moodboard", "export", "select_all", "deselect", "flip_view"],
 		"moodboard_effect": "grow",  # how canvas and moodboard change places: grow (from the button), cards, flip
+		"moodboard_window": false,  # on a desktop the board opens in a window of its own, the canvas staying up
+		"moodboard_rect": [],  # that window's place: x, y, width, height
+		"moodboard_time": 0.2,  # seconds the change takes; 0: at once
 		"moodboard_hold": 0.3,  # seconds: the Moodboard button or key held this long shows the board only while held
 		"menu_quick": ["settings", "shortcuts", "save", "gallery", "export", "adjust_pressure"],  # the top of the menu, six at most
 		"quick_access": ["undo", "redo", "add_layer", "duplicate_layer", "merge_down", "clear_layer", "flip_view", "fill"],

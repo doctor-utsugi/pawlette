@@ -1,9 +1,8 @@
 class_name MoodboardHost
 extends Node
 
-## The moodboard in the canvas's place: shows and hides it with the chosen effect, finds the board
-## the drawing links to, creates its file on the first thing put on it, saves it when it goes
-## quiet, and answers the board's menus. main.gd owns the drawing; this asks it through `main`.
+## The moodboard, in the canvas's place or in a window of its own on a desktop: shows and hides it,
+## finds or creates the drawing's board, saves it when it goes quiet, answers its menus.
 
 const SAVE_IDLE := 2.0
 const SNAPSHOT_MAX := 2048
@@ -14,7 +13,8 @@ var main: Control  # main.gd
 var stage: Control  # in the canvas's place: the board and, while switching, a picture of the canvas
 var view: MoodboardView
 var shot: TextureRect
-var on := false
+var on := false  # in the canvas's place
+var win: Window
 var lone := false  # shown without belonging to the drawing on screen ("Just look", or no drawing open)
 
 var _press_ms := -1
@@ -28,6 +28,8 @@ var _dirty := false
 var _hidden: Array = []  # [node, was visible] put away while the board shows
 var _undo_mark := -1  # the drawing's history length when the board came up
 var _canvas_picture: Image
+var _seen_link := {}  # the drawing's link the window last answered to
+var _for_board := false  # the next material tapped goes to the board in its window
 
 
 func setup(m: Control) -> void:
@@ -64,7 +66,9 @@ func _build() -> void:
 	view.board_menu_requested.connect(board_menu)
 	view.import_menu_requested.connect(import_menu)
 	view.item_menu_requested.connect(item_menu)
+	view.key_pressed.connect(_window_key)
 	view.snapshot_requested.connect(snapshot)
+	view.window_requested.connect(change_place)
 	view.find_requested.connect(find_board)
 	view.start_new_requested.connect(func() -> void:
 		main._set_moodboard_link({})
@@ -117,13 +121,13 @@ func press(action: String, from := Rect2()) -> void:
 	_press_opened = false
 	match action:
 		"moodboard":
-			if on:
+			if showing():
 				hide_board(from)
 			else:
 				_press_opened = true
 				show_board(from)
 		"moodboard_peek":
-			if not on:
+			if not showing():
 				_press_opened = true
 				show_board(from)
 		_:
@@ -134,13 +138,13 @@ func release() -> void:
 	if _press_ms < 0:
 		return
 	var held := (Time.get_ticks_msec() - _press_ms) / 1000.0 >= float(main.settings.get_value("interface", "moodboard_hold"))
-	if _press_opened and on and (held or _press_action == "moodboard_peek"):
+	if _press_opened and showing() and (held or _press_action == "moodboard_peek"):
 		hide_board(_press_from)
 	_press_ms = -1
 
 
 func switch(from := Rect2()) -> void:
-	if on:
+	if showing():
 		hide_board(from)
 	else:
 		show_board(from)
@@ -160,6 +164,13 @@ func show_board(from := Rect2(), animate := true) -> void:
 	_build()
 	if not lone:
 		_show_for_drawing()
+	if can_window() and main.settings.get_value("interface", "moodboard_window"):
+		_open_window()
+		return
+	var came_home := view.get_parent() != stage
+	if came_home:
+		view.reparent(stage, false)
+	view.set_window(can_window(), false)
 	_canvas_picture = _capture()
 	on = true
 	_undo_mark = main.undo_stack.size()
@@ -174,12 +185,17 @@ func show_board(from := Rect2(), animate := true) -> void:
 	if main.compact and main.compact.visible:
 		main.compact.layout(main.size)
 		main._layout()
+	if came_home:
+		view.fit()
 	view.fit_if_new()
 	print("PENMOODBOARD shown items=%d lone=%s" % [view.board.items.size() if view.board else 0, lone])
 	_play(true, from if from.size != Vector2.ZERO or from.position != Vector2.ZERO else _key_spot(), animate)
 
 
 func hide_board(to := Rect2(), animate := true) -> void:
+	if apart():
+		_close_window()
+		return
 	if not on:
 		return
 	on = false
@@ -202,11 +218,164 @@ func hide_board(to := Rect2(), animate := true) -> void:
 	print("PENMOODBOARD hidden")
 
 
-## The board put away at once, saved: the drawing on screen is about to change.
+## The board put away at once, saved: the drawing on screen is about to change. One in its own
+## window stays, and turns to the new drawing's board (_process).
 func leave() -> void:
 	if on:
 		hide_board(Rect2(), false)
 	save()
+
+
+# --- In a window of its own --------------------------------------------------------------------
+
+func can_window() -> bool:
+	return main.desktop and DisplayServer.has_feature(DisplayServer.FEATURE_SUBWINDOWS)
+
+
+func apart() -> bool:
+	return win != null and win.visible
+
+
+func showing() -> bool:
+	return on or apart()
+
+
+## From the canvas's place to its own window, or back; the Moodboard button opens it there from then on.
+func change_place() -> void:
+	var stays: bool = lone or main.no_drawing
+	main.settings.set_value("interface", "moodboard_window", not apart())
+	hide_board(Rect2(), false)
+	lone = stays
+	show_board()
+
+
+func _open_window() -> void:
+	if win == null:
+		win = Window.new()
+		win.visible = false
+		win.force_native = true  # Godot refuses it on a visible window
+		win.transient = true  # over Pawlette's own window, wherever it is put
+		win.close_requested.connect(hide_board)
+		win.size_changed.connect(_fill_window)
+		win.files_dropped.connect(drop)
+		win.focus_exited.connect(func() -> void: PickPanel.close_all(get_tree()))
+		win.window_input.connect(_window_touch)
+		main.add_child(win)
+	var moved := view.get_parent() != win
+	if moved:
+		view.reparent(win, false)
+		view.position = Vector2.ZERO
+		view.scale = Vector2.ONE
+		view.modulate.a = 1.0
+		view.visible = true
+	view.set_window(true, true)
+	if not win.visible:
+		_place_window()
+		win.show()
+	_fill_window()
+	if moved:
+		view.fit()
+	view.fit_if_new()
+	_seen_link = main.moodboard_link.duplicate()
+	print("PENMOODBOARD window items=%d lone=%s" % [view.board.items.size() if view.board else 0, lone])
+
+
+## Where it was last, if that is still on a screen; the middle of Pawlette's screen otherwise.
+func _place_window() -> void:
+	win.min_size = Vector2i(ceili(view.least_width()), roundi(320.0 * main.ui_scale))
+	var last: Array = main.settings.get_value("interface", "moodboard_rect")
+	if last.size() == 4:
+		var r := Rect2i(int(last[0]), int(last[1]), int(last[2]), int(last[3]))
+		for k in DisplayServer.get_screen_count():
+			if DisplayServer.screen_get_usable_rect(k).has_point(r.position + Vector2i(r.size.x / 2, 20)):
+				win.initial_position = Window.WINDOW_INITIAL_POSITION_ABSOLUTE
+				win.position = r.position
+				win.size = r.size
+				return
+	win.initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN
+	win.size = Vector2i((Vector2(900, 640) * main.ui_scale).min(Vector2(DisplayServer.screen_get_usable_rect().size) * 0.8))
+
+
+func _keep_place() -> void:
+	if apart() and win.mode == Window.MODE_WINDOWED:
+		main.settings.set_value("interface", "moodboard_rect", [win.position.x, win.position.y, win.size.x, win.size.y])
+
+
+func _fill_window() -> void:
+	if view.get_parent() == win:
+		view.size = win.size
+		view.set_room(Rect2())
+
+
+func _close_window() -> void:
+	_press_ms = -1
+	_keep_place()
+	if main.modal and win.is_ancestor_of(main.modal):
+		main.modal.close()  # a hidden dialog would hold the whole app
+	view.finish_note()
+	save()
+	win.hide()
+	lone = false
+	_for_board = false
+	print("PENMOODBOARD window closed")
+
+
+## The window follows the drawing on screen, and goes with the desktop layout.
+func _process(_delta: float) -> void:
+	if not apart():
+		return
+	if not can_window():
+		_close_window()
+		return
+	var title := (view.board.title + " - Moodboard") if view.board and view.board.title != "" else "Moodboard"
+	if win.title != title:
+		win.title = title
+	if main.moodboard_link == _seen_link:
+		return
+	_seen_link = main.moodboard_link.duplicate()
+	if view.board and view.board.id == _seen_link.get("id", ""):
+		return  # the board on show was just linked, its file maybe not written yet
+	view.finish_note()
+	save_now()
+	lone = false
+	_show_for_drawing()
+
+
+func _window_touch(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		view.finger(PenSample.DOWN if e.pressed else PenSample.UP, e.index, e.position)
+	elif e is InputEventScreenDrag:
+		view.finger(PenSample.MOVE, e.index, e.position)
+
+
+func _window_key(e: InputEventKey) -> void:
+	if not apart() or e.echo:
+		return
+	view.get_viewport().set_input_as_handled()
+	if not e.pressed:
+		if e.keycode == main._moodboard_key:
+			main._moodboard_key = KEY_NONE
+			release()
+		return
+	if e.keycode == KEY_ESCAPE:
+		if main.modal:
+			main.modal.close()
+		else:
+			hide_board()
+		return
+	if main.modal:
+		return
+	match main._next_bound(e.as_text_keycode()):
+		"undo": view.undo()
+		"redo": view.redo()
+		"paste", "paste_image": paste()
+		"moodboard": press("moodboard")
+		"moodboard_switch": switch()
+
+
+## Whose window the board's menus open in.
+func _by() -> Control:
+	return view if apart() else main
 
 
 func _capture() -> Image:
@@ -230,7 +399,8 @@ func _play(showing: bool, spot: Rect2, animate: bool) -> void:
 	if _canvas_picture:
 		shot.texture = ImageTexture.create_from_image(_canvas_picture)
 	var effect: String = main.settings.get_value("interface", "moodboard_effect")
-	if not animate or not main.settings.get_value("interface", "animations") or shot.texture == null:
+	var seconds := float(main.settings.get_value("interface", "moodboard_time"))
+	if not animate or seconds <= 0.0 or not main.settings.get_value("interface", "animations") or shot.texture == null:
 		shot.visible = false
 		view.visible = showing
 		stage.visible = showing
@@ -242,6 +412,7 @@ func _play(showing: bool, spot: Rect2, animate: bool) -> void:
 	var outgoing: Control = shot if showing else view
 	stage.move_child(incoming, -1)  # the one arriving is drawn over
 	_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_parallel(true)
+	_tween.set_speed_scale(0.4 / seconds)  # the times below are for an effect of 0.4 s
 	match effect:
 		"cards":
 			var dx := size.x * 0.09 * (1.0 if showing else -1.0)
@@ -420,6 +591,7 @@ func _wait() -> void:
 
 ## Everything written before the app goes.
 func save_now() -> void:
+	_keep_place()
 	save()
 	_wait()
 
@@ -465,7 +637,7 @@ func open_path(p: String) -> void:
 	if main.moodboard_link.is_empty() or find(main.moodboard_link) == p:
 		_use(mb)
 		return
-	PickPanel.ask(main, "\"%s\"\nThis drawing has another moodboard." % mb.title, ["Use it for this drawing", "Just look"], -1,
+	PickPanel.ask(_by(), "\"%s\"\nThis drawing has another moodboard." % mb.title, ["Use it for this drawing", "Just look"], -1,
 			func(k: int) -> void:
 				if k == 0:
 					_use(mb)
@@ -523,13 +695,16 @@ func board_menu(_from: Control = null) -> void:
 		if not OS.has_feature("mobile"):
 			labels.append("Show in folder")
 			acts.append("folder")
+	if can_window():
+		labels.append("Back in the canvas's place" if apart() else "In its own window")
+		acts.append("window")
 	if not main.no_drawing:
 		labels.append("Use another for this drawing...")
 		acts.append("another")
 		if not main.moodboard_link.is_empty():
 			labels.append("Unlink from this drawing")
 			acts.append("unlink")
-	PickPanel.ask(main, view.board.title if view.board and view.board.title != "" else "Moodboard", labels, -1,
+	PickPanel.ask(_by(), view.board.title if view.board and view.board.title != "" else "Moodboard", labels, -1,
 			func(k: int) -> void: run(acts[k]), true)
 
 
@@ -544,7 +719,7 @@ func run(act: String) -> void:
 				_build()
 				lone = true
 				view.show_board(null)
-				if not on:
+				if not showing():
 					show_board()
 				return
 			leave()
@@ -552,6 +727,8 @@ func run(act: String) -> void:
 			_build()
 			view.show_board(null)
 			show_board()
+		"window":
+			change_place()
 		"open":
 			_pick_board("Open a moodboard", open_path)
 		"another":
@@ -577,7 +754,7 @@ func run(act: String) -> void:
 func _rename() -> void:
 	var panel := RenamePanel.new()
 	main.modal = panel
-	main.add_child(panel)
+	(win if apart() else main).add_child(panel)
 	panel.closed.connect(main._on_modal_closed)
 	panel.name_chosen.connect(func(title: String) -> void:
 		title = title.strip_edges().validate_filename()
@@ -636,8 +813,9 @@ func import_menu(_from: Control = null) -> void:
 			1: paste()
 			2:
 				main._open_materials()
+				_for_board = apart()
 				main._hint("Tap a picture in the materials to put it on the board")
-	PickPanel.ask(main, "Put on the moodboard", labels, -1, chosen, true)
+	PickPanel.ask(_by(), "Put on the moodboard", labels, -1, chosen, true)
 
 
 func _import_files() -> void:
@@ -662,6 +840,9 @@ func item_menu(item_id: String, _at: Vector2) -> void:
 	if it["kind"] == "note":
 		labels.append_array(["Write...", "Another colour"])
 		acts.append_array(["write", "tint"])
+	if it.has("rot"):
+		labels.append("Set upright")
+		acts.append("upright")
 	labels.append_array(["Bring to front", "Send to back", "Remove from the board"])
 	acts.append_array(["front", "back", "remove"])
 	var title: String = {"picture": "Picture", "snapshot": "Snapshot", "note": "Note", "palette": "Palette"}.get(it["kind"], "")
@@ -674,10 +855,11 @@ func item_menu(item_id: String, _at: Vector2) -> void:
 					view.add_palette(Moodboard.palette_of(img), item_id)
 			"write": view.edit_note(item_id)
 			"tint": view.next_tint(item_id)
+			"upright": view.straighten(item_id)
 			"front": view.to_front(item_id, true)
 			"back": view.to_front(item_id, false)
 			"remove": view.remove(item_id)
-	PickPanel.ask(main, title, labels, -1, chosen, true)
+	PickPanel.ask(_by(), title, labels, -1, chosen, true)
 
 
 # --- Things onto the board ---------------------------------------------------------------------
@@ -721,7 +903,12 @@ func paste() -> void:
 	main._hint("No picture on the clipboard")
 
 
+func takes_material() -> bool:
+	return on or (apart() and _for_board)
+
+
 func add_material(entry: Dictionary) -> bool:
+	_for_board = false
 	var img: Image = Materials.image(entry)
 	if img == null or img.is_empty():
 		main._hint("Only pictures go on the moodboard")
@@ -759,6 +946,7 @@ func _put_in_drawing(item_id: String) -> void:
 	if err != OK:
 		return
 	img.convert(Image.FORMAT_RGBA8)
-	hide_board(Rect2(), false)
+	if on:
+		hide_board(Rect2(), false)
 	main._image_layer_from_image(img, "Moodboard picture" if it["kind"] == "picture" else "Snapshot")
 	main._toast("Put in the drawing as an image layer", "image-plus")

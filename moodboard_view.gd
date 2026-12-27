@@ -12,10 +12,14 @@ signal board_menu_requested(from: Control)
 signal import_menu_requested(from: Control)
 signal item_menu_requested(item_id: String, at: Vector2)
 signal snapshot_requested
+signal key_pressed(e: InputEventKey)  # one nothing on the board took
+signal window_requested  # into a window of its own, or back
 signal find_requested
 signal start_new_requested
 
 const HANDLE := 14.0  # the corner handle's side, dp
+const KNOB := 26.0  # how far over a picked thing its turning knob is, dp
+const SNAP := deg_to_rad(4.0)  # a turn left this close to upright is set upright, as the page's
 const HOLD_MENU := 0.5  # a still press this long opens the item's menu
 const MIN_SIDE := 40.0  # the smallest a thing gets, in board units
 const MIN_ZOOM := 0.05
@@ -25,6 +29,8 @@ const UNDO_STEPS := 100
 var board: Moodboard
 var ui_scale := 1.0
 var zoom := 1.0
+var angle := 0.0  # radians
+var lock_turn := false  # two fingers do not turn the board (the page's own lock)
 var offset := Vector2.ZERO  # where the board's origin is on screen
 var picked := ""  # the picked item's id
 var picking := false  # Pick colour on: a tap takes a colour instead of moving
@@ -41,6 +47,7 @@ var _bar: PanelContainer
 var _name: Button
 var _status: Label
 var _pick_btn: Button
+var _window_btn: Button
 var _note_edit: TextEdit
 var _editing := ""
 var _texts: Array[Label] = []  # words on the board, drawn at screen size so zoom never blurs them
@@ -48,7 +55,7 @@ var _lifted_from: Variant = null  # the board's offset before a note was lifted 
 
 var _undo: Array = []
 var _redo: Array = []
-var _drag := ""  # "", "move", "size", "pan"
+var _drag := ""  # "", "move", "size", "turn", "pan"
 var _drag_from := Vector2.ZERO
 var _drag_start := {}  # the dragged item's box when the drag began
 var _drag_moved := false
@@ -57,6 +64,9 @@ var _press_item := ""
 var _hold := 0.0
 var _touches := {}  # finger id -> point, for two-finger moves
 var _pinch_from := {}
+var _pinch_item := ""  # the thing two fingers turn; "" when it is the board
+var _picked_before := ""  # what was picked before the press going on
+var _pressed := false
 
 
 func build(scale: float) -> void:
@@ -182,6 +192,9 @@ func _make_bar() -> PanelContainer:
 	_pick_btn = _bar_button(row, "Pick colour", "pipette", "Mb_pick", "A tap on a picture takes its colour")
 	_pick_btn.toggle_mode = true
 	_pick_btn.toggled.connect(func(on: bool) -> void: picking = on)
+	_window_btn = _bar_button(row, "", "picture-in-picture-2", "Mb_window", "")
+	_window_btn.pressed.connect(func() -> void: window_requested.emit())
+	_window_btn.visible = false
 	return bar
 
 
@@ -202,6 +215,19 @@ func _bar_button(row: HBoxContainer, text: String, icon_name: String, ui_name: S
 func set_room(r: Rect2) -> void:
 	room = r
 	_place_fixed()
+
+
+## Whether the board can have a window of its own, and is in it.
+func set_window(possible: bool, apart: bool) -> void:
+	_window_btn.visible = possible
+	_window_btn.text = "Dock" if apart else "Own window"
+	_window_btn.tooltip_text = "Back in the canvas's place" if apart else "In a window of its own, beside the canvas"
+	_place_fixed.call_deferred()
+
+
+## The narrowest the board can be with its bar whole.
+func least_width() -> float:
+	return _bar.get_combined_minimum_size().x + 28.0 * ui_scale
 
 
 func _room() -> Rect2:
@@ -231,7 +257,7 @@ func fit_if_new() -> void:
 
 ## Shows `mb` (null: the empty board of a drawing that has none yet).
 func show_board(mb: Moodboard) -> void:
-	_end_note_edit()  # on the board it was typed on, before that board goes
+	finish_note()  # on the board it was typed on, before that board goes
 	board = mb
 	missing = false
 	picked = ""
@@ -241,9 +267,10 @@ func show_board(mb: Moodboard) -> void:
 	if board and board.view.has("zoom"):
 		zoom = clampf(float(board.view["zoom"]), MIN_ZOOM, MAX_ZOOM)
 		offset = Vector2(float(board.view.get("x", 0.0)), float(board.view.get("y", 0.0)))
+		angle = float(board.view.get("angle", 0.0))
 		_apply_view()
-	else:
-		fit()
+	elif is_visible_in_tree():
+		fit()  # not on screen yet: fit_if_new, once it has its size
 
 
 func show_missing(name: String) -> void:
@@ -261,6 +288,7 @@ func set_status(text: String) -> void:
 
 ## Everything in view, with a margin; the board's corner at the middle when it is empty.
 func fit() -> void:
+	angle = 0.0
 	if board == null or board.items.is_empty():
 		zoom = 1.0
 		offset = _room().get_center()
@@ -279,9 +307,10 @@ func fit() -> void:
 
 func _apply_view() -> void:
 	_space.position = offset
+	_space.rotation = angle
 	_space.scale = Vector2(zoom, zoom)
 	if board:
-		board.view = {"zoom": zoom, "x": offset.x, "y": offset.y}
+		board.view = {"zoom": zoom, "x": offset.x, "y": offset.y, "angle": angle}
 	for t: Label in _texts:
 		if is_instance_valid(t):
 			_sharpen(t)
@@ -307,11 +336,20 @@ func _sharpen(label: Label) -> void:
 
 
 func to_board(p: Vector2) -> Vector2:
-	return (p - offset) / zoom
+	return _on_screen().affine_inverse() * p
 
 
 func to_screen(b: Vector2) -> Vector2:
-	return offset + b * zoom
+	return _on_screen() * b
+
+
+func _on_screen() -> Transform2D:
+	return Transform2D(angle, Vector2(zoom, zoom), 0.0, offset)
+
+
+## Where screen point `p` is on a thing, from its own corner.
+func _on_item(it: Dictionary, p: Vector2) -> Vector2:
+	return (_on_screen() * Moodboard.turned(it)).affine_inverse() * p
 
 
 func _draw() -> void:
@@ -322,14 +360,17 @@ func _draw() -> void:
 		step *= 2.0
 	var dot := Color(UiTheme.EDGE, 0.9)
 	var r := maxf(1.0, 1.1 * ui_scale)
-	var start := Vector2(fposmod(offset.x, step), fposmod(offset.y, step))
-	var y := start.y
-	while y < size.y:
-		var x := start.x
-		while x < size.x:
+	var turn := Transform2D(angle, offset)
+	var seen := turn.affine_inverse() * Rect2(Vector2.ZERO, size)
+	draw_set_transform_matrix(turn)
+	var y := ceilf(seen.position.y / step) * step
+	while y < seen.end.y:
+		var x := ceilf(seen.position.x / step) * step
+		while x < seen.end.x:
 			draw_rect(Rect2(Vector2(x, y) - Vector2(r, r) * 0.5, Vector2(r, r)), dot)
 			x += step
 		y += step
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 func _rebuild() -> void:
@@ -412,8 +453,7 @@ func _add_node(it: Dictionary) -> void:
 		_:
 			return
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	node.position = Vector2(it["x"], it["y"])
-	node.size = Vector2(it["w"], it["h"])
+	_put(node, it)
 	_space.add_child(node)
 	_nodes[it["id"]] = node
 
@@ -422,12 +462,18 @@ static func _tz() -> int:
 	return int(Time.get_time_zone_from_system().get("bias", 0)) * 60
 
 
+func _put(node: Control, it: Dictionary) -> void:
+	node.position = Vector2(it["x"], it["y"])
+	node.size = Vector2(it["w"], it["h"])
+	node.pivot_offset = node.size * 0.5
+	node.rotation = float(it.get("rot", 0.0))
+
+
 func _place_node(it: Dictionary) -> void:
 	var node: Control = _nodes.get(it["id"])
 	if node == null:
 		return
-	node.position = Vector2(it["x"], it["y"])
-	node.size = Vector2(it["w"], it["h"])
+	_put(node, it)
 	if it["kind"] == "note" and node.get_child_count() > 0:
 		var words: Label = node.get_child(0)
 		words.set_meta("box", Vector2(it["w"] - 28, it["h"] - 24))
@@ -442,12 +488,17 @@ func _draw_marks() -> void:
 	var it := board.item(picked)
 	if it.is_empty():
 		return
-	var r := Rect2(to_screen(Vector2(it["x"], it["y"])), Vector2(it["w"], it["h"]) * zoom)
+	var r := Rect2(Vector2.ZERO, Vector2(it["w"], it["h"]) * zoom)
+	_marks.draw_set_transform(to_screen(Moodboard.turned(it).origin), angle + float(it.get("rot", 0.0)))
 	_marks.draw_rect(r.grow(2.0 * ui_scale), UiTheme.ACCENT, false, 2.0 * ui_scale)
 	var h := HANDLE * ui_scale
-	var c := r.end
-	_marks.draw_circle(c, h * 0.5, Color.WHITE)
-	_marks.draw_arc(c, h * 0.5, 0, TAU, 24, UiTheme.ACCENT, 2.0 * ui_scale)
+	var top := Vector2(r.size.x * 0.5, 0.0)
+	var knob := top - Vector2(0.0, KNOB * ui_scale)
+	_marks.draw_line(top, knob, UiTheme.ACCENT, 2.0 * ui_scale)
+	for c: Vector2 in [r.end, knob]:
+		_marks.draw_circle(c, h * 0.5, Color.WHITE)
+		_marks.draw_arc(c, h * 0.5, 0, TAU, 24, UiTheme.ACCENT, 2.0 * ui_scale)
+	_marks.draw_set_transform(Vector2.ZERO)
 
 
 # --- Input ------------------------------------------------------------------------------------
@@ -455,22 +506,27 @@ func _draw_marks() -> void:
 func _item_at(p: Vector2) -> String:
 	if board == null:
 		return ""
-	var b := to_board(p)
 	for i in range(board.items.size() - 1, -1, -1):
 		var it: Dictionary = board.items[i]
-		if Rect2(it["x"], it["y"], it["w"], it["h"]).has_point(b):
+		if Rect2(0.0, 0.0, it["w"], it["h"]).has_point(_on_item(it, p)):
 			return it["id"]
 	return ""
 
 
-func _on_handle(p: Vector2) -> bool:
-	if board == null or picked == "":
-		return false
-	var it := board.item(picked)
+## The picked thing's handle under `p`: "size" at its corner, "turn" over it, or "".
+func _handle_at(p: Vector2) -> String:
+	var it := board.item(picked) if board and picked != "" else {}
 	if it.is_empty():
-		return false
-	var c := to_screen(Vector2(it["x"] + it["w"], it["y"] + it["h"]))
-	return p.distance_to(c) <= HANDLE * ui_scale
+		return ""
+	var on := _on_item(it, p) * zoom
+	var reach := HANDLE * ui_scale
+	if on.distance_to(Vector2(it["w"], it["h"]) * zoom) <= reach:
+		return "size"
+	return "turn" if on.distance_to(Vector2(it["w"] * zoom * 0.5, -KNOB * ui_scale)) <= reach else ""
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	key_pressed.emit(e)
 
 
 func _gui_input(e: InputEvent) -> void:
@@ -507,8 +563,12 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 		return
 	if e.button_index != MOUSE_BUTTON_LEFT:
 		return
+	if e.pressed and _touches.size() >= 2:
+		return  # a finger's press come late, its gesture already going
+	_pressed = e.pressed
 	if e.pressed:
-		_end_note_edit()
+		finish_note()
+		_picked_before = picked
 		_press_at = e.position
 		_drag_from = e.position
 		_drag_moved = false
@@ -522,8 +582,9 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 				colour_picked.emit(c)
 			_drag = ""
 			return
-		if _on_handle(e.position):
-			_begin_item_drag(picked, "size")
+		var handle := _handle_at(e.position)
+		if handle != "":
+			_begin_item_drag(picked, handle)
 			return
 		var hit := _item_at(e.position)
 		_press_item = hit
@@ -540,8 +601,10 @@ func _mouse_button(e: InputEventMouseButton) -> void:
 		var was := _drag
 		_drag = ""
 		_hold = -1.0
-		if was in ["move", "size"]:
+		if was in ["move", "size", "turn"]:
 			if _drag_moved:
+				if was == "turn":
+					_settle_item(board.item(picked))
 				_changed()
 			else:
 				_undo.pop_back()  # a tap: nothing changed
@@ -568,19 +631,30 @@ func _mouse_motion(e: InputEventMouseMotion) -> void:
 			_apply_view()
 		"move":
 			var it := board.item(picked)
-			it["x"] = _drag_start["x"] + d.x / zoom
-			it["y"] = _drag_start["y"] + d.y / zoom
+			d = d.rotated(-angle) / zoom
+			it["x"] = _drag_start["x"] + d.x
+			it["y"] = _drag_start["y"] + d.y
 			_place_node(it)
 			_marks.queue_redraw()
 		"size":
 			var it := board.item(picked)
-			var w := maxf(MIN_SIDE, _drag_start["w"] + d.x / zoom)
+			d = d.rotated(-angle - float(it.get("rot", 0.0))) / zoom
+			var w := maxf(MIN_SIDE, _drag_start["w"] + d.x)
 			if it["kind"] in ["picture", "snapshot"]:
 				it["w"] = w
 				it["h"] = w * _drag_start["h"] / _drag_start["w"]
 			else:
 				it["w"] = w
-				it["h"] = maxf(MIN_SIDE * 0.5, _drag_start["h"] + d.y / zoom)
+				it["h"] = maxf(MIN_SIDE * 0.5, _drag_start["h"] + d.y)
+			var slid := Moodboard.turned(_drag_start).origin - Moodboard.turned(it).origin  # its own corner stays put
+			it["x"] += slid.x
+			it["y"] += slid.y
+			_place_node(it)
+			_marks.queue_redraw()
+		"turn":
+			var it := board.item(picked)
+			var centre := to_screen(Vector2(_drag_start["x"] + _drag_start["w"] * 0.5, _drag_start["y"] + _drag_start["h"] * 0.5))
+			it["rot"] = wrapf(float(_drag_start.get("rot", 0.0)) + (e.position - centre).angle() - (_drag_from - centre).angle(), -PI, PI)
 			_place_node(it)
 			_marks.queue_redraw()
 
@@ -607,21 +681,24 @@ func _tap_item(item_id: String, at: Vector2) -> void:
 		var cols: Array = it.get("colours", [])
 		if cols.is_empty():
 			return
-		var k := clampi(int((to_board(at).x - it["x"]) / it["w"] * cols.size()), 0, cols.size() - 1)
+		var k := clampi(int(_on_item(it, at).x / it["w"] * cols.size()), 0, cols.size() - 1)
 		colour_picked.emit(Color(cols[k]))
 
 
-## Two fingers from Android's own channel (Godot sends no drags during a pinch there): they move
-## and zoom the board. One finger is left to the mouse events Godot makes of it.
+## Two fingers move, zoom and turn the board, or the thing already picked when they come down over
+## it. From Android's own channel (Godot sends no drags during a pinch); one finger is Godot's mouse.
 func finger(kind: int, id: int, p: Vector2) -> void:
+	p -= global_position
 	match kind:
 		PenSample.DOWN:
 			_touches[id] = p
 			if _touches.size() == 2:
-				if _drag in ["move", "size"]:
+				if _drag in ["move", "size", "turn"]:
 					_undo_gesture()
 				_drag = ""
+				_hold = -1.0
 				_pinch_from = _touches.duplicate()
+				_begin_pinch()
 		PenSample.MOVE:
 			if not _touches.has(id):
 				return
@@ -637,15 +714,98 @@ func finger(kind: int, id: int, p: Vector2) -> void:
 				var mid0 := (a0 + b0) * 0.5
 				var mid1 := (a1 + b1) * 0.5
 				var f := a1.distance_to(b1) / maxf(1.0, a0.distance_to(b0))
+				# The turn fades in as the fingers part, as the page's: close together their angle jitters.
+				var apart := minf(a0.distance_to(b0), a1.distance_to(b1)) / ui_scale
+				var turn := wrapf((b1 - a1).angle() - (b0 - a0).angle(), -PI, PI) * smoothstep(40.0, 70.0, apart)
+				_pinch_from = _touches.duplicate()
+				if _pinch_item != "":
+					_pinch_thing(to_board(mid0), to_board(mid1), f, turn)
+					return
 				var anchor := to_board(mid0)
 				zoom = clampf(zoom * f, MIN_ZOOM, MAX_ZOOM)
-				offset = mid1 - anchor * zoom
-				_pinch_from = _touches.duplicate()
-				_apply_view()
+				if not lock_turn:
+					angle = wrapf(angle + turn, -PI, PI)
+				_pin(anchor, mid1)
 		_:
+			var ended := _pinch_from.has(id)
+			var middle := Vector2.ZERO
+			for at: Vector2 in _pinch_from.values():
+				middle += at / _pinch_from.size()
 			_touches.erase(id)
-			if _touches.size() < 2:
+			if ended:
 				_pinch_from.clear()
+				_end_pinch(middle)
+
+
+## Two fingers are down: over the thing picked before them they turn it, anywhere else the board,
+## which leaves picked what was (the first finger's press picked what it landed on).
+func _begin_pinch() -> void:
+	_pinch_item = ""
+	if board == null:
+		return
+	var was := _picked_before if _pressed else picked
+	var it := board.item(was) if was != "" else {}
+	_pick(was if not it.is_empty() else "")
+	if it.is_empty() or picking:
+		return
+	var middle := Vector2.ZERO
+	for at: Vector2 in _pinch_from.values():
+		middle += at / _pinch_from.size()
+	if Rect2(0.0, 0.0, it["w"], it["h"]).grow(20.0 * ui_scale / zoom).has_point(_on_item(it, middle)):
+		_pinch_item = was
+		_push_undo()
+
+
+## The picked thing follows two fingers: from `m0` to `m1` on the board, `f` times as big, turned.
+func _pinch_thing(m0: Vector2, m1: Vector2, f: float, turn: float) -> void:
+	var it := board.item(_pinch_item)
+	if it.is_empty():
+		return
+	var old := Vector2(it["w"], it["h"])
+	f = maxf(f, minf(1.0, MIN_SIDE / minf(old.x, old.y)))
+	var centre := m1 + (Vector2(it["x"], it["y"]) + old * 0.5 - m0).rotated(turn) * f
+	it["w"] = old.x * f
+	it["h"] = old.y * f
+	it["x"] = centre.x - it["w"] * 0.5
+	it["y"] = centre.y - it["h"] * 0.5
+	it["rot"] = wrapf(float(it.get("rot", 0.0)) + turn, -PI, PI)
+	_place_node(it)
+	_marks.queue_redraw()
+
+
+func _end_pinch(middle: Vector2) -> void:
+	if _pinch_item != "":
+		_settle_item(board.item(_pinch_item))
+		_pinch_item = ""
+		_changed()
+	elif angle != 0.0 and absf(angle) < SNAP:
+		var anchor := to_board(middle)
+		angle = 0.0
+		_pin(anchor, middle)
+
+
+## A thing left almost upright, or almost on its side, is set so.
+func _settle_item(it: Dictionary) -> void:
+	var rot := float(it.get("rot", 0.0))
+	var square := snappedf(rot, PI * 0.5)
+	if absf(rot - square) < SNAP:
+		rot = wrapf(square, -PI, PI)
+	if is_zero_approx(rot):
+		it.erase("rot")
+	elif not it.is_empty():
+		it["rot"] = rot
+
+
+func straighten(item_id: String) -> void:
+	_push_undo()
+	board.item(item_id).erase("rot")
+	_changed()
+
+
+## The view moved so board point `anchor` shows at screen point `p`.
+func _pin(anchor: Vector2, p: Vector2) -> void:
+	offset = p - (anchor * zoom).rotated(angle)
+	_apply_view()
 
 
 func _undo_gesture() -> void:
@@ -658,8 +818,7 @@ func _undo_gesture() -> void:
 func _zoom_at(p: Vector2, f: float) -> void:
 	var anchor := to_board(p)
 	zoom = clampf(zoom * f, MIN_ZOOM, MAX_ZOOM)
-	offset = p - anchor * zoom
-	_apply_view()
+	_pin(anchor, p)
 
 
 func _pick(item_id: String) -> void:
@@ -673,7 +832,7 @@ func colour_at(p: Vector2) -> Variant:
 	if hit == "":
 		return null
 	var it := board.item(hit)
-	var q := (to_board(p) - Vector2(it["x"], it["y"])) / Vector2(it["w"], it["h"])
+	var q := _on_item(it, p) / Vector2(it["w"], it["h"])
 	match it["kind"]:
 		"picture", "snapshot":
 			var img := board.shown(it.get("file", ""))
@@ -698,7 +857,7 @@ func _begin_note_edit(item_id: String) -> void:
 	if _note_edit == null:
 		_note_edit = TextEdit.new()
 		_note_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-		_note_edit.focus_exited.connect(_end_note_edit)
+		_note_edit.focus_exited.connect(finish_note)
 		add_child(_note_edit)
 	_editing = item_id
 	_note_edit.text = str(it.get("text", ""))
@@ -724,9 +883,9 @@ func _place_note_edit() -> void:
 	var it := board.item(_editing)
 	if it.is_empty():
 		return
-	var r := Rect2(to_screen(Vector2(it["x"], it["y"])), Vector2(it["w"], it["h"]) * zoom)
-	_note_edit.position = r.position
-	_note_edit.size = Vector2(maxf(r.size.x, 160 * ui_scale), maxf(r.size.y, 110 * ui_scale))
+	_note_edit.position = to_screen(Moodboard.turned(it).origin)
+	_note_edit.rotation = angle + float(it.get("rot", 0.0))
+	_note_edit.size = Vector2(maxf(it["w"] * zoom, 160 * ui_scale), maxf(it["h"] * zoom, 110 * ui_scale))
 
 
 ## A note typed in on a tablet: the board slid up until the note clears the on-screen keyboard,
@@ -738,8 +897,9 @@ func _lift_note() -> void:
 	if kb <= 0.0:
 		_drop_note()
 		return
-	var under := _note_edit.get_global_rect().end.y - (get_viewport_rect().size.y - kb - 12.0 * ui_scale)
-	var room := _note_edit.get_global_rect().position.y - get_global_rect().position.y - 12.0 * ui_scale
+	var box := _note_edit.get_global_transform() * Rect2(Vector2.ZERO, _note_edit.size)
+	var under := box.end.y - (get_viewport_rect().size.y - kb - 12.0 * ui_scale)
+	var room := box.position.y - get_global_rect().position.y - 12.0 * ui_scale
 	under = minf(under, room)  # a tall note keeps its top line in view
 	if under > 1.0:
 		if _lifted_from == null:
@@ -759,7 +919,7 @@ func _drop_note() -> void:
 		_place_note_edit()
 
 
-func _end_note_edit() -> void:
+func finish_note() -> void:
 	if _note_edit == null or not _note_edit.visible:
 		return
 	_drop_note()
@@ -826,7 +986,7 @@ func can_redo() -> bool:
 
 
 func undo() -> bool:
-	_end_note_edit()
+	finish_note()
 	if board == null or _undo.is_empty():
 		return false
 	_redo.append(board.items.duplicate(true))
@@ -851,8 +1011,7 @@ func redo() -> bool:
 func _keep_in_view() -> void:
 	if board == null or board.items.is_empty():
 		return
-	var b := board.bounds()
-	var shown := Rect2(to_screen(b.position), b.size * zoom)
+	var shown := _on_screen() * board.bounds()
 	var free := _room()
 	if _bar:
 		free.size.y -= _bar.size.y
@@ -926,10 +1085,11 @@ func add_palette(colours: PackedColorArray, near := "") -> void:
 	if near != "":
 		var by := mb.item(near)
 		if not by.is_empty():
-			var below := Rect2(by["x"], by["y"] + by["h"] + Moodboard.GAP, it["w"], it["h"])
+			var over := Moodboard.area(by)
+			var below := Rect2(over.position.x, over.end.y + Moodboard.GAP, it["w"], it["h"])
 			var free := true
 			for other: Dictionary in mb.items:
-				if other["id"] != it["id"] and below.grow(Moodboard.GAP * 0.5 - 0.01).intersects(Rect2(other["x"], other["y"], other["w"], other["h"])):
+				if other["id"] != it["id"] and below.grow(Moodboard.GAP * 0.5 - 0.01).intersects(Moodboard.area(other)):
 					free = false
 					break
 			if free:
@@ -977,6 +1137,6 @@ func _show_item(item_id: String) -> void:
 	if board.items.size() == 1:
 		fit()
 		return
-	var r := Rect2(to_screen(Vector2(it["x"], it["y"])), Vector2(it["w"], it["h"]) * zoom)
+	var r := _on_screen() * Moodboard.area(it)
 	if not _room().encloses(r):
 		fit()  # everything in view again, the new one with it

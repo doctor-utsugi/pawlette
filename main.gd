@@ -351,7 +351,7 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"add_layer": "New layer", "delete": "Delete selection", "export": "Export...", "submit_loader": "Submit as Pawlette loader...",
 	"copy": "Copy", "cut": "Cut", "paste": "Paste", "paste_here": "Paste to shown position", "copy_svg": "Copy vectors as SVG", "import_svg": "Import SVG as vector lines", "align_left": "Align left", "align_hcentre": "Align centres across", "align_right": "Align right", "align_top": "Align tops", "align_vcentre": "Align middles", "align_bottom": "Align bottoms", "spread_h": "Distribute across", "spread_v": "Distribute up and down", "paste_image": "Paste a picture from the system clipboard", "duplicate": "Duplicate", "shape": "Shape tool",
 	"history": "Undo history", "new_page": "New page", "revert": "Revert to the drawing as it was opened", "revert_saved": "Back to the last save: the changes since go", "save_duplicate": "Save a duplicate beside the drawing", "save_in": "Save in... (a name and a gallery place)", "save_as": "Save as... (a name and a folder)", "new_from_clipboard": "New drawing from the clipboard's picture", "gallery": "Gallery", "open_file": "Open file...",
-	"moodboard": "Moodboard (tap: switch, hold: show while held)", "moodboard_switch": "Moodboard: switch", "moodboard_peek": "Moodboard: show while held",
+	"moodboard": "Moodboard", "moodboard_switch": "Moodboard: switch", "moodboard_peek": "Moodboard: show while held",
 	"moodboard_new": "Moodboard: new", "moodboard_open": "Moodboard: open...", "moodboard_use_another": "Moodboard: use another for this drawing...", "moodboard_unlink": "Moodboard: unlink from this drawing",
 	"next_page": "Next page", "prev_page": "Previous page", "pages": "Pages",
 	"settings": "Settings", "shortcuts": "Keys and shortcuts", "menu_quick_edit": "Edit the quick buttons at the top of the menu",
@@ -4663,7 +4663,8 @@ func _on_finger(kind: int, id: int, p: Vector2, size := 0.0) -> void:
 		_pose_finger(kind, id, p)
 		return
 	if moodboard and moodboard.on:
-		moodboard.view.finger(kind, id, p)  # two fingers move and zoom the board; one is Godot's mouse
+		moodboard.view.lock_turn = view.lock_turn
+		moodboard.view.finger(kind, id, p)  # two fingers move, zoom and turn the board; one is Godot's mouse
 		return
 	# A resting hand never moves the page: a palm-sized contact, or a touch
 	# that lands while the pen is drawing or just after, is set aside until it
@@ -20841,7 +20842,7 @@ var recent_materials: Array = []  # CSP 5.0's recently used materials: [entry, c
 
 
 func _use_material(entry: Dictionary, category: String, at := Vector2.INF) -> void:
-	if moodboard and moodboard.on:
+	if moodboard and moodboard.takes_material():
 		moodboard.add_material(entry)  # a picture onto the board; nothing else changes the hidden page
 		return
 	recent_materials = recent_materials.filter(func(r: Array) -> bool: return not (r[0]["name"] == entry["name"] and r[0]["path"] == entry["path"]))

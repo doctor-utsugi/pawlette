@@ -145,7 +145,8 @@ func _fill_interface() -> void:
 	box = _card("Interface", "Moodboard")
 	_choice(box, "Switch effect", "interface", "moodboard_effect", ["grow", "cards", "flip"],
 			["Grows from the button", "Cards crossing", "Flip over"], "How the canvas and the moodboard change places")
-	_hold_row(box)
+	_seconds_row(box, "Switch time", "moodboard_time", 0.0, 0.6, "Instant")
+	_seconds_row(box, "Hold to peek", "moodboard_hold", 0.15, 1.0)
 	_panels_card(_card("Interface", "Panels"))
 	_page_action(_card("Interface", "Presets"), "Interface presets", "Interface presets", _presets_page,
 			"Back to the defaults, ready-made layouts, yours saved and loaded")
@@ -618,22 +619,22 @@ func _scale_row(box: VBoxContainer, label := "Interface scale", key := "ui_scale
 	_line(box, holder)
 
 
-## How long the Moodboard button or key is held before the board shows only while held.
-func _hold_row(box: VBoxContainer) -> void:
+## A time on a slider, from `least` to `most` seconds; `none` is what 0 reads as.
+func _seconds_row(box: VBoxContainer, label: String, key: String, least: float, most: float, none := "") -> void:
 	var slider := ValueSlider.new()
-	slider.label = "Hold to peek"
+	slider.label = label
 	slider.linear = true
 	slider.in_scroll = true
-	slider.min_value = 0.15
-	slider.max_value = 1.0
+	slider.min_value = least
+	slider.max_value = most
 	slider.snap_of = func(v: float) -> float: return snappedf(v, 0.05)
-	slider.shown = func(v: float) -> String: return "%.2f s" % v
-	slider.default_value = 0.3
-	slider.set_value_quietly(float(settings.get_value("interface", "moodboard_hold")))
+	slider.shown = func(v: float) -> String: return none if none != "" and v <= 0.0 else "%.2f s" % v
+	slider.default_value = Settings.DEFAULTS["interface"][key]
+	slider.set_value_quietly(float(settings.get_value("interface", key)))
 	slider.custom_minimum_size.y = 40 * ui_scale
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.set_meta("ui_name", "Set_moodboard_hold")
-	slider.released.connect(func(v: float) -> void: settings.set_value("interface", "moodboard_hold", v))
+	slider.set_meta("ui_name", "Set_" + key)
+	slider.released.connect(func(v: float) -> void: settings.set_value("interface", key, v))
 	var holder := HBoxContainer.new()
 	holder.add_child(slider)
 	_line(box, holder)

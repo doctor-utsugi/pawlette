@@ -484,6 +484,8 @@ static func keep_clear(panel: Control, point: Vector2, margin: float) -> void:
 
 
 static func place(root: Control, panel: Control, how := "sheet") -> void:
+	if how == "sheet" and root.get_window() != root.get_tree().root:
+		how = "dialog"  # the docks a sheet lines up with are in the main window
 	if how in ["dialog", "question"]:
 		# A question to answer before going on: centred on the window at its
 		# own size, the rest dimmed behind it (not docked beside the page).
