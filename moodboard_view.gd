@@ -43,6 +43,8 @@ var _status: Label
 var _pick_btn: Button
 var _note_edit: TextEdit
 var _editing := ""
+var _texts: Array[Label] = []  # words on the board, drawn at screen size so zoom never blurs them
+var _lifted_from: Variant = null  # the board's offset before a note was lifted over the keyboard
 
 var _undo: Array = []
 var _redo: Array = []
@@ -229,12 +231,12 @@ func fit_if_new() -> void:
 
 ## Shows `mb` (null: the empty board of a drawing that has none yet).
 func show_board(mb: Moodboard) -> void:
+	_end_note_edit()  # on the board it was typed on, before that board goes
 	board = mb
 	missing = false
 	picked = ""
 	_undo.clear()
 	_redo.clear()
-	_end_note_edit()
 	_rebuild()
 	if board and board.view.has("zoom"):
 		zoom = clampf(float(board.view["zoom"]), MIN_ZOOM, MAX_ZOOM)
@@ -280,8 +282,28 @@ func _apply_view() -> void:
 	_space.scale = Vector2(zoom, zoom)
 	if board:
 		board.view = {"zoom": zoom, "x": offset.x, "y": offset.y}
+	for t: Label in _texts:
+		if is_instance_valid(t):
+			_sharpen(t)
 	_marks.queue_redraw()
 	queue_redraw()
+
+
+## Words of a fixed board size: the label holds the size the zoom gives them and is scaled back,
+## so the letters are drawn at their size on screen instead of stretched from a small bitmap.
+func _board_text(label: Label, px: int, box := Vector2.ZERO) -> void:
+	label.set_meta("px", px)
+	label.set_meta("box", box)
+	_texts.append(label)
+	_sharpen(label)
+
+
+func _sharpen(label: Label) -> void:
+	label.add_theme_font_size_override("font_size", maxi(1, roundi(int(label.get_meta("px")) * zoom)))
+	label.scale = Vector2.ONE / zoom
+	var box: Vector2 = label.get_meta("box")
+	if box != Vector2.ZERO:
+		label.size = box * zoom
 
 
 func to_board(p: Vector2) -> Vector2:
@@ -314,6 +336,7 @@ func _rebuild() -> void:
 	for n: Node in _space.get_children():
 		n.queue_free()
 	_nodes.clear()
+	_texts.clear()
 	var has := board != null and not board.items.is_empty()
 	_empty.visible = not has and not missing
 	_missing_box.visible = missing
@@ -353,11 +376,11 @@ func _add_node(it: Dictionary) -> void:
 			if it["kind"] == "snapshot":
 				var when := Label.new()
 				when.text = "Snapshot · " + Time.get_datetime_string_from_unix_time(int(it.get("taken", 0)) + _tz(), true).substr(0, 16)
-				when.add_theme_font_size_override("font_size", 16)
 				when.add_theme_color_override("font_color", UiTheme.DIM)
 				when.position = Vector2(0, it["h"] + 4)
 				when.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				pic.add_child(when)
+				_board_text(when, 16)
 		"note":
 			var panel := Panel.new()
 			var style := StyleBoxFlat.new()
@@ -370,12 +393,11 @@ func _add_node(it: Dictionary) -> void:
 			words.text = str(it.get("text", ""))
 			words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			words.add_theme_color_override("font_color", Color("#3f3a22"))
-			words.add_theme_font_size_override("font_size", 22)
 			words.position = Vector2(14, 12)
-			words.size = Vector2(it["w"] - 28, it["h"] - 24)
 			words.clip_text = true
 			words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			panel.add_child(words)
+			_board_text(words, 22, Vector2(it["w"] - 28, it["h"] - 24))
 			node = panel
 		"palette":
 			var row := HBoxContainer.new()
@@ -407,8 +429,9 @@ func _place_node(it: Dictionary) -> void:
 	node.position = Vector2(it["x"], it["y"])
 	node.size = Vector2(it["w"], it["h"])
 	if it["kind"] == "note" and node.get_child_count() > 0:
-		var words: Control = node.get_child(0)
-		words.size = Vector2(it["w"] - 28, it["h"] - 24)
+		var words: Label = node.get_child(0)
+		words.set_meta("box", Vector2(it["w"] - 28, it["h"] - 24))
+		_sharpen(words)
 	elif it["kind"] == "snapshot" and node.get_child_count() > 0:
 		(node.get_child(0) as Control).position = Vector2(0, it["h"] + 4)
 
@@ -563,6 +586,8 @@ func _mouse_motion(e: InputEventMouseMotion) -> void:
 
 
 func _process(delta: float) -> void:
+	if _editing != "":
+		_lift_note()
 	# A still press on a thing opens its menu, as a right click does.
 	if _hold < 0.0 or _drag != "move" or _drag_moved:
 		return
@@ -688,18 +713,56 @@ func _begin_note_edit(item_id: String) -> void:
 	_note_edit.add_theme_color_override("font_color", Color("#3f3a22"))
 	_note_edit.add_theme_color_override("caret_color", Color("#3f3a22"))
 	_note_edit.add_theme_font_size_override("font_size", maxi(10, roundi(22.0 * zoom)))
-	var r := Rect2(to_screen(Vector2(it["x"], it["y"])), Vector2(it["w"], it["h"]) * zoom)
-	_note_edit.position = r.position
-	_note_edit.size = Vector2(maxf(r.size.x, 160 * ui_scale), maxf(r.size.y, 110 * ui_scale))
+	_place_note_edit()
 	_note_edit.visible = true
 	_note_edit.grab_focus()
 	_note_edit.set_caret_line(_note_edit.get_line_count() - 1)
 	_note_edit.set_caret_column(_note_edit.get_line(_note_edit.get_line_count() - 1).length())
 
 
+func _place_note_edit() -> void:
+	var it := board.item(_editing)
+	if it.is_empty():
+		return
+	var r := Rect2(to_screen(Vector2(it["x"], it["y"])), Vector2(it["w"], it["h"]) * zoom)
+	_note_edit.position = r.position
+	_note_edit.size = Vector2(maxf(r.size.x, 160 * ui_scale), maxf(r.size.y, 110 * ui_scale))
+
+
+## A note typed in on a tablet: the board slid up until the note clears the on-screen keyboard,
+## and slid back when the keyboard goes.
+func _lift_note() -> void:
+	var kb := 0.0
+	if _note_edit and _note_edit.has_focus() and DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+		kb = DisplayServer.virtual_keyboard_get_height() / get_viewport().get_final_transform().get_scale().y
+	if kb <= 0.0:
+		_drop_note()
+		return
+	var under := _note_edit.get_global_rect().end.y - (get_viewport_rect().size.y - kb - 12.0 * ui_scale)
+	var room := _note_edit.get_global_rect().position.y - get_global_rect().position.y - 12.0 * ui_scale
+	under = minf(under, room)  # a tall note keeps its top line in view
+	if under > 1.0:
+		if _lifted_from == null:
+			_lifted_from = offset
+		offset.y -= under
+		_apply_view()
+		_place_note_edit()
+
+
+func _drop_note() -> void:
+	if _lifted_from == null:
+		return
+	offset = _lifted_from
+	_lifted_from = null
+	_apply_view()
+	if _editing != "":
+		_place_note_edit()
+
+
 func _end_note_edit() -> void:
 	if _note_edit == null or not _note_edit.visible:
 		return
+	_drop_note()
 	_note_edit.visible = false
 	var it := board.item(_editing) if board else {}
 	_editing = ""
@@ -769,6 +832,7 @@ func undo() -> bool:
 	_redo.append(board.items.duplicate(true))
 	board.items = _undo.pop_back()
 	_changed()
+	_keep_in_view()
 	return true
 
 
@@ -778,7 +842,22 @@ func redo() -> bool:
 	_undo.append(board.items.duplicate(true))
 	board.items = _redo.pop_back()
 	_changed()
+	_keep_in_view()
 	return true
+
+
+## After an undo or redo: fitted again only when something left the screen (undoing a tidy
+## puts things back where the tidied view no longer shows them); a small step keeps the view.
+func _keep_in_view() -> void:
+	if board == null or board.items.is_empty():
+		return
+	var b := board.bounds()
+	var shown := Rect2(to_screen(b.position), b.size * zoom)
+	var free := _room()
+	if _bar:
+		free.size.y -= _bar.size.y
+	if not free.grow(1.0).encloses(shown):
+		fit()
 
 
 ## Pictures (their files' bytes) put on the board side by side; the last one is picked and shown.
