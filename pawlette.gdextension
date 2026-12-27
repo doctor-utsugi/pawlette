@@ -18,6 +18,8 @@ windows.debug.arm64 = "res://bin/pawlette_core.windows.arm64.dll"
 windows.release.arm64 = "res://bin/pawlette_core.windows.arm64.dll"
 macos.debug = "res://bin/libpawlette_core.macos.dylib"
 macos.release = "res://bin/libpawlette_core.macos.dylib"
+ios.debug = "res://bin/libpawlette_core.ios.xcframework"
+ios.release = "res://bin/libpawlette_core.ios.xcframework"
 
 [dependencies]
 

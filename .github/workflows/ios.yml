@@ -1,0 +1,81 @@
+# Tries the iPad app, by hand: builds it unsigned for a device, and for the simulator, where it is
+# started and photographed. Nothing here can be installed on an iPad: that takes an Apple developer team.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.7.1
+
+jobs:
+  ipad:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - name: Native library, linked into the app
+        working-directory: native
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        run: |
+          for target in aarch64-apple-ios aarch64-apple-ios-sim; do
+            cargo rustc --release --target $target --crate-type staticlib
+          done
+          mkdir -p ../bin
+          xcodebuild -create-xcframework -output ../bin/libpawlette_core.ios.xcframework \
+            -library target/aarch64-apple-ios/release/libpawlette_core.a \
+            -library target/aarch64-apple-ios-sim/release/libpawlette_core.a
+      - name: Godot and its export templates
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          curl -sSfL -o godot.zip $base/Godot_v${GODOT_VERSION}-stable_macos.universal.zip
+          unzip -q godot.zip -d godot
+          curl -sSfL -o templates.tpz $base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q templates.tpz templates/ios.zip templates/version.txt
+          dest="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$dest"
+          cp templates/* "$dest/"
+      - name: Xcode project
+        run: |
+          sed -i '' 's/^application\/app_store_team_id=""/application\/app_store_team_id="0000000000"/' export_presets.cfg
+          mkdir -p build/ios
+          godot_bin=godot/Godot.app/Contents/MacOS/Godot
+          "$godot_bin" --headless --path . --import || true
+          "$godot_bin" --headless --path . --export-debug "iPad" build/ios/Pawlette.ipa
+          ls build/ios
+      - name: Build for the simulator
+        run: |
+          xcodebuild -project build/ios/Pawlette.xcodeproj -scheme Pawlette -configuration Debug \
+            -sdk iphonesimulator -arch arm64 -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO > sim.log 2>&1 \
+            || { grep -E 'error|Undefined|symbol' sim.log | head -40; tail -30 sim.log; exit 1; }
+      - name: Start it on a simulated iPad
+        run: |
+          app=$(find build/sim -name '*.app' -maxdepth 6 | head -1)
+          ipad=$(xcrun simctl list devices available | grep -m1 'iPad Pro' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$ipad"
+          xcrun simctl bootstatus "$ipad" > /dev/null
+          xcrun simctl install "$ipad" "$app"
+          mkdir -p shots
+          xcrun simctl launch --stdout="$PWD/shots/out.log" --stderr="$PWD/shots/err.log" "$ipad" com.doctorutsugi.pawlette
+          sleep 60
+          xcrun simctl io "$ipad" screenshot shots/started.png
+          tail -40 shots/*.log
+          xcrun simctl spawn "$ipad" launchctl list | grep -i pawlette  # fails when it is not running
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipad-started
+          path: shots/*
+          if-no-files-found: ignore
+      - name: Build for a device, unsigned
+        if: always()
+        run: |
+          xcodebuild -project build/ios/Pawlette.xcodeproj -scheme Pawlette -configuration Debug \
+            -sdk iphoneos -arch arm64 -derivedDataPath build/dev CODE_SIGNING_ALLOWED=NO > dev.log 2>&1 \
+            || { grep -E 'error|Undefined|symbol' dev.log | head -40; tail -30 dev.log; exit 1; }
