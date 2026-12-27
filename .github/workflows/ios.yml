@@ -80,6 +80,9 @@ jobs:
       - name: Build for a device, unsigned
         if: always()
         run: |
+          # Godot's device library needs the iOS 26 SDK, which this runner's default Xcode is older than.
+          DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer
+          export DEVELOPER_DIR
           xcodebuild -project build/ios/Pawlette.xcodeproj -scheme Pawlette -configuration Debug \
             -sdk iphoneos -arch arm64 -derivedDataPath build/dev CODE_SIGNING_ALLOWED=NO > dev.log 2>&1 \
             || { grep -E 'error|Undefined|symbol' dev.log | head -40; tail -30 dev.log; exit 1; }
