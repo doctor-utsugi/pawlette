@@ -63,8 +63,12 @@ jobs:
           xcrun simctl install "$ipad" "$app"
           mkdir -p shots
           xcrun simctl launch --stdout="$PWD/shots/out.log" --stderr="$PWD/shots/err.log" "$ipad" com.doctorutsugi.pawlette
-          sleep 60
-          xcrun simctl io "$ipad" screenshot shots/started.png
+          for minute in 2 4 6 8; do  # an emulated GPU: loading takes minutes
+            sleep 120
+            xcrun simctl io "$ipad" screenshot shots/minute-$minute.png
+          done
+          data=$(xcrun simctl get_app_container "$ipad" com.doctorutsugi.pawlette data)
+          find "$data/Documents" -name '*.log' -exec cp {} shots/ \; || true
           tail -40 shots/*.log
           xcrun simctl spawn "$ipad" launchctl list | grep -i pawlette  # fails when it is not running
       - uses: actions/upload-artifact@v4

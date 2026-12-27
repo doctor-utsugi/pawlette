@@ -6,8 +6,9 @@ extends Node
 ## On Android the pen comes from PenChannel (see android/build/.../PenChannel.java):
 ## every sample the digitizer reported, with its real time and the system's
 ## prediction. Godot's own input keeps one sample per event and no time, so
-## there it only drives the UI. Elsewhere, main.gd feeds Godot's mouse/pen
-## events in through feed(), timed on arrival.
+## there it only drives the UI. On an iPad Godot tells the Apple Pencil and
+## the fingers alike, as touches: they are told apart here. Elsewhere, main.gd
+## feeds Godot's mouse/pen events in through feed(), timed on arrival.
 
 signal down(s: PenSample)
 signal moved(s: PenSample)
@@ -28,6 +29,13 @@ const FINGER_STRIDE := 5  # kind, id, x, y, touch size
 var _channel: JavaClass
 var _overlay: JavaClass  # PenOverlay: the wet stroke in Android's front buffer
 var _predicted := PackedFloat64Array()
+var apple := OS.get_name() == "iOS"
+var _undecided := {}  # iPad: a touch's id -> where it landed, until its first move or APPLE_WAIT_S tells what it is
+var _landings := 0
+var _landed := {}  # iPad: a touch's id -> which landing it is, counting them all
+var _pencil := -1  # iPad: the touch that is the Pencil
+var _pencil_last: PenSample
+const APPLE_WAIT_S := 0.05  # the Pencil's force changes all the time, so its first move comes well before this
 
 
 func _ready() -> void:
@@ -40,13 +48,69 @@ func _ready() -> void:
 ## True when the pen arrives through the Android channel, and Godot's own pen
 ## events must be left to the UI.
 func is_native() -> bool:
-	return _channel != null and _channel.active()
+	return apple or (_channel != null and _channel.active())
 
 
-## True when fingers arrive through the Android channel: Godot sends no finger
-## drags during a pinch there, so its touch events are left to the UI.
+## True when fingers arrive through finger(): on Android Godot sends no finger
+## drags during a pinch, and on an iPad the Pencil comes among them.
 func has_native_fingers() -> bool:
-	return _channel != null
+	return apple or _channel != null
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if apple and (e is InputEventScreenTouch or e is InputEventScreenDrag):
+		_apple_touch(e)
+
+
+## Only the Pencil has a force and a lean on an iPad; a finger's force comes as 0 / 0.
+func _apple_touch(e: InputEvent) -> void:
+	var id: int = e.index
+	if e is InputEventScreenDrag:
+		if _undecided.has(id):
+			if _pencil < 0 and (e.pressure > 0.0 or e.tilt.length() > 0.01):
+				_pencil = id
+				_pencil_sample(PenSample.DOWN, _undecided[id], e)
+				_undecided.erase(id)
+			else:
+				_is_finger(id)
+		if id == _pencil:
+			_pencil_sample(PenSample.MOVE, e.position, e)
+		else:
+			finger.emit(PenSample.MOVE, id, e.position, 0.0)
+	elif e.pressed:
+		_undecided[id] = e.position
+		_landings += 1
+		var landing := _landings
+		_landed[id] = landing
+		get_tree().create_timer(APPLE_WAIT_S).timeout.connect(func() -> void:
+			if _landed.get(id) == landing:  # not a later touch with the same id
+				_is_finger(id))
+	else:
+		_is_finger(id)
+		var gone: bool = e.canceled or (e.position.x < 0.0 and e.position.y < 0.0)  # taken by the system
+		var kind := PenSample.CANCEL if gone else PenSample.UP
+		if id == _pencil:
+			_pencil = -1
+			_pencil_sample(kind, _pencil_last.position if gone else e.position)
+		else:
+			finger.emit(kind, id, e.position, 0.0)
+
+
+func _is_finger(id: int) -> void:
+	if _undecided.has(id):
+		finger.emit(PenSample.DOWN, id, _undecided[id], 0.0)
+		_undecided.erase(id)
+
+
+func _pencil_sample(kind: int, at: Vector2, drag: InputEventScreenDrag = null) -> void:
+	var s := PenSample.new()
+	s.kind = kind
+	s.time_ms = Time.get_ticks_usec() / 1000.0
+	s.position = at
+	s.pressure = clampf(drag.pressure, 0.0, 1.0) if drag else 0.0
+	s.tilt = drag.tilt if drag else _pencil_last.tilt
+	_pencil_last = s
+	_emit(s)
 
 
 func feed(s: PenSample) -> void:
