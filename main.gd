@@ -28817,12 +28817,12 @@ func _recolor_layer() -> void:
 		current.repaint()
 		_log_op("recolor")
 		return
-	if current.kind == "image":
-		_rasterize()
-	if current.kind != "raster":
+	if not current.kind in ["raster", "image"]:
 		_warn("Change to drawing colour works on raster, vector and image layers")
 		return
-	var img := _layer_image(current)
+	var img := _layer_image(current)  # read first: the raster layer an image layer becomes is not painted yet
+	if current.kind == "image":
+		_rasterize()
 	var data := img.get_data()
 	for i in range(0, data.size(), 4):
 		if data[i + 3] > 0:
@@ -30323,16 +30323,16 @@ func _selection_to_layer() -> void:
 ## Scanned line art onto a clear layer: dark becomes ink of the colour in
 ## use, white becomes transparent.
 func _brightness_to_opacity() -> void:
-	if current.kind == "image":
-		_rasterize()  # a kept picture is turned into pixels first
-	if current.kind != "raster":
+	if not current.kind in ["raster", "image"]:
 		_warn("Brightness to opacity works on raster and image layers")
 		return
-	var img := _layer_image(current)
+	var img := _layer_image(current)  # read first: the raster layer an image layer becomes is not painted yet
 	var r := img.get_used_rect()
 	if r.size.x <= 0:
 		_warn("The layer is empty", "Select the layer with the scan or drawing, then try again.")
 		return
+	if current.kind == "image":
+		_rasterize()  # a kept picture is turned into pixels first
 	var region := img.get_region(r)
 	_add_patch(Image.create_from_data(r.size.x, r.size.y, false, Image.FORMAT_RGBA8,
 			Ops.brightness_to_opacity(region.get_data(), pen_color)), r.position, true, "brightness_to_opacity")
