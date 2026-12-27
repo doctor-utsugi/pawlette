@@ -186,7 +186,7 @@ func _fill_files() -> void:
 	_choice(box, "An exported GIF plays", "files", "gif_plays", [0, 1, 2, 3, 5], ["Forever", "Once", "Twice", "3 times", "5 times"])
 	if not OS.has_feature("play"):  # the Google Play build cannot ask for the shared storage the sync walks
 		_sync_rows(_card("Files", "Sync"))
-	if not OS.has_feature("mobile"):  # nightlies are desktop builds
+	if not OS.has_feature("mobile") and not UpdateCheck.from_store():  # nightlies are desktop builds
 		_choice(_card("Files", "Updates"), "Tell me about", "updates", "channel", ["stable", "nightly"], ["Stable versions", "Nightlies too"],
 				"A nightly is a build of the latest changes, on the days there are any: it can have faults, so keep copies of your drawings")
 

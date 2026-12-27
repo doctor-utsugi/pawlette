@@ -1,0 +1,92 @@
+# Packs a published release's Windows builds for the Microsoft Store, which signs them. Run by hand with
+# the release's tag; the .msixbundle is left as an artifact, to upload in Partner Center.
+#
+# The identity comes from three repository variables, given by Partner Center when the app's name is
+# reserved: MSIX_NAME, MSIX_PUBLISHER ("CN=...") and MSIX_PUBLISHER_NAME. Without them the package
+# only serves to try it: it is signed here with a throwaway certificate, installed and started.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v0.5"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  msix:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      NAME: ${{ vars.MSIX_NAME || 'DoctorUtsugi.Pawlette' }}
+      PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=Pawlette test' }}
+      PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_NAME || 'Doctor Utsugi' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pack
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:TAG.TrimStart('v')
+          if ($version -notmatch '^\d+(\.\d+){1,2}$') { throw "Not a release tag: $env:TAG" }
+          # The Store takes no version starting with 0 and keeps the fourth part: 0.5.1 goes as 1.5.1.0
+          $parts = @($version.Split('.') | ForEach-Object { [int]$_ }) + 0
+          $store = "$($parts[0] + 1).$($parts[1]).$($parts[2]).0"
+          $kit = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\makeappx.exe' | Sort-Object FullName | Select-Object -Last 1
+          "KIT=$($kit.DirectoryName)" >> $env:GITHUB_ENV
+          $tested = $kit.Directory.Parent.Name  # the SDK's own version
+          $oldest = [version]::new(10, 0, 17763, 0)  # Windows 10 1809
+          New-Item -ItemType Directory packs, out | Out-Null
+          foreach ($arch in @{ x86_64 = 'x64'; arm64 = 'arm64' }.GetEnumerator()) {
+            gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p "pawlette-$version-windows-$($arch.Key).zip"
+            if ($LASTEXITCODE) { throw 'No such build in the release' }
+            $dir = "root-$($arch.Value)"
+            Expand-Archive "pawlette-$version-windows-$($arch.Key).zip" $dir
+            Copy-Item -Recurse tools/package/msix/Assets $dir
+            (Get-Content -Raw tools/package/msix/AppxManifest.xml).Replace('@NAME@', $env:NAME).Replace('@PUBLISHER@', $env:PUBLISHER).
+              Replace('@PUBLISHER_NAME@', $env:PUBLISHER_NAME).Replace('@VERSION@', $store).Replace('@ARCH@', $arch.Value).
+              Replace('@WINDOWS_MIN@', "$oldest").Replace('@WINDOWS_TESTED@', $tested) |
+              Set-Content -Encoding utf8 "$dir/AppxManifest.xml"
+            & $kit pack /o /h SHA256 /d $dir /p "packs/pawlette-$version-$($arch.Value).msix"
+            if ($LASTEXITCODE) { throw 'makeappx pack failed' }
+          }
+          & $kit bundle /o /bv $store /d packs /p "out/pawlette-$version.msixbundle"
+          if ($LASTEXITCODE) { throw 'makeappx bundle failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pawlette-msix
+          path: out/*
+      - name: Install it and start it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $env:PUBLISHER -KeyUsage DigitalSignature `
+            -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          Export-Certificate -Cert $cert -FilePath test.cer | Out-Null
+          Import-Certificate -FilePath test.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $bundle = Copy-Item (Get-Item out/*.msixbundle) test.msixbundle -PassThru
+          & "$env:KIT\signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint $bundle.FullName
+          if ($LASTEXITCODE) { throw 'signtool failed' }
+          Add-AppxPackage $bundle.FullName
+          $app = Get-AppxPackage $env:NAME
+          $app | Format-List Name, Version, Architecture, InstallLocation, Status
+          Start-Process "shell:AppsFolder\$($app.PackageFamilyName)!Pawlette"
+          Start-Sleep 40
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+          New-Item -ItemType Directory shots | Out-Null
+          $shot.Save("$PWD\shots\started.png")
+          Get-ChildItem -Recurse "$env:LOCALAPPDATA\Packages\$($app.PackageFamilyName)", "$env:APPDATA\Godot\app_userdata" -Filter '*.log' -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.FullName; Get-Content $_ -Tail 40 }
+          Get-Process pawlette | Format-Table Id, MainWindowTitle, Path  # fails when it is not running
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: started
+          path: shots/*
+          if-no-files-found: ignore

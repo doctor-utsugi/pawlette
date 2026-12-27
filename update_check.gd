@@ -3,8 +3,8 @@ extends RefCounted
 
 ## Says at launch that a newer version is out: the repository's latest GitHub release, its tag
 ## "v<version>", and on the nightly channel also its nightlies, prereleases with the tag
-## "<version>-nightly.<run>" (.github/workflows/nightly.yml). Not in the Google Play build, which
-## the store updates.
+## "<version>-nightly.<run>" (.github/workflows/nightly.yml). Not in the Google Play build nor
+## one from the Microsoft Store (in WindowsApps), which their stores update.
 
 const LATEST := "https://api.github.com/repos/doctor-utsugi/pawlette/releases/latest"
 const RECENT := "https://api.github.com/repos/doctor-utsugi/pawlette/releases?per_page=30"
@@ -13,8 +13,13 @@ const PAGES := "https://github.com/doctor-utsugi/pawlette/releases/"
 static var _runs := 0  # a later check, on another channel, takes over from one still going
 
 
+## Installed by a store, which brings its updates.
+static func from_store() -> bool:
+	return OS.has_feature("play") or "/WindowsApps/" in OS.get_executable_path().replace("\\", "/")
+
+
 static func run(main: Node) -> void:
-	if OS.has_feature("play") or DisplayServer.get_name() == "headless" \
+	if from_store() or DisplayServer.get_name() == "headless" \
 			or FileAccess.file_exists("user://e2e") or OS.get_cmdline_user_args().has("--e2e"):
 		return
 	var current := String(ProjectSettings.get_setting("application/config/version"))
