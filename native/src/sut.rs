@@ -69,6 +69,13 @@ pub struct SutBrush {
     pub texture_scale: f64,
     pub texture_reverse: bool,
     pub watercolor: bool,
+    /// Degrees, and -1 to 1 for the other two (0 leaves the texture as it is).
+    pub texture_angle: f64,
+    pub texture_brightness: f64,
+    pub texture_contrast: f64,
+    /// The tip's height to its width, and the degrees it is turned by.
+    pub thickness: f64,
+    pub direction: f64,
 }
 
 /// Tips are density (255 paints); textures brightness (light lets paint through).
@@ -85,6 +92,8 @@ struct Pending {
     brush: SutBrush,
     tip_key: Option<Vec<u8>>,
     texture_key: Option<Vec<u8>>,
+    dual_tip_key: Option<Vec<u8>>,
+    dual_texture_key: Option<Vec<u8>>,
     dual: bool,
 }
 
@@ -98,10 +107,15 @@ pub fn read(path: &str) -> Result<SutFile, String> {
 
     let mut tip_order = KeyOrder::default();
     let mut texture_order = KeyOrder::default();
-    let slots: Vec<(Option<usize>, Option<usize>)> = pending
-        .iter()
-        .map(|p| (p.tip_key.as_ref().map(|k| tip_order.slot(k)), p.texture_key.as_ref().map(|k| texture_order.slot(k))))
-        .collect();
+    // The dual brush's images are in the file too, each brush's after its own.
+    let mut slots: Vec<(Option<usize>, Option<usize>)> = Vec::new();
+    for p in &pending {
+        let tip = p.tip_key.as_ref().map(|k| tip_order.slot(k));
+        let texture = p.texture_key.as_ref().map(|k| texture_order.slot(k));
+        slots.push((tip, texture));
+        p.dual_tip_key.iter().for_each(|k| _ = tip_order.slot(k));
+        p.dual_texture_key.iter().for_each(|k| _ = texture_order.slot(k));
+    }
 
     let mut out = SutFile::default();
     if tip_order.len() > 0 || texture_order.len() > 0 {
@@ -155,7 +169,7 @@ impl KeyOrder {
 }
 
 /// The Variant columns read, all optional.
-const SETTING_COLUMNS: [&str; 24] = [
+const SETTING_COLUMNS: [&str; 33] = [
     "BrushSize",
     "BrushHardness",
     "BrushInterval",
@@ -180,6 +194,15 @@ const SETTING_COLUMNS: [&str; 24] = [
     "TextureReverseDensity",
     "BrushUseWaterColor",
     "UseDualBrush",
+    "TextureRotate",
+    "TextureBrightness",
+    "TextureContrast",
+    "BrushThickness",
+    "BrushRotation",
+    "BrushRotationInSpray",
+    "DualUsePatternImage",
+    "DualPatternImageArray",
+    "DualTextureImage",
 ];
 
 fn read_brushes(db: &rusqlite::Connection) -> Result<Vec<Pending>, String> {
@@ -261,10 +284,10 @@ fn brush_from(s: Settings, name: String) -> Pending {
     } else {
         (0.0, 0)
     };
-    let (mode_col, random_col) = if spray {
-        ("BrushRotationEffectorInSpray", "BrushRotationRandomInSpray")
+    let (mode_col, random_col, turn_col) = if spray {
+        ("BrushRotationEffectorInSpray", "BrushRotationRandomInSpray", "BrushRotationInSpray")
     } else {
-        ("BrushRotationEffector", "BrushRotationRandomScale")
+        ("BrushRotationEffector", "BrushRotationRandomScale", "BrushRotation")
     };
     let angle_random =
         if (s.num(mode_col, 0.0) as i64) & 0x2 != 0 { s.num(random_col, 0.0).clamp(0.0, 100.0) / 100.0 } else { 0.0 };
@@ -273,6 +296,11 @@ fn brush_from(s: Settings, name: String) -> Pending {
     let tip_key = if s.flag("BrushUsePatternImage") { s.blob("BrushPatternImageArray").and_then(reference_key) } else { None };
     let texture_key = s.blob("TextureImage").and_then(reference_key);
     let has_texture = texture_key.is_some();
+    let dual = s.flag("UseDualBrush");
+    let dual_tip_key =
+        if dual && s.flag("DualUsePatternImage") { s.blob("DualPatternImageArray").and_then(reference_key) } else { None };
+    let dual_texture_key = if dual { s.blob("DualTextureImage").and_then(reference_key) } else { None };
+    let of_texture = |column: &str| if has_texture { s.num(column, 0.0) } else { 0.0 };
     let scale = if s.has_num("TextureScale2") { s.num("TextureScale2", 100.0) } else { s.num("TextureScale", 100.0) };
 
     let brush = SutBrush {
@@ -294,8 +322,13 @@ fn brush_from(s: Settings, name: String) -> Pending {
         texture_scale: if has_texture { scale.clamp(1.0, 10000.0) / 100.0 } else { 0.0 },
         texture_reverse: has_texture && s.flag("TextureReverseDensity"),
         watercolor: s.flag("BrushUseWaterColor"),
+        texture_angle: of_texture("TextureRotate").rem_euclid(360.0),
+        texture_brightness: of_texture("TextureBrightness").clamp(-100.0, 100.0) / 100.0,
+        texture_contrast: of_texture("TextureContrast").clamp(-100.0, 100.0) / 100.0,
+        thickness: s.num("BrushThickness", 100.0).clamp(5.0, 100.0) / 100.0,
+        direction: s.num(turn_col, 0.0).rem_euclid(360.0),
     };
-    Pending { brush, tip_key, texture_key, dual: s.flag("UseDualBrush") }
+    Pending { brush, tip_key, texture_key, dual_tip_key, dual_texture_key, dual }
 }
 
 fn be16(b: &[u8], at: usize) -> Option<u16> {
@@ -1308,6 +1341,11 @@ mod tests {
             texture_scale: 0.0,
             texture_reverse: false,
             watercolor: false,
+            texture_angle: 0.0,
+            texture_brightness: 0.0,
+            texture_contrast: 0.0,
+            thickness: 1.0,
+            direction: 0.0,
         };
         assert_eq!(got.brushes[0], want);
         assert!(got.tips.is_empty() && got.textures.is_empty() && got.notes.is_empty());

@@ -3283,6 +3283,11 @@ impl Formats {
             d.set("texture_scale", &b.texture_scale.to_variant());
             d.set("texture_reverse", &b.texture_reverse.to_variant());
             d.set("watercolor", &b.watercolor.to_variant());
+            d.set("texture_angle", &b.texture_angle.to_variant());
+            d.set("texture_brightness", &b.texture_brightness.to_variant());
+            d.set("texture_contrast", &b.texture_contrast.to_variant());
+            d.set("thickness", &b.thickness.to_variant());
+            d.set("direction", &b.direction.to_variant());
             brushes.push(&d.to_variant());
         }
         let images = |list: &[sut::Gray]| {
@@ -5366,7 +5371,7 @@ mod tests {
                 px[o..o + 3].copy_from_slice(&[110, 110, 110]);
             }
         }
-        let out = lines_of(&px, w, h, 3.0, 0.5, 0.2, 0.0, 0.0, 0.0, 0.0);
+        let out = lines_of(&px, w, h, 3.0, 0.5, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0);
         let a = |x: usize, y: usize| out[(y * w + x) * 4 + 3];
         assert!(a(21, 40) > 128, "edge {}", a(21, 40));
         assert_eq!(a(40, 40), 0, "flat inside");
@@ -5377,7 +5382,7 @@ mod tests {
                 px[o..o + 3].copy_from_slice(&[10, 10, 10]);
             }
         }
-        let out = lines_of(&px, w, h, 3.0, 0.5, 0.2, 0.0, 0.0, 0.0, 0.0);
+        let out = lines_of(&px, w, h, 3.0, 0.5, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0);
         assert_eq!(out[(40 * w + 40) * 4 + 3], 255, "solid black kept");
     }
 }

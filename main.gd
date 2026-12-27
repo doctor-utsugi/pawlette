@@ -31190,7 +31190,6 @@ func _load_sut(path: String) -> void:
 		var b := Brush.new(name, clampf(size, 1.0, 1000.0), pressed if pressed >= 0.0 else 1.0, "0,0;1,1;")
 		# CSP spaces dabs by the size across; Pawlette by the radius.
 		b.painting(d["hardness"], d["flow"], clampf(d["interval"] * 2.0, 0.05, 8.0))
-		b.pressure_flow = d["opacity_pressure"]
 		b.paint = d["opacity_pressure"] or d["texture"] >= 0 or d["watercolor"]
 		b.opacity = d["opacity"]
 		var tip: String = tips[d["tip"]] if d["tip"] >= 0 else ""
@@ -31208,6 +31207,10 @@ func _load_sut(path: String) -> void:
 				paper = [PaperTextures.save_texture(inv, t["width"], t["height"], "sut_%d_%d_rev" % [stamp, d["texture"]]), t["width"]]
 			var density: float = d["texture_density"]
 			b.on_paper(paper[0], clampf(density, 0.05, 1.0), maxf(0.1, paper[1] * float(d["texture_scale"]) / 192.0))
+			b.texture_opts = {"angle": d["texture_angle"], "brightness": d["texture_brightness"], "contrast": clampf(1.0 + d["texture_contrast"], 0.2, 4.0)}
+		b.pressure_flow = d["opacity_pressure"]  # after on_paper, which turns it on
+		if d["thickness"] < 1.0 or (tip != "" and d["direction"] != 0.0):
+			b.tip_opts = {"thickness": d["thickness"], "direction": d["direction"]}
 		b.in_group("Decoration" if tip != "" else ("Airbrush" if d["spray"] else ("Paint" if b.paint else "Pen")))
 		b.custom = true
 		saved.append(b.to_dict())
