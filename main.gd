@@ -31152,8 +31152,8 @@ func _import_sut() -> void:
 
 ## Every sub tool in a Clip Studio brush file becomes a brush of the user's
 ## own, its tip image and paper texture kept in user://tips and
-## user://textures, listed under Mine. What Pawlette has no equal for (dual
-## brushes, watercolour mixing, CSP's pressure curves) is left out, and said so.
+## user://textures, listed under Mine. What the file does not hold, or Pawlette has
+## no equal for, is left out, and said so.
 func _load_sut(path: String) -> void:
 	if await _busy_first("Reading the brushes...", _load_sut.bind(path)):
 		return
@@ -31190,9 +31190,15 @@ func _load_sut(path: String) -> void:
 		var b := Brush.new(name, clampf(size, 1.0, 1000.0), pressed if pressed >= 0.0 else 1.0, "0,0;1,1;")
 		# CSP spaces dabs by the size across; Pawlette by the radius.
 		b.painting(d["hardness"], d["flow"], clampf(d["interval"] * 2.0, 0.05, 8.0))
+		b.curve = d["size_curve"] if d["size_curve"] != "" else b.curve
 		b.paint = d["opacity_pressure"] or d["texture"] >= 0 or d["watercolor"]
 		b.opacity = d["opacity"]
-		var tip: String = tips[d["tip"]] if d["tip"] >= 0 else ""
+		var plain: Dictionary = d["plain"]
+		var thick := clampf(plain.get("BrushThickness", 100.0) / 100.0, 0.05, 1.0)
+		var shapes: Array = []
+		for k: int in d["tips"]:
+			shapes.append(tips[k])
+		var tip: String = shapes[0] if not shapes.is_empty() else ""
 		if d["spray"]:
 			b.scattered(0.5, d["spray_density"], 0.3, d["angle_random"], 0.0, 0.0, tip).specks(d["particle"])
 		elif tip != "" or d["angle_random"] > 0.0:
@@ -31207,10 +31213,18 @@ func _load_sut(path: String) -> void:
 				paper = [PaperTextures.save_texture(inv, t["width"], t["height"], "sut_%d_%d_rev" % [stamp, d["texture"]]), t["width"]]
 			var density: float = d["texture_density"]
 			b.on_paper(paper[0], clampf(density, 0.05, 1.0), maxf(0.1, paper[1] * float(d["texture_scale"]) / 192.0))
-			b.texture_opts = {"angle": d["texture_angle"], "brightness": d["texture_brightness"], "contrast": clampf(1.0 + d["texture_contrast"], 0.2, 4.0)}
+			b.texture_opts = {"angle": fposmod(plain.get("TextureRotate", 0.0), 360.0), "brightness": plain.get("TextureBrightness", 0.0) / 100.0,
+					"contrast": clampf(1.0 + plain.get("TextureContrast", 0.0) / 100.0, 0.2, 4.0), "mode": SUT_TEXTURE_MODES.get(int(plain.get("TextureCompositeMode", 1)), "multiply")}
 		b.pressure_flow = d["opacity_pressure"]  # after on_paper, which turns it on
-		if d["thickness"] < 1.0 or (tip != "" and d["direction"] != 0.0):
-			b.tip_opts = {"thickness": d["thickness"], "direction": d["direction"]}
+		b.flow_curve = d["opacity_curve"]
+		b.tip_follow = d["along_line"]
+		if thick < 1.0:
+			b.tip_opts = {"thickness": thick, "across": plain.get("BrushVerticalThicknes", 1.0) == 0.0}
+		if d["direction"] != 0.0 and (tip != "" or thick < 1.0):
+			b.tip_opts["direction"] = d["direction"]
+		if shapes.size() > 1:
+			b.tip_opts["tips"] = shapes
+		_sut_extras(b, plain, d["watercolor"], tips[d["dual_tip"]] if d["dual_tip"] >= 0 else "", size)
 		b.in_group("Decoration" if tip != "" else ("Airbrush" if d["spray"] else ("Paint" if b.paint else "Pen")))
 		b.custom = true
 		saved.append(b.to_dict())
@@ -31221,8 +31235,65 @@ func _load_sut(path: String) -> void:
 	_fill_brush_grids()
 	_report_buttons.call_deferred()
 	var notes: PackedStringArray = got["notes"]
+	var laid := 0
+	for d: Dictionary in got["brushes"]:
+		laid += int(d["plain"].has("DualSize") and not SUT_DUAL_MODES.has(_sut_dual_mode(d["plain"])))
+	if laid > 0:
+		notes.append("brushes whose second tip adds paint, left out: %d" % laid)
 	_hint("%d brushes from Clip Studio%s" % [made, (": " + "; ".join(notes)) if not notes.is_empty() else ""])
 	print("PENSUT brushes=%d tips=%d textures=%d made=%d notes=%s" % [got["brushes"].size(), tips.size(), papers.size(), made, notes])
+
+
+## TextureCompositeMode, DualBrushCompositeMode and CompositeMode in a .sut, by Pawlette's names. A dual mode
+## that lays paint rather than takes it (add, lighten, screen) has none: 1 is multiply, 4, 7, 9 and 10 near it.
+const SUT_TEXTURE_MODES := {2: "subtract", 3: "compare", 5: "overlay", 6: "dodge", 7: "burn", 8: "hard_mix", 9: "height"}
+const SUT_DUAL_MODES := {0: "multiply", 1: "multiply", 3: "subtract", 4: "multiply", 7: "multiply", 9: "multiply", 10: "multiply", 11: "multiply", 12: "multiply"}
+const SUT_BLENDS := {1: "darken", 2: "multiply", 3: "color_burn", 5: "subtract", 7: "lighten", 8: "screen", 9: "color_dodge", 11: "add",
+		14: "overlay", 15: "soft_light", 16: "hard_light", 21: "difference"}
+
+
+## The rest of a Clip Studio brush: colour that varies, mixing, the wet edge, the tapers and the second tip.
+func _sut_extras(b: Brush, plain: Dictionary, mixes: bool, second_tip: String, size: float) -> void:
+	var share := func(column: String, from := 0.0) -> float: return clampf(absf(plain.get(column, from)) / 100.0, 0.0, 1.0)
+	b.antialias = clampi(int(plain.get("AntiAlias", 2)), 0, 3)
+	b.erases = int(plain.get("CompositeMode", 0)) == 27
+	b.blend = SUT_BLENDS.get(int(plain.get("CompositeMode", 0)), "normal")
+	if plain.get("BrushChangePatternColor", 0.0) != 0.0:  # each dab's, when chance moves it: degrees and percent either way
+		if plain.get("BrushHueChangeEffector", 0.0) != 0.0:
+			b.hue_jitter = clampf(absf(plain.get("BrushHueChange", 0.0)) / 180.0, 0.0, 1.0)
+		if plain.get("BrushSaturationChangeEffector", 0.0) != 0.0:
+			b.sat_jitter = share.call("BrushSaturationChange")
+		if plain.get("BrushValueChangeEffector", 0.0) != 0.0:
+			b.val_jitter = share.call("BrushValueChange")
+	if plain.get("BrushChangeStrokeColor", 0.0) != 0.0:  # each stroke's
+		b.stroke_hue = clampf(absf(plain.get("BrushStrokeHueChange", 0.0)) / 180.0, 0.0, 1.0)
+		b.stroke_sat = share.call("BrushStrokeSaturationChange")
+		b.stroke_val = share.call("BrushStrokeValueChange")
+		b.jitter_target = {0: "both", 2: "sub"}.get(int(plain.get("BrushChangeColorTarget", 1)), "main")
+	if mixes:
+		b.mix_mode = {1: "running", 2: "smear"}.get(int(plain.get("BrushWaterColor", 0)), "blend")
+		b.mix_amount = share.call("BrushMixColor", 50.0)
+		b.mix_density = maxf(0.05, share.call("BrushMixAlpha", 50.0))
+		b.mix_stretch = minf(0.98, share.call("BrushMixColorExtension", 10.0))
+		b.mix_perceptual = int(plain.get("BrushColorMixingMode", 0)) == 1
+		if plain.has("BrushMixColorEffector"):
+			b.mix_amount_curve = "0,%.4f;1,1;" % plain["BrushMixColorEffector"]
+	if plain.get("BrushUseWaterEdge", 0.0) != 0.0:
+		b.watercolor = true
+		b.watercolor_edge = share.call("BrushWaterEdgeAlphaPower", 50.0)
+	if int(plain.get("BrushInOutType", 0)) == 0:  # as lengths
+		b.taper_in = plain.get("BrushInLength", 0.0) if plain.get("BrushUseIn", 0.0) != 0.0 else 0.0
+		b.taper_out = plain.get("BrushOutLength", 0.0) if plain.get("BrushUseOut", 0.0) != 0.0 else 0.0
+	var mode := _sut_dual_mode(plain)
+	if plain.has("DualSize") and SUT_DUAL_MODES.has(mode):
+		var random := int(plain.get("DualRotationEffector", 0)) & 0x80 != 0
+		b.dual = {"tip": second_tip, "size": clampf(plain["DualSize"] / size, 0.1, 2.0), "scatter": 0.5 if plain.get("DualUseSpray", 0.0) != 0.0 else 0.0,
+				"tumble": share.call("DualRotationRandomScale", 100.0) if random else 0.0, "mode": SUT_DUAL_MODES[mode]}
+
+
+## Its column has had two names.
+func _sut_dual_mode(plain: Dictionary) -> int:
+	return int(plain.get("DualBrushCompositeMode", plain.get("DualCompositeMode", 1)))
 
 
 ## A picture as the pen's tip (its darkness paints, or its alpha).

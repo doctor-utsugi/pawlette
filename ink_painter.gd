@@ -544,7 +544,8 @@ func _scatter_to(s: Stroke, i: int) -> int:
 					squash.x = -1.0
 				elif flip == "y":
 					squash.y = -1.0
-				squash.y *= clampf(float(s.tip_opts.get("thickness", 1.0)), 0.05, 2.0)
+				var thick := clampf(float(s.tip_opts.get("thickness", 1.0)), 0.05, 2.0)
+				squash *= Vector2(thick, 1.0) if s.tip_opts.get("across", false) else Vector2(1.0, thick)
 			if dry > 0:
 				shape = TipShapes.dried(shape, dry)
 			if load < 1.0:

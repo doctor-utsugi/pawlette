@@ -3283,11 +3283,18 @@ impl Formats {
             d.set("texture_scale", &b.texture_scale.to_variant());
             d.set("texture_reverse", &b.texture_reverse.to_variant());
             d.set("watercolor", &b.watercolor.to_variant());
-            d.set("texture_angle", &b.texture_angle.to_variant());
-            d.set("texture_brightness", &b.texture_brightness.to_variant());
-            d.set("texture_contrast", &b.texture_contrast.to_variant());
-            d.set("thickness", &b.thickness.to_variant());
             d.set("direction", &b.direction.to_variant());
+            d.set("along_line", &b.along_line.to_variant());
+            let curve = |points: &[(f64, f64)]| points.iter().map(|(x, y)| format!("{x:.4},{y:.4};")).collect::<String>();
+            d.set("size_curve", &curve(&b.size_curve).to_variant());
+            d.set("opacity_curve", &curve(&b.opacity_curve).to_variant());
+            d.set("tips", &b.tips.iter().map(|&k| k as i64).collect::<PackedInt64Array>().to_variant());
+            d.set("dual_tip", &b.dual_tip.map_or(-1, |k| k as i64).to_variant());
+            let mut plain = VarDictionary::new();
+            for (column, value) in &b.plain {
+                plain.set(*column, &value.to_variant());
+            }
+            d.set("plain", &plain.to_variant());
             brushes.push(&d.to_variant());
         }
         let images = |list: &[sut::Gray]| {

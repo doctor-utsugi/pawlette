@@ -22,6 +22,8 @@ use std::io::Read;
 use rusqlite::types::ValueRef;
 
 const MAX_BRUSHES: usize = 1000;
+/// Images one brush takes turns with, at most.
+const MAX_TIPS: u32 = 32;
 const MAX_TAR_ENTRIES: usize = 256;
 const MAX_PNG_SIDE: u32 = 8192;
 const MAX_GRID: u32 = 32;
@@ -69,13 +71,18 @@ pub struct SutBrush {
     pub texture_scale: f64,
     pub texture_reverse: bool,
     pub watercolor: bool,
-    /// Degrees, and -1 to 1 for the other two (0 leaves the texture as it is).
-    pub texture_angle: f64,
-    pub texture_brightness: f64,
-    pub texture_contrast: f64,
-    /// The tip's height to its width, and the degrees it is turned by.
-    pub thickness: f64,
+    /// Degrees the tip is turned by, and whether it turns with the line.
     pub direction: f64,
+    pub along_line: bool,
+    /// Pressure's curves for the size and the opacity, points from (0, 0) to (1, 1); empty when straight.
+    pub size_curve: Vec<(f64, f64)>,
+    /// The opacity's has its minimum worked in.
+    pub opacity_curve: Vec<(f64, f64)>,
+    /// Every image of the tip, when it has several; `tip` is the first.
+    pub tips: Vec<usize>,
+    pub dual_tip: Option<usize>,
+    /// The PLAIN_COLUMNS the file gives a number for, as it has them.
+    pub plain: Vec<(&'static str, f64)>,
 }
 
 /// Tips are density (255 paints); textures brightness (light lets paint through).
@@ -90,11 +97,10 @@ pub struct SutFile {
 /// A brush as read, with the material keys still to resolve.
 struct Pending {
     brush: SutBrush,
-    tip_key: Option<Vec<u8>>,
+    tip_keys: Vec<Vec<u8>>,
     texture_key: Option<Vec<u8>>,
-    dual_tip_key: Option<Vec<u8>>,
+    dual_tip_keys: Vec<Vec<u8>>,
     dual_texture_key: Option<Vec<u8>>,
-    dual: bool,
 }
 
 pub fn read(path: &str) -> Result<SutFile, String> {
@@ -108,29 +114,29 @@ pub fn read(path: &str) -> Result<SutFile, String> {
     let mut tip_order = KeyOrder::default();
     let mut texture_order = KeyOrder::default();
     // The dual brush's images are in the file too, each brush's after its own.
-    let mut slots: Vec<(Option<usize>, Option<usize>)> = Vec::new();
     for p in &pending {
-        let tip = p.tip_key.as_ref().map(|k| tip_order.slot(k));
-        let texture = p.texture_key.as_ref().map(|k| texture_order.slot(k));
-        slots.push((tip, texture));
-        p.dual_tip_key.iter().for_each(|k| _ = tip_order.slot(k));
-        p.dual_texture_key.iter().for_each(|k| _ = texture_order.slot(k));
+        p.tip_keys.iter().chain(&p.dual_tip_keys).for_each(|k| tip_order.add(k));
+        p.texture_key.iter().chain(&p.dual_texture_key).for_each(|k| texture_order.add(k));
     }
 
     let mut out = SutFile::default();
     if tip_order.len() > 0 || texture_order.len() > 0 {
-        read_materials(&db, &mut out.tips, &mut out.textures);
+        let (tip_paths, texture_paths) = read_materials(&db, &mut out.tips, &mut out.textures);
+        tip_order.match_paths(&tip_paths);
+        texture_order.match_paths(&texture_paths);
     }
 
-    let (mut missing_tips, mut missing_textures, mut watercolor, mut dual) = (0, 0, 0, 0);
-    for (p, (tip, texture)) in pending.into_iter().zip(slots) {
+    let (mut missing_tips, mut missing_textures, mut dual_texture) = (0, 0, 0);
+    for p in pending {
         let mut b = p.brush;
-        b.tip = tip.filter(|&k| k < out.tips.len());
-        b.texture = texture.filter(|&k| k < out.textures.len());
-        missing_tips += usize::from(tip.is_some() && b.tip.is_none());
-        missing_textures += usize::from(texture.is_some() && b.texture.is_none());
-        watercolor += usize::from(b.watercolor);
-        dual += usize::from(p.dual);
+        let tip_of = |k: &Vec<u8>| tip_order.slot(k).filter(|&i| i < out.tips.len());
+        b.tips = p.tip_keys.iter().filter_map(tip_of).collect();
+        b.tip = b.tips.first().copied();
+        b.dual_tip = p.dual_tip_keys.first().and_then(tip_of);
+        b.texture = p.texture_key.as_ref().and_then(|k| texture_order.slot(k)).filter(|&i| i < out.textures.len());
+        missing_tips += usize::from(b.tips.len() < p.tip_keys.len() || (b.dual_tip.is_none() && !p.dual_tip_keys.is_empty()));
+        missing_textures += usize::from(p.texture_key.is_some() && b.texture.is_none());
+        dual_texture += usize::from(p.dual_texture_key.is_some());
         out.brushes.push(b);
     }
     if missing_tips > 0 {
@@ -139,13 +145,10 @@ pub fn read(path: &str) -> Result<SutFile, String> {
     if missing_textures > 0 {
         out.notes.push(format!("brushes whose paper texture is not in the file: {missing_textures}"));
     }
-    if watercolor > 0 {
-        out.notes.push(format!("brushes with watercolour or colour mixing, left out: {watercolor}"));
+    if dual_texture > 0 {
+        out.notes.push(format!("brushes whose second tip has a texture of its own, left out: {dual_texture}"));
     }
-    if dual > 0 {
-        out.notes.push(format!("brushes with a dual brush, left out: {dual}"));
-    }
-    if tip_order.len() > 1 || texture_order.len() > 1 {
+    if out.brushes.len() > 1 && (tip_order.guessed() || texture_order.guessed()) {
         out.notes.push(
             "the file does not say which image belongs to which brush: matched in the order the brushes use them".into(),
         );
@@ -153,36 +156,65 @@ pub fn read(path: &str) -> Result<SutFile, String> {
     Ok(out)
 }
 
-/// Distinct keys numbered in order of first appearance.
+/// The images the brushes name, by install path, in order of first appearance.
 #[derive(Default)]
-struct KeyOrder(HashMap<Vec<u8>, usize>);
+struct KeyOrder {
+    order: HashMap<Vec<u8>, usize>,
+    /// Where each is among the file's images, when the file keeps their paths (not all versions do).
+    found: HashMap<Vec<u8>, usize>,
+}
 
 impl KeyOrder {
-    fn slot(&mut self, key: &[u8]) -> usize {
-        let next = self.0.len();
-        *self.0.entry(key.to_vec()).or_insert(next)
+    fn add(&mut self, key: &[u8]) {
+        let next = self.order.len();
+        self.order.entry(key.to_vec()).or_insert(next);
+    }
+
+    fn match_paths(&mut self, paths: &[String]) {
+        for key in self.order.keys() {
+            let units: Vec<u16> = key.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
+            let path = String::from_utf16_lossy(&units);
+            let path = path.trim_end_matches('\0');
+            if let Some(at) = paths.iter().position(|p| !path.is_empty() && p == path) {
+                self.found.insert(key.clone(), at);
+            }
+        }
+    }
+
+    fn slot(&self, key: &[u8]) -> Option<usize> {
+        if self.found.is_empty() { self.order.get(key).copied() } else { self.found.get(key).copied() }
+    }
+
+    fn guessed(&self) -> bool {
+        self.found.is_empty() && self.order.len() > 1
     }
 
     fn len(&self) -> usize {
-        self.0.len()
+        self.order.len()
     }
 }
 
-/// The Variant columns read, all optional.
+/// The Variant columns read, all optional; PLAIN_COLUMNS besides.
 const SETTING_COLUMNS: [&str; 33] = [
     "BrushSize",
+    "BrushSizeUnit",
     "BrushHardness",
     "BrushInterval",
+    "BrushAutoIntervalType",
     "BrushFlow",
     "Opacity",
     "BrushSizeEffector",
+    "OpacityEffector",
     "BrushOpacityEffector",
     "BrushFlowEffector",
     "BrushUseSpray",
     "BrushSpraySize",
+    "BrushSpraySizeSyncBrushSize",
     "BrushSprayDensity",
+    "BrushRotation",
     "BrushRotationEffector",
     "BrushRotationRandomScale",
+    "BrushRotationInSpray",
     "BrushRotationEffectorInSpray",
     "BrushRotationRandomInSpray",
     "BrushUsePatternImage",
@@ -193,16 +225,57 @@ const SETTING_COLUMNS: [&str; 33] = [
     "TextureScale2",
     "TextureReverseDensity",
     "BrushUseWaterColor",
+    "DualUsePatternImage",
+    "DualPatternImageArray",
+    "DualTextureImage",
     "UseDualBrush",
+];
+
+/// Settings handed over as the file has them: main.gd's _load_sut puts them in Pawlette's terms.
+const PLAIN_COLUMNS: [&str; 41] = [
+    "AntiAlias",
+    "CompositeMode",
+    "TextureCompositeMode",
     "TextureRotate",
     "TextureBrightness",
     "TextureContrast",
     "BrushThickness",
-    "BrushRotation",
-    "BrushRotationInSpray",
-    "DualUsePatternImage",
-    "DualPatternImageArray",
-    "DualTextureImage",
+    "BrushVerticalThicknes",
+    "BrushWaterColor",
+    "BrushMixColor",
+    "BrushMixAlpha",
+    "BrushMixColorExtension",
+    "BrushColorMixingMode",
+    "BrushChangePatternColor",
+    "BrushHueChange",
+    "BrushSaturationChange",
+    "BrushValueChange",
+    "BrushChangeStrokeColor",
+    "BrushStrokeHueChange",
+    "BrushStrokeSaturationChange",
+    "BrushStrokeValueChange",
+    "BrushChangeColorTarget",
+    "BrushUseWaterEdge",
+    "BrushWaterEdgeAlphaPower",
+    "BrushInOutType",
+    "BrushUseIn",
+    "BrushInLength",
+    "BrushUseOut",
+    "BrushOutLength",
+    "DualSize",
+    "DualRotationEffector",
+    "DualRotationRandomScale",
+    "DualBrushCompositeMode",
+    "DualCompositeMode",
+    "DualUseSpray",
+    // Blobs: whether chance moves the amount, as 1 or 0.
+    "BrushHueChangeEffector",
+    "BrushSaturationChangeEffector",
+    "BrushValueChangeEffector",
+    // A blob too: the least paint at no pressure, when pressure drives it.
+    "BrushMixColorEffector",
+    "BrushInOutBySpeed",
+    "BrushSprayBias",
 ];
 
 fn read_brushes(db: &rusqlite::Connection) -> Result<Vec<Pending>, String> {
@@ -215,7 +288,7 @@ fn read_brushes(db: &rusqlite::Connection) -> Result<Vec<Pending>, String> {
         let mut rows = stmt.query([]).map_err(fail)?;
         while let Some(row) = rows.next().map_err(fail)? {
             if let Ok(ValueRef::Text(name)) = row.get_ref(0)
-                && let Some(known) = SETTING_COLUMNS.iter().find(|c| c.as_bytes() == name)
+                && let Some(known) = SETTING_COLUMNS.iter().chain(&PLAIN_COLUMNS).find(|c| c.as_bytes() == name)
             {
                 present.push(*known);
             }
@@ -275,12 +348,19 @@ impl Settings<'_, '_> {
     }
 }
 
+/// The bits of a rotation's or an effector's inputs.
+const BY_PRESSURE: u32 = 0x10;
+const ALONG_THE_LINE: u32 = 0x40;
+const AT_RANDOM: u32 = 0x80;
+
 fn brush_from(s: Settings, name: String) -> Pending {
-    let size = s.num("BrushSize", 20.0).clamp(1.0, 2000.0);
+    let unit = if s.num("BrushSizeUnit", 0.0) == 2.0 { 350.0 / 25.4 } else { 1.0 }; // millimetres, at CSP's usual 350 dpi
+    let size = (s.num("BrushSize", 20.0) * unit).clamp(1.0, 2000.0);
     let spray = s.flag("BrushUseSpray");
     let (particle, spray_density) = if spray {
         let density = s.num("BrushSprayDensity", 1.0).round().clamp(1.0, 16.0) as i64;
-        ((s.num("BrushSpraySize", 0.0) / size).clamp(0.02, 1.0), density)
+        let across = if s.flag("BrushSpraySizeSyncBrushSize") { 100.0 } else { size }; // a percentage, or pixels
+        ((s.num("BrushSpraySize", 0.0) / across).clamp(0.02, 1.0), density)
     } else {
         (0.0, 0)
     };
@@ -289,29 +369,55 @@ fn brush_from(s: Settings, name: String) -> Pending {
     } else {
         ("BrushRotationEffector", "BrushRotationRandomScale", "BrushRotation")
     };
+    let turned_by = s.num(mode_col, 0.0) as u32;
     let angle_random =
-        if (s.num(mode_col, 0.0) as i64) & 0x2 != 0 { s.num(random_col, 0.0).clamp(0.0, 100.0) / 100.0 } else { 0.0 };
+        if turned_by & AT_RANDOM != 0 { s.num(random_col, 100.0).clamp(0.0, 100.0) / 100.0 } else { 0.0 };
+    let interval = match s.num("BrushAutoIntervalType", 0.0) as i64 {
+        1 => 12.0,
+        2 => 8.0,
+        3 => 4.0,
+        _ => s.num("BrushInterval", 10.0),
+    };
     let pressure = |column: &str| s.blob(column).and_then(pressure_minimum);
 
-    let tip_key = if s.flag("BrushUsePatternImage") { s.blob("BrushPatternImageArray").and_then(reference_key) } else { None };
+    let size_pressure = pressure("BrushSizeEffector");
+    let size_curve = size_pressure.and(s.blob("BrushSizeEffector")).map(pressure_curve).unwrap_or_default();
+    let denser = ["OpacityEffector", "BrushOpacityEffector", "BrushFlowEffector"]
+        .into_iter()
+        .find_map(|c| pressure(c).map(|least| (least, s.blob(c).map(pressure_curve).unwrap_or_default())));
+    let opacity_curve = denser.as_ref().map_or_else(Vec::new, |(least, curve)| {
+        let line = vec![(0.0, 0.0), (1.0, 1.0)];
+        let points = if curve.is_empty() { &line } else { curve };
+        points.iter().map(|&(x, y)| (x, least + (1.0 - least) * y)).collect()
+    });
+
+    let images = |used: bool, column: &str| {
+        if used { s.blob(column).map(reference_keys).unwrap_or_default() } else { Vec::new() }
+    };
+    let dual = s.flag("UseDualBrush");
     let texture_key = s.blob("TextureImage").and_then(reference_key);
     let has_texture = texture_key.is_some();
-    let dual = s.flag("UseDualBrush");
-    let dual_tip_key =
-        if dual && s.flag("DualUsePatternImage") { s.blob("DualPatternImageArray").and_then(reference_key) } else { None };
-    let dual_texture_key = if dual { s.blob("DualTextureImage").and_then(reference_key) } else { None };
-    let of_texture = |column: &str| if has_texture { s.num(column, 0.0) } else { 0.0 };
     let scale = if s.has_num("TextureScale2") { s.num("TextureScale2", 100.0) } else { s.num("TextureScale", 100.0) };
+
+    let plain = PLAIN_COLUMNS
+        .iter()
+        .filter(|c| dual || !c.starts_with("Dual"))
+        .filter_map(|&c| match s.value(c)? {
+            ValueRef::Blob(b) if c == "BrushMixColorEffector" => pressure_minimum(b).map(|least| (c, least)),
+            ValueRef::Blob(b) => Some((c, f64::from(u8::from(be32(b, 8)? & AT_RANDOM != 0)))),
+            _ => s.has_num(c).then(|| (c, s.num(c, 0.0))),
+        })
+        .collect();
 
     let brush = SutBrush {
         name,
         size,
         hardness: s.num("BrushHardness", 100.0).clamp(0.0, 100.0) / 100.0,
-        interval: s.num("BrushInterval", 10.0).clamp(1.0, 1000.0) / 100.0,
+        interval: interval.clamp(1.0, 1000.0) / 100.0,
         flow: s.num("BrushFlow", 100.0).clamp(0.0, 100.0) / 100.0,
         opacity: s.num("Opacity", 100.0).clamp(1.0, 100.0) / 100.0,
-        size_pressure: pressure("BrushSizeEffector"),
-        opacity_pressure: pressure("BrushOpacityEffector").is_some() || pressure("BrushFlowEffector").is_some(),
+        size_pressure,
+        opacity_pressure: denser.is_some(),
         spray,
         particle,
         spray_density,
@@ -322,13 +428,21 @@ fn brush_from(s: Settings, name: String) -> Pending {
         texture_scale: if has_texture { scale.clamp(1.0, 10000.0) / 100.0 } else { 0.0 },
         texture_reverse: has_texture && s.flag("TextureReverseDensity"),
         watercolor: s.flag("BrushUseWaterColor"),
-        texture_angle: of_texture("TextureRotate").rem_euclid(360.0),
-        texture_brightness: of_texture("TextureBrightness").clamp(-100.0, 100.0) / 100.0,
-        texture_contrast: of_texture("TextureContrast").clamp(-100.0, 100.0) / 100.0,
-        thickness: s.num("BrushThickness", 100.0).clamp(5.0, 100.0) / 100.0,
         direction: s.num(turn_col, 0.0).rem_euclid(360.0),
+        along_line: turned_by & ALONG_THE_LINE != 0,
+        size_curve,
+        opacity_curve,
+        tips: Vec::new(),
+        dual_tip: None,
+        plain,
     };
-    Pending { brush, tip_key, texture_key, dual_tip_key, dual_texture_key, dual }
+    Pending {
+        brush,
+        tip_keys: images(s.flag("BrushUsePatternImage"), "BrushPatternImageArray"),
+        texture_key,
+        dual_tip_keys: images(dual && s.flag("DualUsePatternImage"), "DualPatternImageArray"),
+        dual_texture_key: if dual { s.blob("DualTextureImage").and_then(reference_key) } else { None },
+    }
 }
 
 fn be16(b: &[u8], at: usize) -> Option<u16> {
@@ -352,10 +466,44 @@ fn utf16be(s: &str) -> Vec<u8> {
 }
 
 /// A pressure effector: the fraction left at zero pressure, when pressure
-/// drives the setting. The curve that follows the header is not used.
+/// drives the setting.
 fn pressure_minimum(blob: &[u8]) -> Option<f64> {
     let (header, flags, minimum) = (be32(blob, 0)?, be32(blob, 8)?, be32(blob, 12)?);
-    (blob.len() >= 20 && header >= 20 && flags & 0x10 != 0 && minimum <= 100).then(|| minimum as f64 / 100.0)
+    (blob.len() >= 20 && header >= 20 && flags & BY_PRESSURE != 0 && minimum <= 100).then(|| minimum as f64 / 100.0)
+}
+
+/// The curve after an effector's header: a head of three words (12, how many points, 16), then the
+/// points as two big-endian doubles each. Empty when there is none, or it makes no sense.
+fn pressure_curve(blob: &[u8]) -> Vec<(f64, f64)> {
+    let read = || {
+        let header = be32(blob, 0)? as usize;
+        let (length, count) = (be32(blob, 32)? as usize, be32(blob, header.checked_add(4)?)? as usize);
+        if header < 36 || !(2..=16).contains(&count) || length != 12 + 16 * count {
+            return None;
+        }
+        let at = header + 12;
+        let double = |i: usize| Some(f64::from_be_bytes(blob.get(at + 8 * i..at + 8 * i + 8)?.try_into().ok()?));
+        let points: Option<Vec<(f64, f64)>> = (0..count).map(|i| Some((double(2 * i)?, double(2 * i + 1)?))).collect();
+        points.filter(|p| {
+            p.iter().all(|&(x, y)| (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)) && p.is_sorted_by(|a, b| a.0 < b.0)
+        })
+    };
+    read().unwrap_or_default()
+}
+
+/// Every image a reference lists, each as reference_key gives it.
+fn reference_keys(blob: &[u8]) -> Vec<Vec<u8>> {
+    let mut keys: Vec<Vec<u8>> = reference_key(blob).into_iter().collect();
+    let count = be32(blob, 4).unwrap_or(0).min(MAX_TIPS);
+    let mut at = 8;
+    for _ in 1..count {
+        let Some(next) = be32(blob, at).filter(|&n| n >= 8).and_then(|n| at.checked_add(n as usize)) else { break };
+        at = next;
+        let key = be32(blob, at + 4).and_then(|len| blob.get(at + 8..(at + 8).checked_add(len as usize)?));
+        let Some(key) = key.filter(|k| !k.is_empty()) else { break };
+        keys.push(key.to_vec());
+    }
+    keys
 }
 
 /// What a variant's material reference is matched by: the first entry's
@@ -382,9 +530,16 @@ impl Work {
     }
 }
 
-fn read_materials(db: &rusqlite::Connection, tips: &mut Vec<Gray>, textures: &mut Vec<Gray>) {
-    let Ok(mut stmt) = db.prepare("SELECT FileData FROM MaterialFile ORDER BY _PW_ID") else { return };
-    let Ok(mut rows) = stmt.query([]) else { return };
+/// Fills the images in, and gives the install path the file keeps for each ("" without one).
+fn read_materials(db: &rusqlite::Connection, tips: &mut Vec<Gray>, textures: &mut Vec<Gray>) -> (Vec<String>, Vec<String>) {
+    let (mut tip_paths, mut texture_paths) = (Vec::new(), Vec::new());
+    let Ok(mut stmt) = db
+        .prepare("SELECT FileData, OriginalPath FROM MaterialFile ORDER BY _PW_ID")
+        .or_else(|_| db.prepare("SELECT FileData, NULL FROM MaterialFile ORDER BY _PW_ID"))
+    else {
+        return (tip_paths, texture_paths);
+    };
+    let Ok(mut rows) = stmt.query([]) else { return (tip_paths, texture_paths) };
     let mut work = Work(WORK_BUDGET);
     let mut decoded = 0u64;
     while decoded <= PIXEL_BUDGET {
@@ -392,14 +547,25 @@ fn read_materials(db: &rusqlite::Connection, tips: &mut Vec<Gray>, textures: &mu
         let Ok(ValueRef::Blob(data)) = row.get_ref(0) else { continue };
         let Some((material, pixels)) = material(data, &mut work) else { continue };
         decoded += pixels;
+        let path = match row.get_ref(1) {
+            Ok(ValueRef::Text(t)) => String::from_utf8_lossy(t).into_owned(),
+            _ => String::new(),
+        };
         match material {
-            Material::Tip(g) => tips.push(g),
-            Material::Texture(g) => textures.push(g),
+            Material::Tip(g) => {
+                tips.push(g);
+                tip_paths.push(path);
+            }
+            Material::Texture(g) => {
+                textures.push(g);
+                texture_paths.push(path);
+            }
         }
     }
     for t in textures.iter_mut() {
         t.pixels.iter_mut().for_each(|v| *v = 255 - *v);
     }
+    (tip_paths, texture_paths)
 }
 
 enum Material {
@@ -1174,7 +1340,7 @@ mod tests {
                     ("Opacity", int(60)),
                     ("BrushSizeEffector", blob(effector(0x10 | 0x1, 30))),
                     ("BrushUseSpray", int(0)),
-                    ("BrushRotationEffector", int(3)),
+                    ("BrushRotationEffector", int(0x83)),
                     ("BrushRotationRandomScale", int(40)),
                     ("BrushUsePatternImage", int(1)),
                     ("BrushPatternImageArray", blob(reference("tips/a"))),
@@ -1196,7 +1362,7 @@ mod tests {
                     ("BrushSprayDensity", real(7.6)),
                     ("BrushRotationEffector", int(2)),
                     ("BrushRotationRandomScale", int(50)),
-                    ("BrushRotationEffectorInSpray", real(2.9)),
+                    ("BrushRotationEffectorInSpray", real(129.9)),
                     ("BrushRotationRandomInSpray", int(150)),
                     ("BrushUsePatternImage", int(1)),
                     ("BrushPatternImageArray", blob(reference("tips/b"))),
@@ -1307,8 +1473,6 @@ mod tests {
             [
                 "brushes whose tip image is not in the file (a round tip stands in): 1",
                 "brushes whose paper texture is not in the file: 1",
-                "brushes with watercolour or colour mixing, left out: 1",
-                "brushes with a dual brush, left out: 1",
                 "the file does not say which image belongs to which brush: matched in the order the brushes use them",
             ]
         );
@@ -1341,11 +1505,13 @@ mod tests {
             texture_scale: 0.0,
             texture_reverse: false,
             watercolor: false,
-            texture_angle: 0.0,
-            texture_brightness: 0.0,
-            texture_contrast: 0.0,
-            thickness: 1.0,
             direction: 0.0,
+            along_line: false,
+            size_curve: vec![],
+            opacity_curve: vec![],
+            tips: vec![],
+            dual_tip: None,
+            plain: vec![],
         };
         assert_eq!(got.brushes[0], want);
         assert!(got.tips.is_empty() && got.textures.is_empty() && got.notes.is_empty());

@@ -106,7 +106,8 @@ var density_curve := ""  # likewise for how many dabs a stamp throws
 ## (azimuths, kept per sample for such strokes only).
 var tip_angle := ""
 var tip_turn := PI
-## CSP's tip settings beyond its shape: "thickness" (its height to its width, 1 round),
+## CSP's tip settings beyond its shape: "thickness" (its height to its width, 1 round; with
+## "across" its width to its height),
 ## "direction" (degrees it is turned by besides the rest), "tips" (several tip names, laid one
 ## after another), "flip" ("", "x", "y" or "random"), "dry_out" (how far the paint lasts,
 ## in brush widths: the line breaks into streaks as it runs out, Procreate's dry out) and
