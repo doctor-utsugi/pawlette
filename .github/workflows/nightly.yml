@@ -1,0 +1,88 @@
+# A nightly build of main as a prerelease, when main holds something no version has. Its version is
+# <config/version>-nightly.<this workflow's run number>: renaming this file starts the count again,
+# and the app would take the new nightlies for older ones.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+concurrency: nightly
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Anything new
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
+          has=$(git tag --points-at HEAD --list 'v*' '*-nightly.*' | head -1)
+          if [ -n "$has" ]; then
+            echo "::notice::Nothing new since $has"
+            exit 0
+          fi
+          # a nightly named for a version still being released would hold less than it and rank above it
+          if ! gh release view "v$base" --json isDraft --jq .isDraft | grep -qx false \
+              || ! git merge-base --is-ancestor "v$base" HEAD; then
+            echo "::notice::v$base is not released yet"
+            exit 0
+          fi
+          echo "version=$base-nightly.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ github.sha }}
+      version: ${{ needs.plan.outputs.version }}
+
+  publish:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: pawlette-*
+          merge-multiple: true
+      - name: Prerelease with checksums
+        run: |
+          (cd dist && sha256sum * > SHA256SUMS)
+          since=$(git describe --tags --abbrev=0 --match 'v*' --match '*-nightly.*' HEAD)
+          {
+            echo "Built from the latest changes, before they are in a stable version: it can have faults. Keep copies of your drawings."
+            echo
+            echo "Changes since $since:"
+            echo
+            git log --no-merges --format='- %s' "$since..HEAD" | sed 's/@/(at)/g'  # no one mentioned by accident
+          } > notes.md
+          gh release delete "$VERSION" --yes 2> /dev/null || true  # a draft an earlier attempt left
+          gh release create "$VERSION" dist/* --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Pawlette nightly $(date -u +%F)" --notes-file notes.md
+      - name: Only the last 7 kept
+        run: |
+          gh release list --limit 100 --exclude-drafts --json tagName,publishedAt --jq '
+              map(select(.tagName | test("-nightly\\.[0-9]+$"))) | sort_by(.publishedAt) | reverse | .[7:][].tagName' \
+            | while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
