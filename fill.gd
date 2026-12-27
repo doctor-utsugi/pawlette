@@ -59,6 +59,7 @@ static func unpack(bytes: PackedByteArray, size: Vector2i) -> Image:
 
 
 var _kept_png := PackedByteArray()
+var _content_sig := 0
 
 
 ## A kept picture (an image layer's photo or scan) as PNG: there raw pixels compress far worse.
@@ -85,6 +86,15 @@ func packed() -> Array:
 		_packed = pack(image)
 		_packed_size = image.get_size()
 	return [_packed, _packed_size]
+
+
+## What the picture holds, for a layer's pixel-cache signature: flipped, a fill keeps its corners.
+func content_sig() -> int:
+	if kept:
+		return hash([place, tile])
+	if _content_sig == 0 and (not _packed.is_empty() or image != null):
+		_content_sig = hash(packed()[0])
+	return _content_sig
 
 
 ## A file's copy of the pixels kept as read: saved again without encoding them again.

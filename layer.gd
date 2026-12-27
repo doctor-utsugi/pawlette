@@ -2176,6 +2176,8 @@ func signature() -> int:
 		var n := s.points.size()
 		h = hash([h, n, s.points[0] if n else Vector2.ZERO, s.points[n - 1] if n else Vector2.ZERO,
 				s.bounds, s.color, s.width, s.erase, s.get_script().resource_path])  # (the script itself hashes by its id: new each run)
+		if s is Fill:
+			h = hash([h, (s as Fill).content_sig()])
 	return h
 
 
