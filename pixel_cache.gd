@@ -29,6 +29,15 @@ static func read(doc: String, page: int, k: int, uid: int) -> Dictionary:
 	return d if d is Dictionary and d.has("bytes") and d.has("sig") else {}
 
 
+## A page's pixels let go: after a flip a full-page picture keeps the signature it had.
+static func forget(doc: String, page: int) -> void:
+	if doc == "" or not DirAccess.dir_exists_absolute(dir_of(doc)):
+		return
+	for file in DirAccess.get_files_at(dir_of(doc)):
+		if file.begins_with("%d_" % page):
+			DirAccess.remove_absolute(dir_of(doc) + "/" + file)
+
+
 ## Written beside and put in place, so a write cut short is never read. Runs on a worker thread.
 static func write(doc: String, page: int, k: int, uid: int, d: Dictionary) -> void:
 	var path := _file(doc, page, k, uid)

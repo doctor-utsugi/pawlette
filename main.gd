@@ -29236,6 +29236,7 @@ func _transform_canvas(xform: Transform2D, new_size: Vector2, k := -1, below := 
 	if below == -INF and _shift_layers(xform, page):
 		_apply_page_settings(page)
 	else:
+		PixelCache.forget(doc_path, page_index)
 		_show_page(page_index)
 	if not keep_view:  # a flip keeps the page where it was, so the change shows in place
 		_fit()
@@ -29296,6 +29297,7 @@ func _undo_canvas(snap: Dictionary, onto: Array) -> void:
 	var keep := layers.find(current)
 	var step := {"canvas": here, "label": snap.get("label", ""), "current": keep}
 	doc_pages[page_index] = snap["canvas"]
+	PixelCache.forget(doc_path, page_index)
 	_show_page(page_index)
 	_fit()
 	var back := int(snap.get("current", -1))
