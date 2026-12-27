@@ -156,7 +156,9 @@ func build(canvas: Node, scale: float, row_height: float) -> Dictionary:
 	_caption(pose, "HANDS")
 	_choices(pose, 4, PoseView.HAND_ORDER, HAND_NAMES, "Hands_",
 			func(p: Dictionary) -> Variant: return p.get("hands", {}).get("l", "relaxed"), "pose_hands",
-			func(next: Dictionary, v: Variant) -> void: next["hands"] = {"l": v, "r": v})
+			func(next: Dictionary, v: Variant) -> void:
+				next["hands"] = {"l": v, "r": v}
+				main.current.pose_view.shape_model_hands(next, ["l", "r"]))
 	var more := [["Each finger", "grab", "pose_fingers"]]
 	if not PoseLibrary.poses("hand").is_empty():
 		more.append(["Hand poses...", "library", "pose_hand_library"])

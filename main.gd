@@ -25530,6 +25530,7 @@ func _pick_pose_hands() -> void:
 		_pose_edit(func(p: Dictionary) -> Dictionary:
 			var next := p.duplicate(true)
 			next["hands"] = {"l": shape, "r": shape}
+			current.pose_view.shape_model_hands(next, ["l", "r"])
 			print("PENPOSE hands=%s" % shape)
 			return next, "pose_hands"))
 
@@ -25688,6 +25689,7 @@ func _on_finger_slid(v: float, key: String) -> void:
 			hands[side] = "relaxed"
 	# The other hand keeps its shape; its curls only matter once it is set by hand.
 	next["hands"] = hands
+	current.pose_view.shape_model_hands(next, [key.substr(0, 1)])
 	_set_pose(next)
 
 

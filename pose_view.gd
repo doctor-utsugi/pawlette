@@ -313,6 +313,46 @@ func _curl_hand(side: String, curls: Dictionary) -> void:
 			node.quaternion = Quaternion(Vector3.RIGHT, -a) if f[0] == "thumb" else Quaternion(Vector3.BACK, sign * a)
 
 
+## A figure's fingers on `sides` bent as `pose["hands"]` says, written into its "bones": each
+## joint turned towards the palm, about the line across its finger.
+func shape_model_hands(pose: Dictionary, sides: Array) -> void:
+	if not (pose.has("model") and PoseLibrary.has_models()):
+		return
+	_ensure_model(pose["model"])
+	if skeleton == null:
+		return
+	var bones: Dictionary = pose.get("bones", {})
+	var curls := curls_of(pose)
+	var at := func(name: String) -> Vector3: return skeleton.get_bone_global_rest(_bone[name]).origin
+	for side: String in sides:
+		var shape: String = pose.get("hands", {}).get(side, "relaxed")
+		var hand := "mixamorig%sHand" % ("Left" if side == "l" else "Right")
+		if shape == "posed" or not (_bone.has(hand) and _bone.has(hand + "Index1") and _bone.has(hand + "Pinky1") and _bone.has(hand + "Middle1")):
+			continue
+		var palm: Vector3 = (at.call(hand + "Middle1") - at.call(hand)).cross(at.call(hand + "Index1") - at.call(hand + "Pinky1")).normalized()
+		if palm.y > 0.0:  # the rest pose holds the palms down
+			palm = -palm
+		var bends: Dictionary = HAND_SHAPES["fist"] if shape == "curl" else HAND_SHAPES.get(shape, HAND_SHAPES["relaxed"])
+		for f: Array in FINGERS:
+			var chain: String = hand + PoseScan.MIXAMO_FINGERS[f[0]]
+			var first := 2 if f[0] == "thumb" else 1  # the thumb's first bone is in the palm
+			if not (_bone.has(chain + str(first)) and _bone.has(chain + str(first + 1))):
+				continue
+			var towards: Vector3 = at.call(hand + "Pinky1") - at.call(hand + "Index1") if f[0] == "thumb" else palm  # the thumb folds across the palm
+			var axis: Vector3 = (at.call(chain + str(first + 1)) - at.call(chain + str(first))).cross(towards).normalized()
+			var c := float(curls["%s_%s" % [side, f[0]]]) if shape == "curl" else 1.0
+			var angles: Array = bends[f[0]]
+			for j in angles.size():
+				var name := chain + str(first + j)
+				if not _bone.has(name):
+					break
+				var b: int = _bone[name]
+				var local := (skeleton.get_bone_global_rest(b).basis.orthonormalized().inverse() * axis).normalized()
+				var turn := skeleton.get_bone_rest(b).basis.get_rotation_quaternion() * Quaternion(local, deg_to_rad(float(angles[j])) * c)
+				bones[name] = Basis(turn).get_euler(EULER_ORDER_XYZ)
+	pose["bones"] = bones
+
+
 ## The curls a pose's hands show now, as the sliders read them.
 static func curls_of(pose: Dictionary) -> Dictionary:
 	var out := {}
