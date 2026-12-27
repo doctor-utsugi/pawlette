@@ -20035,6 +20035,7 @@ func _set_layer_states(states: Dictionary) -> int:
 		layer.opacity = st[1]
 		layer.blend = st[2]
 		changed += 1
+	_apply_folders()  # a folder's eye reaches inside it
 	return changed
 
 
