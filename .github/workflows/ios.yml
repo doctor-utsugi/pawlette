@@ -12,25 +12,25 @@ env:
 
 jobs:
   ipad:
-    runs-on: macos-latest
-    timeout-minutes: 60
+    runs-on: macos-15-intel  # Godot's libraries for the simulator are Intel only
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+          targets: aarch64-apple-ios,x86_64-apple-ios
       - name: Native library, linked into the app
         working-directory: native
         env:
           IPHONEOS_DEPLOYMENT_TARGET: "15.0"
         run: |
-          for target in aarch64-apple-ios aarch64-apple-ios-sim; do
+          for target in aarch64-apple-ios x86_64-apple-ios; do
             cargo rustc --release --target $target --crate-type staticlib
           done
           mkdir -p ../bin
           xcodebuild -create-xcframework -output ../bin/libpawlette_core.ios.xcframework \
             -library target/aarch64-apple-ios/release/libpawlette_core.a \
-            -library target/aarch64-apple-ios-sim/release/libpawlette_core.a
+            -library target/x86_64-apple-ios/release/libpawlette_core.a
       - name: Godot and its export templates
         run: |
           base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
@@ -52,7 +52,7 @@ jobs:
       - name: Build for the simulator
         run: |
           xcodebuild -project build/ios/Pawlette.xcodeproj -scheme Pawlette -configuration Debug \
-            -sdk iphonesimulator -arch arm64 -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO > sim.log 2>&1 \
+            -sdk iphonesimulator -arch x86_64 -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO > sim.log 2>&1 \
             || { grep -E 'error|Undefined|symbol' sim.log | head -40; tail -30 sim.log; exit 1; }
       - name: Start it on a simulated iPad
         run: |
