@@ -65,7 +65,9 @@ func show_list(props: Array, chosen: int) -> void:
 
 static func name_of(p: Dictionary, i: int) -> String:
 	var kind := String(p.get("kind", "object"))
-	var what: String = String(p.get("prop", "")).get_file().get_basename() if p.has("prop") else {"pfigure": "figure", "model": "model"}.get(kind, kind)
+	if kind == "pfigure":
+		return "%d. %s" % [i + 1, PoseLibrary.model_name(String(p.get("model", "")))]
+	var what: String = String(p.get("prop", "")).get_file().get_basename() if p.has("prop") else {"model": "model"}.get(kind, kind)
 	return "%d. %s" % [i + 1, what.capitalize()]
 
 

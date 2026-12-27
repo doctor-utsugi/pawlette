@@ -582,7 +582,7 @@ func refresh() -> void:
 	for i in props.size():
 		var figure: bool = props[i]["kind"] in ["pfigure", "figure"]
 		var at := i
-		_object(_model_name(props[i]["model"]) if props[i]["kind"] == "pfigure" else PoseObjectsPanel.name_of(props[i], i),
+		_object(PoseObjectsPanel.name_of(props[i], i),
 				"eye-off" if props[i].get("hidden", false) else "person-standing" if figure else "box", "PoseScene_%d" % i,
 				_inspect == "object" and i == picked, func() -> void:
 					_inspect = "figure" if figure else "object"
