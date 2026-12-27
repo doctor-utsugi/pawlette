@@ -17605,11 +17605,13 @@ func _exit_pose_mode() -> void:
 	if not posing:
 		return
 	posing = false
+	_lent.reverse()  # each index was read with the boxes before it already taken out
 	for lent: Array in _lent:
 		lent[0].get_parent().remove_child(lent[0])
 		lent[1].add_child(lent[0])
 		lent[1].move_child(lent[0], mini(lent[2], lent[1].get_child_count() - 1))
 	_lent.clear()
+	fingers_box.visible = false  # its button is the 3D panel's
 	body_box.get_child(0).visible = true
 	body_box.visible = false
 	pose_shell.queue_free()
