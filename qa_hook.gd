@@ -11,6 +11,13 @@ var main: Node
 var _busy := false
 
 
+func _ready() -> void:
+	main.plugin_finished.connect(func(input: Image, result: Image) -> void:  # for the runner to look at the pixels
+		if input:
+			input.save_png("user://qa_plugin_in.png")
+		result.save_png("user://qa_plugin_out.png"))
+
+
 func _process(_delta: float) -> void:
 	if _busy or not FileAccess.file_exists(CMD):
 		return

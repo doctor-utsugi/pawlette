@@ -623,6 +623,7 @@ var colour_head: Button  # the colour panel's own bar: it folds the panel to the
 var _plugin_panels := {}  # plugin id -> its PluginPanel bodies
 var plugins_installed := {}  # "plugin:<id>/<action>" -> {"plugin", "action"} (Plugins.actions)
 var _plugin_job := {}  # the plugin at work (_run_plugin)
+signal plugin_finished(input: Image, result: Image)  # a plugin's picture as it came back (input null for the page)
 var _plugin_cancel: Button
 var fill_refer := "all"  # what the bucket and wand look at: "all", "layer", "reference" (CSP's reference layers) or "centre" (vector lines' centres)
 var fill_gap := 0  # px of gap in the line art the bucket closes
@@ -13069,6 +13070,7 @@ func _poll_plugin() -> void:
 			_hint("%s cancelled" % job["name"])
 		return
 	var result := Image.create_from_data(px.x, px.y, false, Image.FORMAT_RGBA8, data)
+	plugin_finished.emit(job.get("picture"), result)
 	if job["engine"] == "erase":
 		var box: Rect2i = job["box"]
 		result.resize(box.size.x, box.size.y, Image.INTERPOLATE_LANCZOS)
