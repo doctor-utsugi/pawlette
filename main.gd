@@ -21309,7 +21309,7 @@ func _use_scene_material(entry: Dictionary) -> void:
 	if current.kind != "pose" or current.pose() == null:
 		_add_pose_layer()  # its own step in the history
 		var fresh: Dictionary = current.pose().duplicate(true)
-		fresh["figure"] = not items.any(func(it: Dictionary) -> bool: return it["kind"] == "figure")  # its figures stand in for the mannequin
+		fresh["figure"] = not items.any(func(it: Dictionary) -> bool: return it["kind"] in ["figure", "pfigure"])  # its figures stand in for the layer's own
 		_set_pose(fresh)
 	var shift := Vector3.ZERO
 	var p: Dictionary = current.pose()
