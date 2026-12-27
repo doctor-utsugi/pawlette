@@ -23653,6 +23653,8 @@ func _open_folio() -> void:
 		_log_op("folio"))  # kept with the work
 	panel.changed.connect(func(f: Dictionary) -> void:
 		folio = f.duplicate()
+		for pg: Dictionary in doc_pages:  # every page carries the work's copy: one left old comes back on its page
+			pg["extra"]["folio"] = folio.duplicate()
 		_show_folio()
 		print("PENFOLIO on=%s start=%d place=%s page=%d text=%s" % [folio.get("on"), folio.get("start", 1), folio.get("place"), page_index, ",".join(folio_mark.marks.map(func(m: Array) -> String: return m[0]))]))
 	panel.open(folio, ui_scale)
