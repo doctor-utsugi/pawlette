@@ -207,6 +207,7 @@ func _bar_button(row: HBoxContainer, text: String, icon_name: String, ui_name: S
 	b.tooltip_text = tip
 	b.custom_minimum_size = Vector2(0, 40) * ui_scale
 	b.set_meta("ui_name", ui_name)
+	b.set_meta("words", text)
 	row.add_child(b)
 	return b
 
@@ -220,14 +221,24 @@ func set_room(r: Rect2) -> void:
 ## Whether the board can have a window of its own, and is in it.
 func set_window(possible: bool, apart: bool) -> void:
 	_window_btn.visible = possible
-	_window_btn.text = "Dock" if apart else "Own window"
+	_window_btn.set_meta("words", "Dock" if apart else "Own window")
 	_window_btn.tooltip_text = "Back in the canvas's place" if apart else "In a window of its own, beside the canvas"
 	_place_fixed.call_deferred()
 
 
 ## The narrowest the board can be with its bar whole.
 func least_width() -> float:
-	return _bar.get_combined_minimum_size().x + 28.0 * ui_scale
+	_word_buttons(true)
+	var least := _bar.get_combined_minimum_size().x + 28.0 * ui_scale
+	_place_fixed()
+	return least
+
+
+## The bar's buttons with their words, or as icons alone (the tooltips still say it).
+func _word_buttons(on: bool) -> void:
+	for b: Node in _pick_btn.get_parent().get_children():
+		if b.has_meta("words"):
+			b.text = b.get_meta("words") if on else ""
 
 
 func _room() -> Rect2:
@@ -237,9 +248,12 @@ func _room() -> Rect2:
 func _place_fixed() -> void:
 	if _bar == null:
 		return
-	_bar.reset_size()
 	var margin := 14.0 * ui_scale
 	var r := _room()
+	_word_buttons(true)
+	if _bar.get_combined_minimum_size().x > r.size.x - margin * 2.0:
+		_word_buttons(false)
+	_bar.reset_size()
 	_bar.position = Vector2(r.position.x + maxf(margin, (r.size.x - _bar.size.x) * 0.5), r.end.y - _bar.size.y - margin)
 	_marks.queue_redraw()
 
