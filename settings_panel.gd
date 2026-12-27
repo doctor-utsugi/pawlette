@@ -831,20 +831,22 @@ func _panels_card(box: VBoxContainer) -> void:
 		if not panels.frames.has(id):
 			continue
 		var now: String = "hidden" if panels.hidden(id) else {"strip": "beside", "other": "other", "floating": "floating"}.get(panels.where(id), "hidden")
-		var row := _row(box, panels.title_of(id))
-		var pick := OptionButton.new()
-		pick.focus_mode = Control.FOCUS_NONE
-		pick.set_meta("ui_name", "Panel_place_" + id.replace("/", "_"))
-		for k in names.size():
-			pick.add_item(names[k], k)
-		pick.select(ids.find(now))
-		pick.item_selected.connect(func(k: int) -> void:
-			var to: String = ids[k]
-			if to == "hidden":
-				panels.hide_module(id)
-			else:
-				panels.move(id, {"beside": "strip", "other": "other"}.get(to, "floating"), -1, Vector2(120, 120) * ui_scale))
-		row.add_child(pick)
+		var pick := _value_button(names[ids.find(now)], "Panel_place_" + id.replace("/", "_"))
+		pick.icon = UiTheme.icon("chevron-down")
+		pick.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pick.custom_minimum_size.x = 170 * ui_scale
+		Dropdown.mark(pick)
+		pick.pressed.connect(func() -> void:
+			var at: String = "hidden" if panels.hidden(id) else {"strip": "beside", "other": "other", "floating": "floating"}.get(panels.where(id), "hidden")
+			PickPanel.of(self, panels.title_of(id), ids, names, at, func(to: String) -> void:
+				if to == "hidden":
+					panels.hide_module(id)
+				elif panels.hidden(id) and {"beside": "strip", "other": "other"}.get(to, "floating") == panels.where(id):
+					panels.show_module(id)  # back where it was, not at the end
+				else:
+					panels.move(id, {"beside": "strip", "other": "other"}.get(to, "floating"), -1, Vector2(120, 120) * ui_scale)
+				pick.text = names[ids.find(to)]))
+		_row(box, panels.title_of(id)).add_child(pick)
 	var reset := _value_button("Put every panel back", "Panels_reset")
 	reset.icon = UiTheme.icon("rotate-ccw")
 	reset.pressed.connect(func() -> void:
