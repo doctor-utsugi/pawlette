@@ -1,4 +1,5 @@
 // What ncnn's C API leaves out: whether a Vulkan device is there, its name, and its shutdown.
+#include <ncnn/cpu.h>
 #include <ncnn/gpu.h>
 #include <cstring>
 
@@ -11,6 +12,8 @@ extern "C" void pawlette_gpu_name(char* out, int size) {
         out[size - 1] = 0;
     }
 }
+
+extern "C" int pawlette_big_cpus() { return ncnn::get_physical_big_cpu_count(); }
 
 extern "C" void pawlette_gpu_shutdown() { ncnn::destroy_gpu_instance(); }
 

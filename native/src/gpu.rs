@@ -29,18 +29,28 @@ unsafe extern "C" {
     fn pawlette_gpu_count() -> c_int;
     fn pawlette_gpu_name(out: *mut c_char, size: c_int);
     fn pawlette_gpu_shutdown();
+    fn pawlette_big_cpus() -> c_int;
 }
 
 type Work = Box<dyn FnOnce() + Send + 'static>;
 
-/// Runs `f` on the one thread all ncnn work uses, and waits for it. libomp shuts down when the thread
+/// Runs `f` on the one thread all ncnn GPU work uses, and waits for it. libomp shuts down when the thread
 /// that started it ends, and starting it again aborts on some Android devices, so that thread never ends.
 pub fn on_worker<R: Send>(f: impl FnOnce() -> R + Send) -> Option<R> {
-    static TX: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Work>>> = std::sync::OnceLock::new();
-    let tx = TX.get_or_init(|| {
+    worker(0, f)
+}
+
+/// `on_worker` for the CPU copy of a model that helps the GPU, on a second thread kept the same way.
+pub fn on_cpu<R: Send>(f: impl FnOnce() -> R + Send) -> Option<R> {
+    worker(1, f)
+}
+
+fn worker<R: Send>(lane: usize, f: impl FnOnce() -> R + Send) -> Option<R> {
+    static TX: [std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Work>>>; 2] = [const { std::sync::OnceLock::new() }; 2];
+    let tx = TX[lane].get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::channel::<Work>();
         std::thread::Builder::new()
-            .name("ncnn".into())
+            .name(if lane == 0 { "ncnn".into() } else { "ncnn-cpu".into() })
             .spawn(move || {
                 for work in rx {
                     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
@@ -66,17 +76,17 @@ thread_local! {
     static LOADED: std::cell::RefCell<Option<(u64, Model)>> = const { std::cell::RefCell::new(None) };
 }
 
-/// `f` with the model of `param` and `bin`, loaded once and kept while the same one is asked for.
-/// Only on the ncnn thread (`on_worker`).
-pub fn with_model<R>(param: &str, bin: Vec<u8>, threads: usize, f: impl FnOnce(&Model) -> R) -> Option<R> {
+/// `f` with the model of `param` and `bin`, loaded once and kept while the same one is asked for,
+/// on the GPU when `vulkan` and there is one. Only on an ncnn thread (`on_worker`, `on_cpu`).
+pub fn with_model<R>(param: &str, bin: Vec<u8>, threads: usize, vulkan: bool, f: impl FnOnce(&Model) -> R) -> Option<R> {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    (param, &bin, threads).hash(&mut h);
+    (param, &bin, threads, vulkan).hash(&mut h);
     let key = h.finish();
     LOADED.with_borrow_mut(|slot| {
         if slot.as_ref().is_none_or(|(k, _)| *k != key) {
             *slot = None; // the old model leaves the GPU before the new one comes
-            *slot = Some((key, Model::load(param, bin, threads)?));
+            *slot = Some((key, Model::load(param, bin, threads, vulkan)?));
         }
         slot.as_ref().map(|(_, m)| f(m))
     })
@@ -92,6 +102,16 @@ pub fn device() -> String {
         pawlette_gpu_name(name.as_mut_ptr(), name.len() as c_int);
         CStr::from_ptr(name.as_ptr()).to_string_lossy().into_owned()
     }
+}
+
+/// Whether ncnn has a Vulkan device to run the models on.
+pub fn has_gpu() -> bool {
+    unsafe { pawlette_gpu_count() > 0 }
+}
+
+/// The CPU's fast cores: the threads a CPU copy of a model runs on (the slow ones only hold it back).
+pub fn big_cpus() -> usize {
+    unsafe { pawlette_big_cpus().max(1) as usize }
 }
 
 /// Lets the Vulkan device go before the process ends (some drivers crash on one left open).
@@ -110,12 +130,12 @@ unsafe impl Send for Model {}
 unsafe impl Sync for Model {}
 
 impl Model {
-    pub fn load(param: &str, bin: Vec<u8>, threads: usize) -> Option<Model> {
+    pub fn load(param: &str, bin: Vec<u8>, threads: usize, vulkan: bool) -> Option<Model> {
         let param = CString::new(param).ok()?;
         unsafe {
             let opt = ncnn_option_create();
             ncnn_option_set_num_threads(opt, threads.max(1) as c_int);
-            ncnn_option_set_use_vulkan_compute(opt, (pawlette_gpu_count() > 0) as c_int);
+            ncnn_option_set_use_vulkan_compute(opt, (vulkan && pawlette_gpu_count() > 0) as c_int);
             let net = ncnn_net_create();
             ncnn_net_set_option(net, opt);
             let model = Model { net, opt, _bin: bin };
