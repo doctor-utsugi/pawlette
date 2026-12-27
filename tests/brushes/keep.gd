@@ -44,12 +44,12 @@ func _initialize() -> void:
 	m._pick_brush(g)
 	m.pen_width = 23.0
 	m.pen_opacity = 0.5
-	m._pick_brush(brush("Real G-pen"))
+	m._pick_brush(brush("Soft G-pen"))
 	var e: Dictionary = m.brush_edits.get("G-pen", {})
 	check("a built-in brush keeps the size and opacity it was changed to, and nothing else", e.size() == 2
 			and is_equal_approx(float(e.get("width", 0.0)), 23.0) and is_equal_approx(float(e.get("opacity", 0.0)), 0.5))
 	check("they are in the settings", (m.settings.get_value("brushes", "edits") as Dictionary).has("G-pen"))
-	check("it is marked as changed, and the brush left alone is not", m._brush_edited(g) and not m._brush_edited(brush("Real G-pen")))
+	check("it is marked as changed, and the brush left alone is not", m._brush_edited(g) and not m._brush_edited(brush("Soft G-pen")))
 	m._pick_brush(g)
 	check("picked again, the pen has them back", is_equal_approx(m.pen_width, 23.0) and is_equal_approx(m.pen_opacity, 0.5))
 
@@ -65,13 +65,13 @@ func _initialize() -> void:
 	check("reset, it is as it came", is_equal_approx(g.width, float(m._pristine["G-pen"]["width"])) and is_equal_approx(m.pen_width, g.width)
 			and is_equal_approx(g.opacity, float(m._pristine["G-pen"]["opacity"])))
 	check("and nothing of it is kept any more", not m.brush_edits.has("G-pen") and not (m.settings.get_value("brushes", "edits") as Dictionary).has("G-pen"))
-	m._pick_brush(brush("Real G-pen"))
+	m._pick_brush(brush("Soft G-pen"))
 	check("picking another brush after a reset keeps nothing either", not m.brush_edits.has("G-pen"))
 
 	# Reset from a sub tool's menu, on a brush not in use: it is picked and taken back.
 	m._pick_brush(g)
 	m.pen_width = 31.0
-	m._pick_brush(brush("Real G-pen"))
+	m._pick_brush(brush("Soft G-pen"))
 	m._reset_subtool(g)
 	check("a reset from the menu of a brush not in use takes that one back", m.current_brush == g and not m.brush_edits.has("G-pen")
 			and is_equal_approx(m.pen_width, float(m._pristine["G-pen"]["width"])))
@@ -106,7 +106,7 @@ func _initialize() -> void:
 	m._keep_brush_edits(true)
 	check("a setting of the brush itself is kept when the panel closes", is_equal_approx(float(m.brush_edits.get("G-pen", {}).get("size_scale", 0.0)), 2.0))
 	m.pen_curve = "0,0;0.5,0.2;1,1;"
-	m._pick_brush(brush("Real G-pen"))
+	m._pick_brush(brush("Soft G-pen"))
 	check("the size's pressure curve is kept", m.brush_edits.get("G-pen", {}).get("curve", "") == "0,0;0.5,0.2;1,1;")
 	m._reset_subtool(g)
 	check("and both go with a reset", not m.brush_edits.has("G-pen") and is_equal_approx(g.size_scale, 1.0))

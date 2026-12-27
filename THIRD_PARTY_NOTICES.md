@@ -67,7 +67,8 @@ apply to them, not Pawlette's licence.
   weights, converted to ONNX in `plugins_bundled/line-art/`, licence next to it.
 - **Figures and poses in `figures/`** are built by `tools/figures/make_figures.py` from
   MakeHuman's CC0 data (the base mesh, rig, weights and morph targets of
-  `makehumancommunity/mpfb2`, and the cartoon01, poses01 and poses02 asset packs).
+  `makehumancommunity/mpfb2`, and the cartoon01, poses01 and poses02 asset packs). The full list, file by
+  file, is in `figures/SOURCES.md`.
 - **Chibi figures and hairstyles** (`figures/free_chibi*`, `figures/hair/`) are converted by `tools/figures/convert_styloo.py`
   from "Chibi Characters" by styloo, CC0 1.0 as stated on <https://styloo.itch.io/chibi>; the plain ones
   by `tools/figures/make_chibi_doll.py`. The broad chibi's hair is "Anime Hair 2" by neutralize, CC BY 4.0,
@@ -75,7 +76,8 @@ apply to them, not Pawlette's licence.
   (read 5 December 2026).
 - **More hairstyles in `figures/hair/`**: three more from styloo's "Chibi Characters" (CC0 1.0), and
   "Anime Hair" 1 to 19 (not 12) by neutralize on Sketchfab, CC BY 4.0, each credited with its address in
-  `figures/hair/hair.json` and in the app where the style is picked.
+  `figures/hair/hair.json` and in the app where the style is picked. Changed from the originals: the head
+  and face removed, one mesh in head-relative units, flat colour.
 - **Quaternius hairstyles** (`figures/hair/quaternius_*`) are converted by `tools/figures/convert_quaternius.py`
   from "Universal Base Characters" by Quaternius, CC0 1.0 (<https://quaternius.com>), with the grey textures tinted.
 
@@ -279,3 +281,9 @@ crate offers a choice of licences, Pawlette uses it under MIT or Apache-2.0.
 | zerocopy-derive 0.8.59 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | zlib-rs 0.6.8 | Zlib |
 | zmij 1.0.23 | MIT |
+
+## Trademarks
+
+Clip Studio Paint is a trademark of CELSYS, Inc., Photoshop of Adobe Inc., and Krita, GIMP, PaintTool SAI and
+other names belong to their owners. Pawlette names them only to say which files it opens and which keys it
+follows; it is not made, endorsed or sponsored by any of them.

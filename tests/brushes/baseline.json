@@ -2298,7 +2298,7 @@
    0.176
   ]
  },
- "Paint and apply": {
+ "Paint and blend": {
   "flick": [
    27.8,
    0.93
@@ -2340,7 +2340,7 @@
    0.216
   ]
  },
- "Paint and apply@band": {
+ "Paint and blend@band": {
   "cross": [
    [
     255,
@@ -2665,7 +2665,7 @@
    0.105
   ]
  },
- "Real G-pen": {
+ "Soft G-pen": {
   "flick": [
    2.8,
    1.0
@@ -2707,7 +2707,7 @@
    0.256
   ]
  },
- "Real G-pen@csp": {
+ "Soft G-pen@csp": {
   "flick": [
    23.1,
    1.0
@@ -2959,7 +2959,7 @@
    0.042
   ]
  },
- "Round mixing brush": {
+ "Round mixer": {
   "flick": [
    31.1,
    0.85
@@ -3001,7 +3001,7 @@
    0.187
   ]
  },
- "Round mixing brush@band": {
+ "Round mixer@band": {
   "cross": [
    [
     150,
@@ -3074,7 +3074,7 @@
    ]
   ]
  },
- "Running color spray": {
+ "Mixing spray": {
   "flick": [
    26.6,
    0.86

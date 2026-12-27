@@ -25527,7 +25527,7 @@ func _pose_copies() -> void:
 func _toggle_pose_flag(key: String, words: String) -> void:
 	_pose_edit(func(p: Dictionary) -> Dictionary:
 		var next := p.duplicate(true)
-		next[key] = not p.get(key, key == "limits")  # joint limits are on unless turned off
+		next[key] = not p.get(key, key in ["limits", "shadows", "guides"])  # these are on unless turned off
 		_hint(words + (": on" if next[key] else ": off"))
 		return next, "pose_" + key)
 

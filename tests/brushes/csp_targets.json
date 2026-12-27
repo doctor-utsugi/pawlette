@@ -749,7 +749,7 @@
   ],
   "width": 60
  },
- "Paint and apply": {
+ "Paint and blend": {
   "capture": "csp_paintapply.png",
   "flick": [
    27.8,
@@ -793,7 +793,7 @@
   ],
   "width": 40
  },
- "Paint and apply@band": {
+ "Paint and blend@band": {
   "cross": [
    [
     255,
@@ -910,7 +910,7 @@
   ],
   "width": 80
  },
- "Real G-pen": {
+ "Soft G-pen": {
   "capture": "csp_realg.png",
   "flick": [
    23.5,
@@ -1042,7 +1042,7 @@
   ],
   "width": 150
  },
- "Round mixing brush": {
+ "Round mixer": {
   "capture": "csp_roundmix.png",
   "flick": [
    32.4,
@@ -1086,7 +1086,7 @@
   ],
   "width": 50
  },
- "Round mixing brush@band": {
+ "Round mixer@band": {
   "cross": [
    [
     160,
@@ -1159,7 +1159,7 @@
    ]
   ]
  },
- "Running color spray": {
+ "Mixing spray": {
   "capture": "csp_running.png",
   "flick": [
    21.8,

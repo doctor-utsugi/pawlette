@@ -1,6 +1,6 @@
 # Plan: movable panels, floating panels, workspace files, and drag to size the brush
 
-Status: plan, not started. Line numbers refer to `main.gd` unless another file is named, as of 9 Dec 2026.
+Status: done from 9 Dec 2026 on (`91bf40b`), in `panels.gd` and `panel_frame.gd` rather than the files named below. Kept for the reasoning; line numbers refer to `main.gd` unless another file is named, as of 9 Dec 2026.
 
 ## What users asked for
 

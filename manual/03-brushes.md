@@ -88,7 +88,7 @@ For line art.
 
 ![A stroke of every pen brush](img/fx-brush-pen.png)
 
-- **G-pen** and **Real G-pen**: thin to bold, for character outlines; Real swells later.
+- **G-pen** and **Soft G-pen**: thin to bold, for character outlines; Soft swells later.
 - **Mapping pen** and **Fine**: fine even lines for backgrounds and details.
 - **Turnip pen**: thickens quickly. **Textured pen**: a soft uneven edge.
 - **Calligraphy**: a flat nib at 30 degrees, for lettering.

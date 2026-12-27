@@ -363,6 +363,12 @@ func _migrate() -> void:
 		"command_bar": [["save", "gallery", "export", "select_all", "deselect", "clear_layer"],
 				["save", "gallery", "export", "select_all", "deselect", "flip_view"]],  # the moodboard, 27 Dec 2026
 	}
+	for section in _cfg.get_sections():
+		for key in _cfg.get_section_keys(section):
+			var was: Variant = _cfg.get_value(section, key)
+			var now_named: Variant = _renamed(was)
+			if now_named != was:
+				_cfg.set_value(section, key, now_named)
 	var spaces: Dictionary = _cfg.get_value("interface", "workspaces", {})
 	for key: String in old:
 		var now: Array = DEFAULTS["interface"][key]
@@ -373,6 +379,22 @@ func _migrate() -> void:
 				spaces[name][key] = now.duplicate()
 	if not spaces.is_empty():
 		_cfg.set_value("interface", "workspaces", spaces)
+
+
+## `v` with the built-in brushes' former names replaced, inside lists and dictionaries too.
+static func _renamed(v: Variant) -> Variant:
+	if v is String:
+		for head: String in ["", "sub:"]:
+			if v.begins_with(head) and BRUSH_RENAMES.has(v.trim_prefix(head)):
+				return head + BRUSH_RENAMES[v.trim_prefix(head)]
+	elif v is Array and not v.is_typed():
+		return v.map(_renamed)
+	elif v is Dictionary and not v.is_typed():
+		var out := {}
+		for k: Variant in v:
+			out[_renamed(k)] = _renamed(v[k])
+		return out
+	return v
 
 
 func get_value(section: String, key: String) -> Variant:
@@ -455,6 +477,9 @@ func actions_for(chord: String) -> PackedStringArray:
 
 const PAWLETTE_OWN_KEYS := ["Q", "Shift+Q", "Ctrl+Shift+S"]  # the default keys CSP has not: the palettes and sync
 ## The modifier keys a key set changes from the defaults (Krita sizes the brush with Shift held).
+## Built-in brushes renamed after 0.5: old name -> new, for what the settings keep by name.
+const BRUSH_RENAMES := {"Real G-pen": "Soft G-pen", "Paint and apply": "Paint and blend",
+	"Running color spray": "Mixing spray", "Round mixing brush": "Round mixer"}
 const PRESET_MODIFIERS := {"Krita": {"shift": "resize_brush"}}
 const DEFAULT_PRESET := "Default"  # DEFAULTS["keys"]: Clip Studio Paint's, with Pawlette's own
 const CUSTOM_PRESET := "Custom"  # keys that are no set's

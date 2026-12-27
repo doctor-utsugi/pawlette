@@ -1,6 +1,6 @@
 # Plan: WebDAV folders in the gallery, and a new Add a folder window
 
-Status: plan, not started. Line numbers as of Pawlette 0.4.5 (`bb5ae1e`).
+Status: done, since Pawlette 0.4.6 (`43b3658`, 22 Dec 2026). Kept for the reasoning; line numbers as of Pawlette 0.4.5 (`bb5ae1e`).
 Mockups: Claude Design canvas "Pawlette: Add a folder (tablet)".
 
 ## What users asked for

@@ -280,20 +280,22 @@ func _open_window() -> void:
 	print("PENMOODBOARD window items=%d lone=%s" % [view.board.items.size() if view.board else 0, lone])
 
 
-## Where it was last, if that is still on a screen; the middle of Pawlette's screen otherwise.
+## Where it was last, if that is still on a screen; the middle of Pawlette's window otherwise. Always
+## given: left to the system, Godot does not learn on X11 where it went, and that is kept for next time.
 func _place_window() -> void:
 	win.min_size = Vector2i(ceili(view.least_width()), roundi(320.0 * main.ui_scale))
+	win.initial_position = Window.WINDOW_INITIAL_POSITION_ABSOLUTE
 	var last: Array = main.settings.get_value("interface", "moodboard_rect")
 	if last.size() == 4:
 		var r := Rect2i(int(last[0]), int(last[1]), int(last[2]), int(last[3]))
 		for k in DisplayServer.get_screen_count():
 			if DisplayServer.screen_get_usable_rect(k).has_point(r.position + Vector2i(r.size.x / 2, 20)):
-				win.initial_position = Window.WINDOW_INITIAL_POSITION_ABSOLUTE
 				win.position = r.position
 				win.size = r.size
 				return
-	win.initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN
-	win.size = Vector2i((Vector2(900, 640) * main.ui_scale).min(Vector2(DisplayServer.screen_get_usable_rect().size) * 0.8))
+	var home: Window = main.get_window()
+	win.size = Vector2i((Vector2(900, 640) * main.ui_scale).min(Vector2(DisplayServer.screen_get_usable_rect(home.current_screen).size) * 0.8))
+	win.position = home.position + (home.size - win.size) / 2
 
 
 func _keep_place() -> void:
