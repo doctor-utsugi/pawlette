@@ -26,6 +26,7 @@ lay_out() {
 	cp "$root/icons/pawlette.svg" "$1/usr/share/icons/hicolor/scalable/apps/"
 	mkdir -p "$1/usr/share/mime/packages" "$1/usr/share/thumbnailers" "$1/usr/share/icons/hicolor/scalable/mimetypes"
 	cp "$root/tools/package/pawlette-file.svg" "$1/usr/share/icons/hicolor/scalable/mimetypes/pawlette-drawing.svg"
+	cp "$root/tools/package/pawlette-moodboard-file.svg" "$1/usr/share/icons/hicolor/scalable/mimetypes/pawlette-moodboard.svg"
 	cp "$root/tools/package/pawlette-mime.xml" "$1/usr/share/mime/packages/pawlette.xml"
 	cp "$root/tools/package/pawlette.thumbnailer" "$1/usr/share/thumbnailers/"
 	cp "$root/tools/package/pawlette-thumbnailer" "$1/usr/bin/"

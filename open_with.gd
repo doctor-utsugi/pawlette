@@ -8,7 +8,7 @@ extends RefCounted
 const PID := "user://instance.pid"  # the running window's process, rewritten every couple of seconds
 const ALIVE_S := 6  # a PID file older than this was left by a window that is gone
 const REQUEST := "user://open_request.txt"  # paths left for it, one a line
-const KINDS := ["paw", "can", "dgc", "psd", "clip", "ora", "png", "jpg", "jpeg", "webp"]  # what Pawlette opens (main.OPENABLE)
+const KINDS := ["paw", "can", "dgc", "psd", "clip", "ora", "png", "jpg", "jpeg", "webp", "moo"]  # what Pawlette opens (main.OPENABLE)
 
 
 ## The file named on the command line, if any (desktop only).

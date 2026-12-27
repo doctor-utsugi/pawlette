@@ -142,6 +142,10 @@ func _fill_interface() -> void:
 	_toggle(box, "Status line", "interface", "show_hud")
 	_toggle(box, "Show the cycle of a shared key", "interface", "cycle_widget", "A key with several functions shows them, the one it ran marked")
 	_theme_card(_card("Interface", "Theme"))
+	box = _card("Interface", "Moodboard")
+	_choice(box, "Switch effect", "interface", "moodboard_effect", ["grow", "cards", "flip"],
+			["Grows from the button", "Cards crossing", "Flip over"], "How the canvas and the moodboard change places")
+	_hold_row(box)
 	_panels_card(_card("Interface", "Panels"))
 	_page_action(_card("Interface", "Presets"), "Interface presets", "Interface presets", _presets_page,
 			"Back to the defaults, ready-made layouts, yours saved and loaded")
@@ -606,6 +610,27 @@ func _scale_row(box: VBoxContainer, label := "Interface scale", key := "ui_scale
 			return
 		settings.set_value("interface", key, v / 100.0)
 		scale_changed.emit())
+	var holder := HBoxContainer.new()
+	holder.add_child(slider)
+	_line(box, holder)
+
+
+## How long the Moodboard button or key is held before the board shows only while held.
+func _hold_row(box: VBoxContainer) -> void:
+	var slider := ValueSlider.new()
+	slider.label = "Hold to peek"
+	slider.linear = true
+	slider.in_scroll = true
+	slider.min_value = 0.15
+	slider.max_value = 1.0
+	slider.snap_of = func(v: float) -> float: return snappedf(v, 0.05)
+	slider.shown = func(v: float) -> String: return "%.2f s" % v
+	slider.default_value = 0.3
+	slider.set_value_quietly(float(settings.get_value("interface", "moodboard_hold")))
+	slider.custom_minimum_size.y = 40 * ui_scale
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.set_meta("ui_name", "Set_moodboard_hold")
+	slider.released.connect(func(v: float) -> void: settings.set_value("interface", "moodboard_hold", v))
 	var holder := HBoxContainer.new()
 	holder.add_child(slider)
 	_line(box, holder)

@@ -138,6 +138,7 @@ jobs:
           mkdir -p dist image
           ditto -x -k build/macos/Pawlette.zip image
           cp tools/package/pawlette-file.icns image/Pawlette.app/Contents/Resources/  # the .paw icon Info.plist names
+          cp tools/package/pawlette-moodboard-file.icns image/Pawlette.app/Contents/Resources/  # and the .moo one
           codesign --force --deep -s - image/Pawlette.app  # the bundle changed: signed again, ad hoc as Godot did
           ln -s /Applications image/Applications
           lipo -info image/Pawlette.app/Contents/MacOS/*

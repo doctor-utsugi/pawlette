@@ -7,4 +7,4 @@ Exec=pawlette %f
 Icon=pawlette
 Categories=Graphics;2DGraphics;RasterGraphics;
 Terminal=false
-MimeType=application/x-pawlette;image/openraster;image/vnd.adobe.photoshop;
+MimeType=application/x-pawlette;application/x-pawlette-moodboard;image/openraster;image/vnd.adobe.photoshop;

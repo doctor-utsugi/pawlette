@@ -253,6 +253,7 @@ const EYEDROPPER_HOLD_MS := 500  # a pen held this still this long picks the col
 const MENU_SECTIONS := [
 	["FILE", [
 		["Drawing", [["New drawing...", "new_page", "New_page"], ["Gallery", "gallery", "Gallery"], ["Open file...", "open_file", "M_open_file"], ["New from clipboard", "new_from_clipboard", "M_new_clip"], ["Save duplicate", "save_duplicate", "M_save_dup"], ["Back to the last save", "revert_saved", "M_revert_saved"], ["Revert", "revert", "M_revert"], ["Pages", "pages", "Pages"], ["Save", "save", "M_save"], ["Save in...", "save_in", "M_save_in"]]],
+		["Moodboard", [["Show moodboard", "moodboard_switch", "M_moodboard"], ["New moodboard", "moodboard_new", "M_moodboard_new"], ["Open moodboard...", "moodboard_open", "M_moodboard_open"], ["Use another for this drawing...", "moodboard_use_another", "M_moodboard_other"], ["Unlink the moodboard", "moodboard_unlink", "M_moodboard_unlink"]]],
 		["Share", [["Export...", "export", "Export"], ["Sync now", "sync", "Sync"], ["Print...", "print", "M_print"], ["Submit as Pawlette loader...", "submit_loader", "M_loader"]]],
 		["Import", [["Import image (also .psd, .clip)...", "@import", "Import"], ["Reference image...", "reference_image", "Reference"], ["Materials", "materials", "M_materials"], ["Open Photoshop file (.psd)...", "import_psd", "M_psd"], ["Open Clip Studio drawing (.clip)...", "import_clip", "M_clip"], ["Import SVG...", "import_svg", "M_import_svg"], ["Import frames (image sequence)...", "import_frames", "M_import_frames"], ["Import movie (to rotoscope)...", "import_video", "M_import_video"], ["New drawing from a movie...", "new_from_movie", "M_new_from_movie"]]],
 		["App", [["Settings", "settings", "Settings"], ["Adjust pen pressure...", "adjust_pressure", "M_pressure"], ["Keys and shortcuts", "@shortcuts", "Shortcuts"], ["Interface presets...", "workspaces", "M_workspaces"], ["Command bar...", "command_bar_edit", "M_command_bar"], ["Quick access...", "quick_access_edit", "M_quick_access"], ["Menu quick buttons...", "menu_quick_edit", "M_menu_quick"], ["Phone as remote...", "remote", "M_remote"]]],
@@ -317,7 +318,7 @@ static var TOOLBAR_ITEMS := [  # installed plugins add theirs (_load_plugins)
 	["transparent_color", "eraser"], ["transparent_hold", "eraser"], ["size_hold", "unfold-horizontal"], ["fit", "scan"], ["actual", "ratio"], ["flip_view", "flip-horizontal"],
 	["copy", "copy"], ["paste", "clipboard-paste"], ["paste_image", "clipboard-paste"], ["delete", "trash-2"], ["add_layer", "spline+"],
 	["next_frame", "chevron-right"], ["prev_frame", "chevron-left"], ["play", "play"], ["history", "history"],
-	["pages", "files"], ["gallery", "images"], ["export", "share"], ["save", "save"],
+	["pages", "files"], ["gallery", "images"], ["moodboard", "layout-template"], ["moodboard_switch", "layout-template"], ["moodboard_peek", "layout-template"], ["export", "share"], ["save", "save"],
 	["marquee", "square-dashed"], ["select_all", "square-dashed-mouse-pointer"], ["deselect", "square-x"], ["invert_selection", "flip-horizontal"],
 	["fill_selection", "paint-bucket"], ["brush_tool", "brush"], ["airbrush_tool", "wind"], ["pencil_tool", "pencil-line"], ["decoration_tool", "sparkles"], ["toggle_panels", "maximize"], ["toggle_tools", "panel-left"], ["toggle_layers", "panel-right"], ["add_frame", "plus"], ["duplicate_frame", "copy-plus"], ["paper_color", "palette"], ["paper_toggle", "square-dashed"], ["stroke_selection", "square"], ["balloon_around_text", "message-circle"], ["import_frames", "images"], ["import_video", "film"], ["new_from_movie", "clapperboard"], ["new_from_clipboard", "clipboard-paste"], ["save_duplicate", "copy-plus"], ["save_in", "folder-input"], ["save_as", "save"], ["revert", "history"], ["revert_saved", "rotate-ccw"], ["import_svg", "spline"], ["copy_svg", "copy"], ["paste_here", "clipboard-paste"], ["eyedrop_source", "pipette"], ["eyedrop_area", "pipette"], ["eyedrop_skip", "pipette"], ["unit", "ruler"], ["proof_intent", "printer"], ["smart_shape", "shapes"], ["undo_steps", "history"], ["show_paths", "spline"], ["camera_path", "spline-pointer"], ["field_guides", "focus"], ["webtoon_screen", "smartphone"], ["focus_target", "locate-fixed"], ["draw_along_ruler", "pencil-line"], ["snap_menu", "magnet"], ["ruler_from_line", "ruler"], ["navigator_frame", "scan"], ["show_tones", "grid-3x3"], ["print_size", "printer"], ["grid_divisions", "grid-3x3"], ["grid_offset", "grid-3x3"], ["tone_offset", "move"], ["export_colors", "share"], ["submit_loader", "image-plus"], ["grid_size", "grid-3x3"], ["snap_grid", "magnet"], ["snap_objects", "magnet"], ["blend_next", "blend"], ["frame_gutter", "unfold-horizontal"], ["frame_border", "square"], ["pick_layer_at", "mouse-pointer-click"], ["polygon_sides", "shapes"], ["tone_from_selection", "grid-3x3"], ["tone_density", "blend"], ["clear_pixels", "eraser"], ["transform_pixels", "scaling"], ["mesh_transform", "grid-3x3"], ["puppet_warp", "person-standing"],
 	["canvas_size", "crop"], ["rotate_left", "rotate-ccw"], ["rotate_right", "rotate-cw"], ["new_folder", "folder-plus"],
@@ -350,6 +351,8 @@ static var ACTIONS := {  # installed plugins add theirs (_load_plugins)
 	"add_layer": "New layer", "delete": "Delete selection", "export": "Export...", "submit_loader": "Submit as Pawlette loader...",
 	"copy": "Copy", "cut": "Cut", "paste": "Paste", "paste_here": "Paste to shown position", "copy_svg": "Copy vectors as SVG", "import_svg": "Import SVG as vector lines", "align_left": "Align left", "align_hcentre": "Align centres across", "align_right": "Align right", "align_top": "Align tops", "align_vcentre": "Align middles", "align_bottom": "Align bottoms", "spread_h": "Distribute across", "spread_v": "Distribute up and down", "paste_image": "Paste a picture from the system clipboard", "duplicate": "Duplicate", "shape": "Shape tool",
 	"history": "Undo history", "new_page": "New page", "revert": "Revert to the drawing as it was opened", "revert_saved": "Back to the last save: the changes since go", "save_duplicate": "Save a duplicate beside the drawing", "save_in": "Save in... (a name and a gallery place)", "save_as": "Save as... (a name and a folder)", "new_from_clipboard": "New drawing from the clipboard's picture", "gallery": "Gallery", "open_file": "Open file...",
+	"moodboard": "Moodboard (tap: switch, hold: show while held)", "moodboard_switch": "Moodboard: switch", "moodboard_peek": "Moodboard: show while held",
+	"moodboard_new": "Moodboard: new", "moodboard_open": "Moodboard: open...", "moodboard_use_another": "Moodboard: use another for this drawing...", "moodboard_unlink": "Moodboard: unlink from this drawing",
 	"next_page": "Next page", "prev_page": "Previous page", "pages": "Pages",
 	"settings": "Settings", "shortcuts": "Keys and shortcuts", "menu_quick_edit": "Edit the quick buttons at the top of the menu",
 	"next_frame": "Next frame", "prev_frame": "Previous frame", "play": "Play / stop animation",
@@ -484,6 +487,9 @@ var manuscript := {}
 ## "first_right"}; the same on every page (each page's file carries it).
 var folio := {}
 var folio_mark: FolioMark
+var moodboard_link := {}  # the drawing's moodboard, document-wide like the folio: {"path", "id"}
+var moodboard: MoodboardHost  # the moodboard in the canvas's place (moodboard_host.gd)
+var _moodboard_key := KEY_NONE  # the Moodboard key held down: its release may end a peek
 var layer_search: LineEdit
 var layer_filter := ""
 ## CSP's several layers picked at once: those besides the current one,
@@ -1002,6 +1008,9 @@ func _ready() -> void:
 		var mark := ScrollMark.new()
 		mark.watch(sc, ui_scale)
 		add_child(mark)
+	moodboard = MoodboardHost.new()
+	moodboard.setup(self)
+	add_child(moodboard)
 	panels = Panels.new()
 	add_child(panels)
 	panels.setup(self, ui_scale, 28.0 if desktop else 34.0)
@@ -1399,9 +1408,12 @@ func _load_document(path: String) -> bool:
 	doc_pages = doc["pages"]
 	page_index = 0
 	folio = {}  # the work's page numbers, from whichever page carries them
+	moodboard_link = {}  # likewise the moodboard it links to
 	for pg: Dictionary in doc_pages:
 		if pg["extra"].has("folio"):
 			folio = pg["extra"]["folio"].duplicate()
+		if pg["extra"].has("moodboard"):
+			moodboard_link = pg["extra"]["moodboard"].duplicate()
 	_show_page(0)
 	return true
 
@@ -1546,6 +1558,8 @@ func _apply_page_after(doc: Dictionary) -> void:
 	manuscript = doc["extra"].get("manuscript", {}).duplicate()
 	if doc["extra"].has("folio"):
 		folio = doc["extra"]["folio"].duplicate()  # the work's: a page without it keeps the one in use
+	if doc["extra"].has("moodboard"):
+		moodboard_link = doc["extra"]["moodboard"].duplicate()
 	var paper: Dictionary = doc["extra"].get("paper", {})
 	view.paper = paper.get("color", CanvasView.PAPER)
 	view.paper_shown = paper.get("shown", true)
@@ -1899,6 +1913,8 @@ func _notification(what: int) -> void:
 			_remember_session()
 		if save_in >= 0.0:
 			_autosave()
+		if moodboard:
+			moodboard.save_now()  # Android may end the app after either
 		if what == NOTIFICATION_APPLICATION_PAUSED:
 			_cache_pixels()
 			_save_thumbnail()
@@ -3945,6 +3961,8 @@ func _layout() -> void:
 	if no_drawing_view:
 		no_drawing_view.position = canvas_rect.position
 		no_drawing_view.size = canvas_rect.size
+	if moodboard:
+		moodboard.layout()
 
 
 ## The screen turned or resized. A page nobody has moved yet is fitted to the
@@ -4276,6 +4294,8 @@ func _over_ui(p: Vector2, modal_too := true) -> bool:
 		return true  # a menu is up, or was until this press closed it: the pen came through the channel to it, not the page
 	if palette:
 		return true  # the palette is up: the pen is for it, not the page
+	if moodboard and moodboard.covers(p):
+		return true  # the moodboard is in the page's place
 	if layer_menu and layer_menu.visible:
 		return true  # the layer menu is up: a tap beside it only closes it
 	if size_palette:
@@ -4421,6 +4441,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		modal.close()  # as Android's back does: what is open closes
 		return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE and moodboard and moodboard.on:
+		get_viewport().set_input_as_handled()
+		moodboard.hide_board()
+		return
+	if e is InputEventKey and not e.pressed and e.keycode == _moodboard_key:
+		_moodboard_key = KEY_NONE
+		moodboard.release()  # a long hold showed the board only while held
+		return
 	if e is InputEventScreenTouch or e is InputEventScreenDrag:
 		if not pen.has_native_fingers():
 			var kind := PenSample.MOVE
@@ -4496,6 +4524,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			action = "delete"  # Delete with Alt or Shift still held, nothing selected: a delete, not a refusal
 		if action == "delete" and layers_focused:
 			action = "delete_layer"  # the last press was in the layer dock, as CSP's layer palette has it
+		if action in ["moodboard", "moodboard_peek"] and not modal:
+			_moodboard_key = e.keycode
+			moodboard.press(action)
+			return
 		if action != "" and not modal:
 			if (TOOL_ACTIONS.has(action) or PEN_KINDS.has(action)) and _held_key == KEY_NONE:
 				_held_key = e.keycode
@@ -4629,6 +4661,9 @@ func _is_palm(size: float) -> bool:
 func _on_finger(kind: int, id: int, p: Vector2, size := 0.0) -> void:
 	if posing:
 		_pose_finger(kind, id, p)
+		return
+	if moodboard and moodboard.on:
+		moodboard.view.finger(kind, id, p)  # two fingers move and zoom the board; one is Godot's mouse
 		return
 	# A resting hand never moves the page: a palm-sized contact, or a touch
 	# that lands while the pen is drawing or just after, is set aside until it
@@ -8281,6 +8316,9 @@ func _settle_pen() -> void:
 
 
 func _undo() -> void:
+	if moodboard and moodboard.on:
+		moodboard.view.undo()
+		return
 	_fast_off()
 	_settle_pen()
 	# CSP: while a polyline, continuous curve or Bezier is being put down, undo takes back its last point.
@@ -8317,6 +8355,9 @@ func _undo() -> void:
 
 
 func _redo() -> void:
+	if moodboard and moodboard.on:
+		moodboard.view.redo()
+		return
 	_fast_off()
 	_settle_pen()
 	if not pixel_xform.is_empty():
@@ -11866,6 +11907,22 @@ const SLOW_ACTIONS := {
 }
 
 
+## What still runs with the moodboard in the canvas's place: the board's own, the app's, tools
+## and colours. The rest would change a page nobody can see.
+const BOARD_ACTIONS := ["undo", "redo", "paste", "paste_image", "moodboard", "moodboard_switch", "moodboard_peek",
+	"moodboard_new", "moodboard_open", "moodboard_use_another", "moodboard_unlink", "save", "save_as", "save_in",
+	"save_duplicate", "settings", "shortcuts", "quit", "tab_next", "tab_prev", "tab_close", "gallery", "open_file",
+	"new_page", "new_from_clipboard", "export", "print", "sync", "fullscreen", "toggle_panels", "toggle_tools",
+	"toggle_layers", "ui_mode", "materials", "manual", "about", "feedback", "themes", "workspaces", "command_bar_edit",
+	"quick_access_edit", "menu_quick_edit", "remote", "adjust_pressure", "swap_colors", "size_up", "size_down",
+	"opacity_up", "opacity_down", "palette", "radial_menu", "transparent_color", "brush_settings", "next_color_set"]
+
+
+func _board_allows(action: String) -> bool:
+	return action in BOARD_ACTIONS or TOOL_ACTIONS.has(action) or PEN_KINDS.has(action) or action.begins_with("set:") \
+			or action.begins_with("brush_feel_") or action.ends_with("_tool")
+
+
 func _run_action(action: String) -> void:
 	if SLOW_ACTIONS.has(action) and canvas_busy == null and not _replaying:
 		if action in ["next_page", "prev_page"]:
@@ -11878,6 +11935,9 @@ func _run_action(action: String) -> void:
 		await get_tree().process_frame
 		await _run_action(action)  # the card is up: this time straight to the work
 		_free_canvas()
+		return
+	if moodboard and moodboard.on and not _board_allows(action):
+		_hint("Back to the canvas first: the moodboard is showing")
 		return
 	if action != "fast_palette":
 		_fast_off()
@@ -11897,6 +11957,19 @@ func _run_action(action: String) -> void:
 	match action:
 		"undo": _undo()
 		"redo": _redo()
+		"moodboard", "moodboard_switch", "moodboard_peek": moodboard.switch()  # from a sender with no release: a tap
+		"moodboard_new": moodboard.run("new")
+		"moodboard_open": moodboard.run("open")
+		"moodboard_use_another":
+			if no_drawing:
+				_hint("Open a drawing first")
+			else:
+				moodboard.run("another")
+		"moodboard_unlink":
+			if moodboard_link.is_empty():
+				_hint("This drawing has no moodboard")
+			else:
+				moodboard.run("unlink")
 		"pen": _pen_kind_tool("pen")
 		"select": _set_tool(Tool.SELECT)
 		"take_area": _take_marquee()
@@ -12192,6 +12265,8 @@ func _run_action(action: String) -> void:
 		"quit":
 			if save_in >= 0.0:
 				_autosave()
+			if moodboard:
+				moodboard.save_now()
 			await _save_thumbnail()  # not awaited, quit() came first and it was lost
 			_keep_brush_edits()  # quit() sends no close request
 			_remember_view()
@@ -15776,6 +15851,9 @@ func _paste_outside() -> bool:
 
 
 func _paste(at := Vector2.INF) -> void:
+	if moodboard and moodboard.on:
+		moodboard.paste()
+		return
 	# The last thing copied wins: here, or in another app since then.
 	if _system_clipboard() and (clipboard.is_empty() and pixel_clipboard == null or _outside_stamp() != _clip_seen):
 		if _paste_outside():
@@ -15805,6 +15883,9 @@ func _paste(at := Vector2.INF) -> void:
 ## A picture from the system's clipboard (copied in a browser, another
 ## app): a raster layer of its own, floating to be placed and sized.
 func _paste_image() -> void:
+	if moodboard and moodboard.on:
+		moodboard.paste()
+		return
 	if _system_clipboard() and not DisplayServer.clipboard_has_image() and _copied_file() != "":
 		_place_image(_copied_file())
 		return
@@ -16187,6 +16268,9 @@ func _history_on_hold(b: Button) -> void:
 func _dim_history_buttons() -> void:
 	var back := not undo_stack.is_empty() or poly_pts.size() > 1 or bez.size() > 1 or not pixel_xform.is_empty() or not poly_points.is_empty()
 	var forth := not redo_stack.is_empty() or not pixel_xform.is_empty()
+	if moodboard and moodboard.on:  # the buttons undo the board's steps while it shows
+		back = moodboard.view.can_undo()
+		forth = moodboard.view.can_redo()
 	for k in range(_history_buttons.size() - 1, -1, -1):
 		var b := _history_buttons[k]
 		if not is_instance_valid(b):
@@ -16255,6 +16339,7 @@ func _new_page(page: Vector2, comic := false, options := {}) -> void:
 	doc_pages = []
 	page_index = 0
 	folio = {}
+	moodboard_link = {}
 	var dpi := float(options.get("dpi", 300.0))
 	var mm := func(v: float) -> int: return roundi(v / 25.4 * dpi)
 	if comic:  # the finished size picked, the bleed round it
@@ -16286,6 +16371,8 @@ func _new_page(page: Vector2, comic := false, options := {}) -> void:
 func _open_document(path: String) -> void:
 	if path == doc_path or _opening:
 		return
+	if moodboard:
+		moodboard.leave()
 	for k in tab_docs.size():
 		if tab_docs[k].path == path:
 			_switch_tab(k)
@@ -16315,6 +16402,8 @@ func _open_document(path: String) -> void:
 ## layers detached as they are, its history, pages and view. The canvas is
 ## left empty.
 func _stash_doc() -> DocState:
+	if moodboard:
+		moodboard.leave()  # the board was the drawing's going away
 	var d := DocState.new()
 	d.loaded = true
 	if quick_mask_layer:
@@ -16326,6 +16415,7 @@ func _stash_doc() -> DocState:
 	d.pages = doc_pages
 	d.page_index = page_index
 	d.folio = folio.duplicate()
+	d.moodboard = moodboard_link.duplicate()
 	d.layers = layers.duplicate()
 	d.current = current
 	d.layers_made = layers_made
@@ -16341,6 +16431,7 @@ func _stash_doc() -> DocState:
 	doc_pages = []
 	page_index = 0
 	folio = {}
+	moodboard_link = {}
 	unsaved = false
 	save_in = -1.0
 	return d
@@ -16365,6 +16456,7 @@ func _unstash_doc(d: DocState) -> void:
 		doc_pages = d.pages
 		page_index = d.page_index
 		folio = d.folio.duplicate()
+		moodboard_link = d.moodboard.duplicate()
 		var doc: Dictionary = doc_pages[page_index]
 		if not d.layers.all(func(l: Layer) -> bool: return l.is_parked()):
 			_veil_page()  # some layers paint again from their strokes: covered till done
@@ -16507,6 +16599,8 @@ func _close_to_empty() -> void:
 
 ## Called with the canvas emptied and no tab left.
 func _show_no_drawing() -> void:
+	if moodboard:
+		moodboard.leave()
 	no_drawing = true
 	tab_index = 0
 	if layer_menu:
@@ -16517,6 +16611,7 @@ func _show_no_drawing() -> void:
 	doc_pages = []
 	page_index = 0
 	folio = {}
+	moodboard_link = {}
 	_insert_layer(_make_layer(), 0)
 	unsaved = false
 	save_in = -1.0
@@ -19097,6 +19192,9 @@ func _open_file_path(path: String) -> void:
 	var head := f.get_buffer(8)
 	f.close()
 	var text := head.get_string_from_ascii()
+	if Moodboard.is_board(path) or text.begins_with("PK") and MoodboardHost.looks_like(path):
+		moodboard.open_path(path)
+		return
 	if text.begins_with("8BPS"):
 		_load_psd(path)
 	elif text.begins_with("CSFCHUNK"):
@@ -20500,8 +20598,10 @@ func _pick_image_layers() -> void:
 ## opens as itself. Pictures dropped on the tab row open as drawings of their own; dropped on the
 ## canvas, the user picks: a tab of its own, or a layer each in the drawing open.
 func _on_files_dropped(paths: PackedStringArray) -> void:
+	if moodboard and moodboard.on and moodboard.drop(paths):
+		return
 	for p in paths:
-		if p.get_extension().to_lower() in ["paw", "can", "dgc", "psd", "clip", "ora"]:
+		if p.get_extension().to_lower() in ["paw", "can", "dgc", "psd", "clip", "ora", "moo"]:
 			_open_file_path(p)
 			return
 	var pictures := PackedStringArray()
@@ -20553,6 +20653,11 @@ func _image_layer_from(path: String, undo_step := true) -> void:
 	if img == null:
 		_hint("Not a picture this can read: PNG, JPEG or WebP")
 		return
+	_image_layer_from_image(img, _picked_name(path, "Image"), undo_step)
+
+
+## A picture as an image layer above the current one, fitted inside the page and centred.
+func _image_layer_from_image(img: Image, title: String, undo_step := true) -> void:
 	var most := 8192  # a texture's limit on phones
 	if maxi(img.get_width(), img.get_height()) > most:
 		var k0 := float(most) / maxi(img.get_width(), img.get_height())
@@ -20564,7 +20669,7 @@ func _image_layer_from(path: String, undo_step := true) -> void:
 	picture.setup_kept(img, Transform2D(0.0, Vector2(k, k), 0.0, at))
 	if undo_step:
 		_checkpoint()
-	var layer := _make_layer(_picked_name(path, "Image"), "image")
+	var layer := _make_layer(title, "image")
 	layer.strokes.append(picture)
 	layer.index.rebuild(layer.strokes)
 	_insert_layer(layer, layers.find(current) + 1)
@@ -20734,6 +20839,9 @@ var recent_materials: Array = []  # CSP 5.0's recently used materials: [entry, c
 
 
 func _use_material(entry: Dictionary, category: String, at := Vector2.INF) -> void:
+	if moodboard and moodboard.on:
+		moodboard.add_material(entry)  # a picture onto the board; nothing else changes the hidden page
+		return
 	recent_materials = recent_materials.filter(func(r: Array) -> bool: return not (r[0]["name"] == entry["name"] and r[0]["path"] == entry["path"]))
 	recent_materials.push_front([entry, category])
 	recent_materials.resize(mini(recent_materials.size(), 16))
@@ -21397,6 +21505,8 @@ func _live_page() -> Dictionary:
 		extra["manuscript"] = manuscript.duplicate()
 	if not folio.is_empty():
 		extra["folio"] = folio.duplicate()
+	if not moodboard_link.is_empty():
+		extra["moodboard"] = moodboard_link.duplicate()
 	if not fast_colors.is_empty():
 		extra["fast"] = fast_colors.map(func(c: Color) -> String: return c.to_html(false))  # the Fast palette goes with the drawing
 	if _is_spread(page_index):
@@ -23645,6 +23755,31 @@ func _apply_story(changes: Array) -> void:
 	print("PENSTORY applied=%d" % changes.size())
 
 
+## A Moodboard button: down shows or hides the board, growing from the button; up after a long
+## hold puts back what the press changed.
+func _moodboard_button(b: BaseButton, action := "moodboard") -> void:
+	b.button_down.connect(func() -> void:
+		if moodboard and not modal:
+			moodboard.press(action, b.get_global_rect()))
+	b.button_up.connect(func() -> void:
+		if moodboard:
+			moodboard.release())
+
+
+## The drawing's moodboard link, written on every page as the folio is ({} unlinks).
+func _set_moodboard_link(link: Dictionary) -> void:
+	if link == moodboard_link:
+		return
+	moodboard_link = link.duplicate()
+	for pg: Dictionary in doc_pages:
+		if link.is_empty():
+			pg["extra"].erase("moodboard")
+		else:
+			pg["extra"]["moodboard"] = link.duplicate()
+	if not no_drawing:
+		_mark_unsaved()
+
+
 func _open_folio() -> void:
 	if modal:
 		modal.close()
@@ -25715,6 +25850,7 @@ func _toggle_pose_figure() -> void:
 ## it goes to the system's global menu.)
 const MENUS := [
 	["File", [["New drawing...", "new_page"], ["Gallery...", "gallery"], ["Open file...", "open_file"], ["Close drawing tab", "tab_close"], ["Save", "save"], ["Save as...", "save_as"], ["Print...", "print"], ["Sync now", "sync"], [],
+			["Show moodboard", "moodboard_switch"], ["New moodboard", "moodboard_new"], ["Open moodboard...", "moodboard_open"], ["Use another moodboard for this drawing...", "moodboard_use_another"], ["Unlink the moodboard", "moodboard_unlink"], [],
 			["Import image...", "@import"], ["Import frames...", "import_frames"], ["Materials", "materials"], ["Keep as material...", "material_save"], ["Export...", "export"], ["Submit as Pawlette loader...", "submit_loader"], [], ["Quit", "quit"]]],
 	["Edit", [["Undo", "undo"], ["Redo", "redo"], [], ["Cut", "cut"], ["Copy", "copy"], ["Paste", "paste"],
 			["Paste picture", "paste_image"], ["Duplicate", "duplicate"], ["Delete", "delete"], [], ["History...", "history"], ["Eyedropper: canvas / layer", "eyedrop_source"], [],
@@ -27143,7 +27279,7 @@ func _mute_mode_tips() -> void:
 ## Compact (CSP's simple mode) or studio (the docked panels): the same tools,
 ## the same canvas; only where things sit, and which, changes.
 ## The menu in the compact interface: the everyday commands only (a section left with none goes).
-const COMPACT_MENU := ["new_page", "open_file", "new_from_clipboard", "save_duplicate", "save_in", "revert_saved", "revert", "gallery", "@import", "reference_image", "export", "print", "submit_loader",
+const COMPACT_MENU := ["new_page", "open_file", "new_from_clipboard", "save_duplicate", "save_in", "revert_saved", "revert", "gallery", "moodboard_new", "moodboard_open", "moodboard_use_another", "moodboard_unlink", "@import", "reference_image", "export", "print", "submit_loader",
 	"sync", "settings", "adjust_pressure",
 	"cut", "copy", "paste", "paste_image", "history", "canvas_size", "crop_to_selection", "rotate_canvas_cw", "rotate_canvas_ccw", "flip_canvas_h", "flip_canvas_v",
 	"merge_visible", "flatten", "rasterize", "vectorize", "selection_from_layer", "paper_color", "paper_toggle", "shade_assist",
@@ -27515,7 +27651,10 @@ func _refresh_command_bar() -> void:
 		b.custom_minimum_size = Vector2(TOUCH, TOUCH) * ui_scale
 		b.set_meta("ui_name", "Cmd_" + action)
 		b.pressed.connect(func() -> void: _hint_name(ButtonHelp.of(b)))
-		b.pressed.connect(_run_action.bind(action))
+		if action in ["moodboard", "moodboard_peek"]:
+			_moodboard_button(b, action)
+		else:
+			b.pressed.connect(_run_action.bind(action))
 		command_box.add_child(b)
 	_layout.call_deferred()
 

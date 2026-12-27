@@ -34,6 +34,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 [Files]
 Source: "{#Source}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Source: "pawlette-file.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "pawlette-moodboard-file.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Registry]
 Root: HKA; Subkey: "Software\Classes\.paw"; ValueType: string; ValueName: ""; ValueData: "Pawlette.Drawing"; Flags: uninsdeletevalue
@@ -41,6 +42,10 @@ Root: HKA; Subkey: "Software\Classes\.can"; ValueType: string; ValueName: ""; Va
 Root: HKA; Subkey: "Software\Classes\Pawlette.Drawing"; ValueType: string; ValueName: ""; ValueData: "Pawlette drawing"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\Pawlette.Drawing\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\pawlette-file.ico"
 Root: HKA; Subkey: "Software\Classes\Pawlette.Drawing\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\pawlette.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.moo"; ValueType: string; ValueName: ""; ValueData: "Pawlette.Moodboard"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\Pawlette.Moodboard"; ValueType: string; ValueName: ""; ValueData: "Pawlette moodboard"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Pawlette.Moodboard\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\pawlette-moodboard-file.ico"
+Root: HKA; Subkey: "Software\Classes\Pawlette.Moodboard\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\pawlette.exe"" ""%1"""
 
 [Icons]
 Name: "{autoprograms}\Pawlette"; Filename: "{app}\pawlette.exe"

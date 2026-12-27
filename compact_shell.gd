@@ -130,6 +130,9 @@ func build(canvas: Node, scale: float) -> void:
 	hint.theme_type_variation = "Caption"
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_box.add_child(hint)
+	var board := _round("Moodboard", "layout-template", "C_moodboard", func() -> void: pass)
+	main._moodboard_button(board)
+	top_right.add_child(board)
 	top_right.add_child(_round("Menu", "ellipsis", "C_menu", main._toggle_menu))
 
 	bottom = BoxContainer.new()
@@ -1387,7 +1390,17 @@ func layout(size: Vector2) -> Rect2:
 	drawer_handle.visible = layer_col.visible and (_drawer_on() or main.layers_drawer_open)
 	main.size_slider.visible = not "size" in hide
 	main.opacity_slider.visible = not "opacity" in hide
-	bottom.visible = main.size_slider.visible or main.opacity_slider.visible
+	var board_on: bool = main.moodboard != null and main.moodboard.on
+	bottom.visible = (main.size_slider.visible or main.opacity_slider.visible) and not board_on
+	# The moodboard has no use for the tools, the layers or the options: only the top bars stay over it.
+	tool_pill.visible = not board_on
+	mode_button.visible = not board_on
+	if board_on:
+		layer_col.visible = false
+		drawer_handle.visible = false
+		opts_pill.visible = false
+	else:
+		_show_options()
 	var sliders_at: String = main.settings.get_value("interface", "compact_sliders_at")
 	var upright := sliders_at == "beside_tools"
 	if bottom.vertical != upright:

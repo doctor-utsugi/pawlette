@@ -5,7 +5,7 @@ extends Node
 ## taps, with a search over every card. Written as it changes.
 
 ## The actions a finger tap or the pen's button can be given; "none" leaves it doing nothing.
-const GESTURE_ACTIONS := ["none", "undo", "redo", "palette", "radial_menu", "eraser", "eyedropper", "fit", "actual", "flip_view", "pen", "select", "next_frame", "prev_frame", "play"]
+const GESTURE_ACTIONS := ["none", "undo", "redo", "palette", "radial_menu", "eraser", "eyedropper", "fit", "actual", "flip_view", "pen", "select", "next_frame", "prev_frame", "play", "moodboard_switch"]
 
 ## The actions in groups, as CSP's shortcut settings list them; what matches no group goes under Other.
 const GROUPS := [
@@ -16,7 +16,7 @@ const GROUPS := [
 	["View", ["zoom_in", "zoom_out", "fit", "actual", "zoom_200", "flip_view", "rotate_left", "rotate_right", "toggle_panels", "toggle_tools", "toggle_layers", "page_rulers", "grid", "snap_grid", "snap_guides", "fullscreen", "navigator"]],
 	["Layers", ["add_layer", "add_raster_layer", "new_folder", "merge_down", "merge_visible_new", "flatten", "duplicate_layer", "delete_layer", "rename_layer", "layer_up", "layer_down", "clear_layer", "lock_layer", "clip_layer", "add_mask", "edit_mask", "pick_layer_at"]],
 	["Pages and animation", ["next_page", "prev_page", "pages", "next_frame", "prev_frame", "add_frame", "duplicate_frame", "play", "hold_cel", "specify_cel", "camera_key", "light_table"]],
-	["Files and the app", ["save", "gallery", "new_page", "export", "sync", "settings", "quit"]],
+	["Files and the app", ["save", "gallery", "moodboard", "moodboard_switch", "moodboard_peek", "new_page", "export", "sync", "settings", "quit"]],
 ]
 
 ## The toolbars' sections that fold into a group above.

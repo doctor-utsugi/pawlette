@@ -13,4 +13,11 @@
 		<glob pattern="*.paw"/>
 		<glob pattern="*.can"/>
 	</mime-type>
+	<mime-type type="application/x-pawlette-moodboard">
+		<comment>Pawlette moodboard</comment>
+		<sub-class-of type="application/zip"/>
+		<icon name="pawlette-moodboard"/>
+		<generic-icon name="image-x-generic"/>
+		<glob pattern="*.moo" weight="60"/>
+	</mime-type>
 </mime-info>

@@ -45,7 +45,9 @@ const DEFAULTS := {
 				"transparent_color", "zoom_in", "zoom_out", "fit", "flip_view", "toggle_panels", "save"],
 		# CSP's command bar, in the studio top bar. Clear layer left it (10 Oct 2026): its eraser
 		# icon read as the eraser tool, and it wipes the layer.
-		"command_bar": ["save", "gallery", "export", "select_all", "deselect", "flip_view"],
+		"command_bar": ["save", "gallery", "moodboard", "export", "select_all", "deselect", "flip_view"],
+		"moodboard_effect": "grow",  # how canvas and moodboard change places: grow (from the button), cards, flip
+		"moodboard_hold": 0.3,  # seconds: the Moodboard button or key held this long shows the board only while held
 		"menu_quick": ["settings", "shortcuts", "save", "gallery", "export", "adjust_pressure"],  # the top of the menu, six at most
 		"quick_access": ["undo", "redo", "add_layer", "duplicate_layer", "merge_down", "clear_layer", "flip_view", "fill"],
 		"auto_actions": {},  # name: the action names it runs, in order (see QuickDock)
@@ -160,6 +162,7 @@ const DEFAULTS := {
 	"files": {
 		"gif_plays": 0,  # CSP's GIF loop count: how many times an exported GIF plays (0: forever)
 		"autosave_delay": 2.0,
+		"recent_boards": [],  # moodboards opened lately, newest first: their paths
 		"undo_steps": 100,  # how many steps back history goes (CSP's number of undo levels)
 		"backup_every": 120.0,
 		"timelapse_small": false,  # CSP's "prioritize file size": 720 px high, a lower bitrate
@@ -222,6 +225,7 @@ const DEFAULTS := {
 		"Ctrl+Z": "undo",
 		"Ctrl+Shift+Z": "redo",
 		"Ctrl+Y": "redo",
+		"K": "moodboard",  # tap switches canvas and moodboard, held shows it while held (free in every key set)
 		"Ctrl+C": "copy",
 		"Ctrl+X": "cut",
 		"Ctrl+V": "paste",
@@ -350,7 +354,8 @@ func _migrate() -> void:
 				["pen", "pencil_tool", "brush_tool", "eraser", "select", "marquee", "fill", "shape", "eyedropper"]],  # Text back, 25 Dec
 		"compact_buttons": [["gallery", "export", "fit", "flip_view"],  # the gallery moved to the top right, 10 Oct 2026
 				["export", "tool_help", "fit", "flip_view"]],  # Export left to the menu, 25 Dec 2026
-		"command_bar": [["save", "gallery", "export", "select_all", "deselect", "clear_layer"]],
+		"command_bar": [["save", "gallery", "export", "select_all", "deselect", "clear_layer"],
+				["save", "gallery", "export", "select_all", "deselect", "flip_view"]],  # the moodboard, 27 Dec 2026
 	}
 	var spaces: Dictionary = _cfg.get_value("interface", "workspaces", {})
 	for key: String in old:
@@ -451,6 +456,7 @@ const CUSTOM_PRESET := "Custom"  # keys that are no set's
 ## has. Keys a set does not name are left with no action.
 const KEY_PRESETS := {
 	"Photoshop": {
+		"K": "moodboard",
 		"Ctrl+Z": "undo", "Ctrl+Shift+Z": "redo", "Ctrl+C": "copy", "Ctrl+X": "cut", "Ctrl+V": "paste", "Ctrl+Shift+V": "paste_here",
 		"Delete": "clear_pixels", "Alt+Backspace": "fill_selection", "Ctrl+T": "transform_pixels",
 		"Ctrl+A": "select_all", "Ctrl+D": "deselect", "Ctrl+Shift+D": "reselect", "Ctrl+Shift+I": "invert_selection", "Q": "quick_mask",
@@ -466,6 +472,7 @@ const KEY_PRESETS := {
 		"Ctrl+K": "settings", "Ctrl+Q": "quit", "Ctrl+Shift+Alt+E": "merge_visible_new",
 	},
 	"GIMP": {
+		"K": "moodboard",
 		"Ctrl+Z": "undo", "Ctrl+Y": "redo", "Ctrl+C": "copy", "Ctrl+X": "cut", "Ctrl+V": "paste", "Ctrl+Alt+V": "paste_here",
 		"Delete": "clear_pixels", "Ctrl+Comma": "fill_selection",
 		"Ctrl+A": "select_all", "Ctrl+Shift+A": "deselect", "Ctrl+I": "invert_selection", "Shift+Q": "quick_mask",
@@ -479,6 +486,7 @@ const KEY_PRESETS := {
 		"Ctrl+N": "new_page", "Ctrl+O": "gallery", "Ctrl+S": "save", "Ctrl+E": "export", "Ctrl+W": "tab_close", "Ctrl+Q": "quit",
 	},
 	"SAI": {
+		"K": "moodboard",
 		"Ctrl+Z": "undo", "Ctrl+Y": "redo", "Ctrl+C": "copy", "Ctrl+X": "cut", "Ctrl+V": "paste",
 		"Ctrl+T": "transform_pixels", "Ctrl+A": "select_all", "Ctrl+D": "deselect",
 		"N": "pen", "B": "airbrush_tool", "V": "brush_tool", "E": "eraser",
@@ -490,6 +498,7 @@ const KEY_PRESETS := {
 		"D": "clear_layer", "Ctrl+Shift+0": "actual", "F11": "fullscreen",
 	},
 	"Krita": {
+		"K": "moodboard",
 		"Ctrl+Z": "undo", "Ctrl+Shift+Z": "redo", "Ctrl+C": "copy", "Ctrl+X": "cut", "Ctrl+V": "paste",
 		"Delete": "clear_pixels", "Shift+Backspace": "fill_selection", "Ctrl+T": "transform_pixels",
 		"Ctrl+A": "select_all", "Ctrl+Shift+A": "deselect", "Ctrl+Shift+D": "reselect", "Ctrl+Shift+I": "invert_selection",

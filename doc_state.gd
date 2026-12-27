@@ -15,6 +15,7 @@ var loaded := false
 var pages: Array = []  # the document's pages; the page shown held live in `layers`
 var page_index := 0
 var folio := {}
+var moodboard := {}
 var layers: Array[Layer] = []  # bottom first, detached
 var current: Layer
 var layers_made := 0
