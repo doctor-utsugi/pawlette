@@ -29187,6 +29187,13 @@ func _transform_canvas(xform: Transform2D, new_size: Vector2, k := -1, below := 
 	var moved := func(list: Array) -> Array[Stroke]:
 		var out: Array[Stroke] = []
 		for t in list:
+			if t is Fill and below > -INF and not t.kept and t.origin.y < below and t.origin.y + t.image.get_height() > below:
+				var parts: Array[Fill] = t.split_at(below, below + minf(xform.origin.y, 0.0))  # a picture across the band: only its lower part moves
+				if parts[0]:
+					out.append(parts[0])
+				if parts[1]:
+					out.append(parts[1].transformed(xform))
+				continue
 			if t is PoseItem or (below > -INF and t.bounds.position.y < below):
 				out.append(t)
 				continue

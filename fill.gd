@@ -194,6 +194,26 @@ func translated(by: Vector2) -> Stroke:
 	return f
 
 
+## The patch cut at page height `y`: the part above (ending at `top_end` when that is higher,
+## for a band taken out), then the part below; null for a part with no rows.
+func split_at(y: float, top_end := INF) -> Array[Fill]:
+	var h := image.get_height()
+	var cut := clampi(int(roundf(y - origin.y)), 0, h)
+	var top := clampi(int(roundf(minf(y, top_end) - origin.y)), 0, cut)
+	var parts: Array[Fill] = []
+	for r in [Rect2i(0, 0, image.get_width(), top), Rect2i(0, cut, image.get_width(), h - cut)]:
+		if r.size.y <= 0:
+			parts.append(null)
+			continue
+		var f := Fill.new()
+		f.setup(image.get_region(r), origin + Vector2(r.position))
+		f.replace = replace
+		f.erase = erase
+		f.set_born(born)
+		parts.append(f)
+	return parts
+
+
 ## The patch through any affine transform: its pixels resampled onto where
 ## its corners land (Masks.warp_quad, which also takes a perspective quad).
 func transformed(xform: Transform2D) -> Stroke:
