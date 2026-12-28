@@ -1094,6 +1094,16 @@ func _ready() -> void:
 	if not crashed and not e2e_mode and RatePrompt.due(settings):
 		RatePrompt.ask.call_deferred(self)
 	_take_open_with()
+	if OS.get_name() == "macOS":
+		_refill_menus_shown()
+
+
+## macOS 15 leaves menus added while the app starts out of the bar, until they are added again.
+func _refill_menus_shown() -> void:
+	for i in 10:
+		await get_tree().process_frame
+	await get_tree().create_timer(1.0).timeout
+	_fill_menu_bar()
 
 
 static var _given_opened := false  # the command line's file: once, not again when a theme change rebuilds the app
@@ -25926,6 +25936,8 @@ func _fill_menu_bar() -> void:
 	var menus := MENUS.duplicate()
 	menus[menus.size() - 2] = ["Window", _preset_menu_items()]
 	menus.insert(menus.size() - 1, ["Plugins", from_plugins])  # Help stays last
+	# macOS has these two of its own: ours go into them, or each would show twice.
+	var system_menus := {"Window": NativeMenu.WINDOW_MENU_ID, "Help": NativeMenu.HELP_MENU_ID}
 	for menu: Array in menus:
 		var popup := PopupMenu.new()
 		popup.name = menu[0]
@@ -25952,6 +25964,8 @@ func _fill_menu_bar() -> void:
 				popup.set_item_shortcut(idx, _shortcut_for(chord))
 				popup.set_item_shortcut_disabled(idx, true)
 		popup.id_pressed.connect(func(id: int) -> void: _menu_command(ids[id]))
+		if OS.get_name() == "macOS" and system_menus.has(menu[0]):
+			popup.system_menu_id = system_menus[menu[0]]
 		menu_bar.add_child(popup)
 
 
