@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.plan.outputs.version }}
+      macos: ${{ steps.macos.outputs.url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +42,19 @@ jobs:
             exit 0
           fi
           echo "version=$base-nightly.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+      # GitHub often has no free Mac: one of ours builds main's last commit beforehand, when it can
+      - name: The macOS build, if ours is there
+        id: macos
+        if: steps.plan.outputs.version != ''
+        env:
+          URL: https://pawlette.art/nightly-mac/${{ github.sha }}/pawlette-${{ steps.plan.outputs.version }}-macos-universal.dmg
+        run: |
+          if curl -sfIL --max-time 30 "$URL.sha256" > /dev/null; then
+            echo "::notice::macOS: already built"
+            echo "url=$URL" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::macOS: built here"
+          fi
 
   build:
     needs: plan
@@ -49,6 +63,7 @@ jobs:
     with:
       ref: ${{ github.sha }}
       version: ${{ needs.plan.outputs.version }}
+      macos: ${{ needs.plan.outputs.macos }}
 
   publish:
     needs: [plan, build]

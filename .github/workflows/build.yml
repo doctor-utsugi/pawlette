@@ -12,6 +12,10 @@ on:
         description: "Version to build it as; project.godot's when empty"
         type: string
         default: ""
+      macos:
+        description: "Where the macOS disk image already is, built elsewhere with tools/package/macos.sh; built here when empty"
+        type: string
+        default: ""
 
 env:
   GODOT_VERSION: 4.7.1
@@ -103,6 +107,7 @@ jobs:
           path: dist/*
 
   macos:
+    if: inputs.macos == ''
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -117,58 +122,28 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - name: ncnn (the image models on the GPU, through Vulkan)
-        run: |
-          curl -sSfLo ncnn.zip https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-macos-vulkan.zip
-          mkdir -p "$RUNNER_TEMP/ncnn" && unzip -q ncnn.zip -d "$RUNNER_TEMP/ncnn"
-          curl -sSfLo mvk.tar https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-macos.tar
-          tar xf mvk.tar MoltenVK/MoltenVK/static/MoltenVK.xcframework/macos-arm64_x86_64/libMoltenVK.a
-          mv MoltenVK/MoltenVK/static/MoltenVK.xcframework/macos-arm64_x86_64/libMoltenVK.a "$RUNNER_TEMP/ncnn/"
-          echo "NCNN_DIR=$RUNNER_TEMP/ncnn" >> "$GITHUB_ENV"
-      - name: Native library (universal)
-        working-directory: native
-        run: |
-          cargo build --release --target aarch64-apple-darwin
-          cargo build --release --target x86_64-apple-darwin
-          mkdir -p ../bin
-          lipo -create -output ../bin/libpawlette_core.macos.dylib \
-            target/aarch64-apple-darwin/release/libpawlette_core.dylib \
-            target/x86_64-apple-darwin/release/libpawlette_core.dylib
+      - name: Disk image (one for Apple silicon and Intel)
+        run: tools/package/macos.sh "$RUNNER_TEMP/downloads"
       - uses: actions/upload-artifact@v4
         with:
           name: lib-macos
           path: bin/libpawlette_core.macos.dylib
-      - name: Godot and its export templates
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pawlette-macos
+          path: dist/*
+
+  macos-built:
+    if: inputs.macos != ''
+    runs-on: ubuntu-latest
+    env:
+      URL: ${{ inputs.macos }}
+    steps:
+      - name: The disk image, already built
         run: |
-          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
-          curl -sSfL -o godot.zip $base/Godot_v${GODOT_VERSION}-stable_macos.universal.zip
-          unzip -q godot.zip -d godot
-          curl -sSfL -o templates.tpz $base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
-          unzip -q templates.tpz -d templates
-          dest="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
-          mkdir -p "$dest"
-          cp templates/templates/* "$dest/"
-      - name: Export
-        run: |
-          godot_bin=godot/Godot.app/Contents/MacOS/Godot
-          mkdir -p build/macos
-          "$godot_bin" --headless --path . --import || true
-          "$godot_bin" --headless --path . --export-release "macOS" build/macos/Pawlette.zip
-          test -s build/macos/Pawlette.zip
-      - name: Disk image (one for Apple silicon and Intel)
-        run: |
-          version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
-          mkdir -p dist image
-          ditto -x -k build/macos/Pawlette.zip image
-          cp tools/package/pawlette-file.icns image/Pawlette.app/Contents/Resources/  # the .paw icon Info.plist names
-          cp tools/package/pawlette-moodboard-file.icns image/Pawlette.app/Contents/Resources/  # and the .moo one
-          codesign --force --deep -s - image/Pawlette.app  # the bundle changed: signed again, ad hoc as Godot did
-          ln -s /Applications image/Applications
-          lipo -info image/Pawlette.app/Contents/MacOS/*
-          for i in 1 2 3 4 5; do  # hdiutil now and then answers "Resource busy" on the runners
-            hdiutil create -volname Pawlette -srcfolder image -ov -format UDZO "dist/pawlette-$version-macos-universal.dmg" && break
-            [ $i = 5 ] && exit 1; sleep 10
-          done
+          mkdir dist && cd dist
+          curl -sSfL --retry 3 -O "$URL"
+          curl -sSfL --retry 3 "$URL.sha256" | sha256sum -c -
       - uses: actions/upload-artifact@v4
         with:
           name: pawlette-macos
