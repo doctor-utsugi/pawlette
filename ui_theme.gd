@@ -135,6 +135,18 @@ void fragment() {
 	}
 	COLOR = vec4(sum / 9.0 * 0.62, 1.0);
 }"""
+## The same blur from the full-size copy: under ANGLE the reduced ones come out black.
+const BACKDROP_ANGLE := """shader_type canvas_item;
+uniform sampler2D screen : hint_screen_texture, filter_linear;
+void fragment() {
+	vec3 sum = vec3(0.0);
+	for (int x = -3; x <= 3; x++) {
+		for (int y = -3; y <= 3; y++) {
+			sum += textureLod(screen, SCREEN_UV + vec2(float(x), float(y)) * SCREEN_PIXEL_SIZE * 2.5, 0.0).rgb;
+		}
+	}
+	COLOR = vec4(sum / 49.0 * 0.62, 1.0);
+}"""
 
 
 ## Behind a window, what cannot be pressed meanwhile: blurred and dimmed.
@@ -147,7 +159,7 @@ static func backdrop(root: Control) -> void:
 	veil.name = "Backdrop"
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var shader := Shader.new()
-	shader.code = BACKDROP
+	shader.code = BACKDROP_ANGLE if RenderingServer.get_video_adapter_name().begins_with("ANGLE") else BACKDROP
 	var blur := ShaderMaterial.new()
 	blur.shader = shader
 	veil.material = blur
