@@ -15,7 +15,7 @@ jobs:
     if: github.event.action == 'deleted' || github.event.label.name == 'approved'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 .github/scripts/loader_art.py
         env:
           GH_TOKEN: ${{ github.token }}

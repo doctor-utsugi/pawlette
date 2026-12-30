@@ -32,7 +32,7 @@ jobs:
           - { arch: x86_64, target: x86_64-pc-windows-msvc, ncnn: x64 }
           - { arch: arm64, target: aarch64-pc-windows-msvc, ncnn: arm64 }  # cross-compiled on x64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - name: Version
@@ -101,7 +101,7 @@ jobs:
           choco install innosetup -y --no-progress > /dev/null
           MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp "/DVersion=$version" "/DArch=${{ matrix.arch }}" \
             "/DSource=$(cygpath -w "$PWD/build/windows")" "/DOutput=$(cygpath -w "$PWD/dist")" tools/package/windows.iss
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pawlette-windows-${{ matrix.arch }}
           path: dist/*
@@ -110,7 +110,7 @@ jobs:
     if: inputs.macos == ''
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - name: Version
@@ -124,11 +124,11 @@ jobs:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - name: Disk image (one for Apple silicon and Intel)
         run: tools/package/macos.sh "$RUNNER_TEMP/downloads"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: lib-macos
           path: bin/libpawlette_core.macos.dylib
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pawlette-macos
           path: dist/*
@@ -144,7 +144,7 @@ jobs:
           mkdir dist && cd dist
           curl -sSfL --retry 3 -O "$URL"
           curl -sSfL --retry 3 "$URL.sha256" | sha256sum -c -
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pawlette-macos
           path: dist/*
@@ -157,7 +157,7 @@ jobs:
           - { arch: x86_64, runner: ubuntu-22.04 }
           - { arch: arm64, runner: ubuntu-22.04-arm }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - name: Version
@@ -194,7 +194,7 @@ jobs:
         run: |
           mkdir -p bin
           cp native/target/release/libpawlette_core.so bin/libpawlette_core.linux.${{ matrix.arch }}.so
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: lib-linux-${{ matrix.arch }}
           path: bin/libpawlette_core.linux.${{ matrix.arch }}.so
@@ -223,7 +223,7 @@ jobs:
           curl -sSfL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$tool.AppImage
           chmod +x appimagetool
           APPIMAGETOOL="$PWD/appimagetool" tools/package/linux.sh build/linux "$version" dist ${{ matrix.arch }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pawlette-linux-${{ matrix.arch }}
           path: dist/*

@@ -25,7 +25,7 @@ jobs:
       PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=Pawlette test' }}
       PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_NAME || 'Doctor Utsugi' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Pack
         shell: pwsh
         run: |
@@ -55,7 +55,7 @@ jobs:
           }
           & $kit bundle /o /bv $store /d packs /p "out/pawlette-$version.msixbundle"
           if ($LASTEXITCODE) { throw 'makeappx bundle failed' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pawlette-msix
           path: out/*
@@ -84,7 +84,7 @@ jobs:
           Get-ChildItem -Recurse "$env:LOCALAPPDATA\Packages\$($app.PackageFamilyName)", "$env:APPDATA\Godot\app_userdata" -Filter '*.log' -ErrorAction SilentlyContinue |
             ForEach-Object { $_.FullName; Get-Content $_ -Tail 40 }
           Get-Process pawlette | Format-Table Id, MainWindowTitle, Path  # fails when it is not running
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: started

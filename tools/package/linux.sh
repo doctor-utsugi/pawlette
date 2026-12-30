@@ -30,7 +30,8 @@ lay_out() {
 	cp "$root/tools/package/pawlette-mime.xml" "$1/usr/share/mime/packages/pawlette.xml"
 	cp "$root/tools/package/pawlette.thumbnailer" "$1/usr/share/thumbnailers/"
 	cp "$root/tools/package/pawlette-thumbnailer" "$1/usr/bin/"
-	mkdir -p "$1/usr/share/pawlette"
+	mkdir -p "$1/usr/share/pawlette" "$1/usr/share/metainfo"
+	cp "$root/tools/package/pawlette.appdata.xml" "$1/usr/share/metainfo/"  # what software centres show
 	cp "$root/tools/package/pawlette-badge.png" "$1/usr/share/pawlette/"
 }
 
@@ -55,6 +56,7 @@ if [ -n "${APPIMAGETOOL:-}" ]; then
 	lay_out "$work/AppDir"
 	cp "$root/tools/package/pawlette.desktop" "$work/AppDir/"
 	cp "$root/icons/pawlette.svg" "$work/AppDir/"
+	cp "$root/icons/icon.png" "$work/AppDir/.DirIcon"  # a PNG: appimagetool is to refuse the SVG
 	ln -s usr/bin/pawlette "$work/AppDir/AppRun"
 	ARCH=$appimage "$APPIMAGETOOL" --appimage-extract-and-run "$work/AppDir" "$out/$name.AppImage"
 fi

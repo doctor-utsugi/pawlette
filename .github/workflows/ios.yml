@@ -15,7 +15,7 @@ jobs:
     runs-on: macos-15-intel  # Godot's libraries for the simulator are Intel only
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios,x86_64-apple-ios
@@ -71,7 +71,7 @@ jobs:
           find "$data/Documents" -name '*.log' -exec cp {} shots/ \; || true
           tail -40 shots/*.log
           xcrun simctl spawn "$ipad" launchctl list | grep -i pawlette  # fails when it is not running
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ipad-started
