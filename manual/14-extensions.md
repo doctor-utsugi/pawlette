@@ -15,7 +15,7 @@ A brush pack adds its own tab to the brush list. Switching it off or deleting it
 
 ## Local AI tools {#local-ai}
 
-**Local AI tools** has two commands in the Plugins menu. Both work on the selection and put the result on a new layer, so the drawing under it stays as it was.
+**Local AI tools** adds one command to the Plugins menu. It puts the result on a new layer, so the drawing under it stays as it was.
 
 **Erase selected object**
 
@@ -25,17 +25,6 @@ Removes what is inside the selection and fills the gap from what surrounds it. I
 2. Choose **Local AI tools: Erase selected object**.
 
 It does best with small objects over a plain or textured background. The filled part is worked out at 512 pixels, so a large area comes out soft.
-
-**Redraw selection**
-
-Redraws the selected part with [ComfyUI](https://github.com/comfyanonymous/ComfyUI), which you install and start yourself, with at least one checkpoint model.
-
-1. Select the part to change.
-2. Choose **Local AI tools: Redraw selection**.
-3. Pick the model, write what should be there and set **Change**: low stays close to what is drawn, high redraws it freely.
-4. Press **Redraw**.
-
-The address is http://127.0.0.1:8188, ComfyUI on the same computer. To use it from a tablet, start ComfyUI with `--listen` and write the computer's address. The selected part and some of what surrounds it are sent to that server and nowhere else.
 
 ## Writing a plugin {#write-plugin}
 
@@ -92,7 +81,7 @@ my-plugin/
 | cloud_image | Sends the picture and a prompt to an image service with the user's own key. No model |
 | model_pack | Adds figures, hairstyles or objects to 3D. No actions |
 | brush_pack | Adds brushes under their own tab. No actions |
-| local_ai | Redraws the selection with the user's own ComfyUI. No model |
+| local_ai | Erases the selected part and fills it from what surrounds it, with a model that runs on the device |
 | line_art | Reads the lines for Extract line art, in place of the app's own reading. No actions |
 
 **tiled_image** needs `model.file` (ONNX, input 1x3xTxT floats from 0 to 1, output enlarged by `scale`), `model.tile` (T, from 32 to 1024), `model.overlap` (pixels of context on each side that are thrown away) and `model.scale`. `params.out_scale` is how much the result is enlarged, and has to divide `scale`. Transparency does not go through the model. An action may carry its own `model` with the same four keys, for a gentler or slower version of the same tool; its file must be listed in `files` too.
@@ -109,7 +98,7 @@ my-plugin/
 
 **line_art** needs `model.file` (ONNX, input 1x3xHxW floats from 0 to 1, output 1x1xHxW, dark lines on white) and `model.side`, the longest side the picture is shrunk to before it goes in (256 to 4096). The model sees the whole picture at once, so it can normalise over all of it. While it is on, Extract line art shows a switch to use it or not, and its sliders work on what it read.
 
-**local_ai** actions take `"input": "selection"` and `"kind": "redraw"`, and may suggest `params.prompt`. The server's address is the user's to set, never the plugin's.
+**local_ai** needs `model.file` (ONNX, input 1x4x512x512, output 1x3x512x512), and its actions take `"input": "selection"` and `"kind": "erase"`.
 
 The app runs ONNX with tract, which does not support every operator, so try your model in the app before publishing. It takes at most 12 megapixels from a layer and 9 from a whole page.
 

@@ -92,10 +92,6 @@ in the app, so a plugin cannot send a key elsewhere.
 needs `model.file`, an ONNX network taking `1x4x512x512` (`known - 0.5`, then RGB in -1..1
 zeroed where unknown) and returning `1x3x512x512` in -1..1.
 
-`"redraw"` uses a ComfyUI server the user runs. The address comes only from the panel
-(`user://ai_image.cfg`), never from the manifest. `local_ai.gd` builds an inpaint graph of
-stock nodes and takes the result from the server's temp folder.
-
 ## The palette engine
 
 `palette` works out colours on the device from the colour in use, with no model and no files.
