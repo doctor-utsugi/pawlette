@@ -100,7 +100,10 @@ func _frame(view: Vector2) -> void:
 	tabs.add_theme_constant_override("separation", roundi(6 * ui_scale))
 	column.add_child(tabs)
 	var group := ButtonGroup.new()
-	for tab: Array in [["Browse", "import"], ["Installed", "check"]]:
+	var kinds := [["Browse", "import"], ["Installed", "check"]]
+	if Plugins.scripts_allowed():
+		kinds.append(["Repositories", "folder"])
+	for tab: Array in kinds:
 		var b := _side_button(tab[0], "Plugins_" + tab[0], tab[1], tabs)
 		b.toggle_mode = true
 		b.button_group = group
@@ -250,6 +253,10 @@ func _fill() -> void:
 	_tabs["Browse"].text = "Browse" if _store.entries.is_empty() else "Browse  %d" % _store.entries.size()
 	if _note != "":
 		_words(_note)
+	_search.visible = _shown != "Repositories"
+	if _shown == "Repositories":
+		_fill_sources()
+		return
 	if _shown == "Installed":
 		var total := 0
 		for m: Dictionary in here:
@@ -282,6 +289,52 @@ func _fill() -> void:
 			_bundled_card(m)
 	if _rows.get_child_count() == 0 and _search.text.strip_edges() != "":
 		_words("No plugin matches \"%s\"." % _search.text.strip_edges())
+
+
+func _fill_sources() -> void:
+	_footer.visible = false
+	_line_under.visible = true
+	_line_under.text = "More places to get plugins from. Theirs are listed in Browse."
+	for source: Dictionary in PluginSources.all():
+		var url: String = source["url"]
+		var parts := _card("folder", url.get_file(), url.trim_prefix("https://").get_base_dir() + (" · with an access token" if source["token"] != "" else ""))
+		var drop := _button("Remove", "Plugins_source_remove", parts[1])
+		drop.theme_type_variation = "DangerButton"
+		drop.pressed.connect(func() -> void:
+			PickPanel.ask(self, "Remove \"%s\"?\nThe plugins you got from it stay installed." % url.get_file(), ["Remove"], -1, func(_k: int) -> void:
+				PluginSources.remove(url)
+				_store.entries = []
+				_fill()))
+	_caption("ADD A REPOSITORY", _rows)
+	var where := _field("Address, such as https://github.com/name/repository", "Plugins_source_url")
+	var token := _field("Access token, only for a private repository", "Plugins_source_token")
+	token.secret = true
+	var add := _button("Add", "Plugins_source_add", _rows)
+	add.theme_type_variation = "PrimaryButton"
+	add.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	add.custom_minimum_size.x = 96 * ui_scale
+	add.pressed.connect(func() -> void: _add_source(where.text, token.text.strip_edges()))
+
+
+func _field(hint: String, ui_name: String) -> LineEdit:
+	var f := LineEdit.new()
+	f.placeholder_text = hint
+	f.custom_minimum_size.y = 40 * ui_scale
+	f.set_meta("ui_name", ui_name)
+	_rows.add_child(f)
+	return f
+
+
+func _add_source(typed: String, token: String) -> void:
+	var url := PluginSources.address(typed)
+	if url == "":
+		PickPanel.ask(self, "That is not a repository's address.\nIt looks like https://github.com/name/repository", ["OK"], -1, func(_k: int) -> void: pass)
+		return
+	PickPanel.ask(self, "Add \"%s\"?\nIts plugins are not checked by Pawlette and can run their own code, with access to your files. Add it only if you trust who runs it." % url.trim_prefix("https://"),
+			["Add"], -1, func(_k: int) -> void:
+				PluginSources.add(url, token)
+				_store.entries = []
+				_show("Browse"))
 
 
 ## Whether a plugin matches every word typed in the search.
@@ -402,7 +455,7 @@ func _installed_card(m: Dictionary) -> void:
 	var size_text := Plugins.readable_size(Plugins.size_of(m))
 	var actions: Array = m.get("actions", [])
 	var icon_name := str(actions[0].get("icon", "sparkles")) if not actions.is_empty() else "box"
-	var on: bool = not m["id"] in Plugins.disabled_ids()
+	var on: bool = not m["id"] in Plugins.disabled_ids() and Plugins.may_run(m)
 	var parts := _card(icon_name if UiTheme.icon(icon_name) else "sparkles", m["name"],
 			"Version %d · %s%s%s" % [int(m.get("version", 1)), size_text, " · came with the app" if m["bundled"] else "", "" if on else " · off"], _own_icon(m), m["engine"])
 	if not on:
@@ -411,9 +464,13 @@ func _installed_card(m: Dictionary) -> void:
 	toggle.tooltip_text = "Use this plugin"
 	toggle.set_meta("ui_name", "Plugin_on_" + m["id"])
 	toggle.toggled.connect(func(now: bool) -> void:
-		Plugins.set_enabled(m["id"], now)
-		changed.emit()
-		_fill.call_deferred())  # the switch is one of the rows rebuilt
+		if now and not Plugins.may_run(m):
+			PickPanel.ask(self, "Let \"%s\" run its own code?\nIt has access to your files. Do it only if you trust where it came from." % m["name"], ["Let it run"], -1, func(_k: int) -> void:
+				Plugins.trust(m)
+				_switch(m, true))
+			_fill.call_deferred()
+			return
+		_switch(m, now))
 	parts[1].add_child(toggle)
 	if m["engine"] == "cloud_image":
 		var setup := _button("Settings", "Plugin_setup_" + m["id"], parts[1])
@@ -436,6 +493,12 @@ func _installed_card(m: Dictionary) -> void:
 		sheet.open(e, _own_icon(m), _store.preview_of(m["id"]), size_text, ui_scale, true))
 
 
+func _switch(m: Dictionary, on: bool) -> void:
+	Plugins.set_enabled(m["id"], on)
+	changed.emit()
+	_fill.call_deferred()  # the switch is one of the rows rebuilt
+
+
 func _bundled_card(m: Dictionary) -> void:
 	var parts := _card("sparkles", m["name"], str(m.get("summary", "")), _own_icon(m), m["engine"])
 	_chips(parts[2], [Plugins.readable_size(Plugins.size_of(m)), "came with the app"])
@@ -449,7 +512,8 @@ func _bundled_card(m: Dictionary) -> void:
 
 func _offer_card(e: Dictionary, have: int) -> void:
 	var id: String = e["id"]
-	var size_text := Plugins.readable_size(PluginStore.size_of(e))
+	var bytes := PluginStore.size_of(e)
+	var size_text := Plugins.readable_size(bytes) if bytes > 0 else ""
 	var parts := _card("box" if e["engine"] == "model_pack" else "brush" if e["engine"] == "brush_pack" else "scaling" if id.contains("upscale") else "sparkles", str(e.get("name", id)), str(e.get("summary", "")), _store.icon_of(id), str(e.get("engine", "")))
 	if _store.downloading == id:
 		var line := HBoxContainer.new()
@@ -469,7 +533,7 @@ func _offer_card(e: Dictionary, have: int) -> void:
 		stop.theme_type_variation = "DialogButton"
 		stop.pressed.connect(_store.cancel)
 		return
-	_chips(parts[2], [size_text, str(e.get("licence", ""))])
+	_chips(parts[2], [size_text, str(e.get("licence", "")), "from " + str(e["source"]["url"]).trim_prefix("https://") if e.has("source") else ""])
 	var version := int(e.get("version", 1))
 	var get_button := _button("Installed" if have >= version else "Update" if have > 0 else "Get", "Plugin_get_" + id, parts[1])
 	get_button.theme_type_variation = "DialogButton" if have >= version else "PrimaryButton"

@@ -8,7 +8,8 @@ const BUNDLED := "res://plugins_bundled"
 const INSTALLED := "user://plugins"
 const REMOVED := "user://plugins/removed.json"  # bundled ones deleted here
 const DISABLED := "user://plugins/disabled.json"  # installed but switched off
-const ENGINES := ["tiled_image", "flats", "matte", "cloud_image", "pose_library", "model_pack", "brush_pack", "local_ai", "line_art", "palette"]
+const TRUSTED := "user://plugins/trusted.json"  # "script" plugins allowed to run: id -> their code's SHA-256
+const ENGINES := ["tiled_image", "flats", "matte", "cloud_image", "pose_library", "model_pack", "brush_pack", "local_ai", "line_art", "palette", "script"]
 
 
 ## The manifest in `dir`, with its "dir" and "bundled"; {} if it is not a plugin this app
@@ -56,6 +57,12 @@ static func _engine_ok(m: Dictionary) -> bool:
 		return weights is Dictionary and weights.get("file") in m["files"] and not m["actions"].is_empty() \
 				and m["actions"].all(func(x: Dictionary) -> bool:
 					return safe_id(str(x.get("id", ""))) and x.get("name") is String and x.get("input") == "selection")
+	if m["engine"] == "script":  # brings its own code: never from the app's catalog, nor in the Play build
+		var code: Variant = m.get("script")
+		return scripts_allowed() and code is String and code.ends_with(".gd") and code in m["files"] and not m["actions"].is_empty() \
+				and m["actions"].all(func(x: Variant) -> bool:
+					return x is Dictionary and safe_id(str(x.get("id", ""))) and x.get("name") is String \
+							and x.get("input") in ["layer", "page", "selection"] and x.get("params", {}) is Dictionary)
 	if m["engine"] == "line_art":  # takes over Extract line art's reading of the picture
 		var lines: Variant = m.get("model")
 		return lines is Dictionary and lines.get("file") in m["files"] and int(lines.get("side", 0)) >= 256 \
@@ -353,7 +360,30 @@ static func _all(root: String) -> Array:
 ## The installed ones that are switched on: all the app uses.
 static func enabled() -> Array:
 	var off := disabled_ids()
-	return installed().filter(func(m: Dictionary) -> bool: return not m["id"] in off)
+	return installed().filter(func(m: Dictionary) -> bool: return not m["id"] in off and may_run(m))
+
+
+## Google Play takes no code downloaded from elsewhere.
+static func scripts_allowed() -> bool:
+	return not OS.has_feature("play")
+
+
+static func _trusted() -> Dictionary:
+	var v: Variant = JSON.parse_string(FileAccess.get_file_as_string(TRUSTED)) if FileAccess.file_exists(TRUSTED) else null
+	return v if v is Dictionary else {}
+
+
+## A "script" plugin runs only the code the user agreed to: changed code asks again.
+static func may_run(m: Dictionary) -> bool:
+	return m["engine"] != "script" or _trusted().get(m["id"], "") == FileAccess.get_sha256(str(m["dir"]).path_join(m["script"]))
+
+
+static func trust(m: Dictionary) -> void:
+	var all := _trusted()
+	all[m["id"]] = FileAccess.get_sha256(str(m["dir"]).path_join(m["script"]))
+	var f := FileAccess.open(TRUSTED, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(all))
 
 
 static func disabled_ids() -> Array:

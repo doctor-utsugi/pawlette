@@ -12595,6 +12595,12 @@ func _run_plugin(key: String) -> void:
 	if plugin["engine"] == "local_ai":
 		_erase_selected(plugin, action)
 		return
+	if plugin["engine"] == "script":
+		if action["input"] == "selection":
+			_run_script(plugin, action)
+		else:
+			_ask_layer_or_page(action, func(chosen: Dictionary) -> void: _run_script(plugin, chosen))
+		return
 	var params := Plugins.merged_params(plugin, plugin["id"], action.get("params", {}), settings)
 	var job := {"name": action["name"], "input": action["input"], "out": int(params.get("out_scale", 1))}
 	var input: Image
@@ -12911,6 +12917,103 @@ func _ask_layer_or_page(action: Dictionary, then: Callable) -> void:
 	ask.open(str(action["name"]), "Which part of the drawing should it work on? The result goes on a new layer, and the original stays as it is.",
 			answers + [["Cancel", "cancel", "Plugin_on_cancel", "x"]], ui_scale, "cancel")
 	_report_buttons.call_deferred()
+
+
+## A "script" plugin's own code on the current layer, the page or the selection, the canvas blocked
+## while it works. The code is a Node: start(picture, params, folder), cancel() and done(image, error).
+func _run_script(plugin: Dictionary, action: Dictionary) -> void:
+	var params: Dictionary = action.get("params", {})
+	var code := GDScript.new()
+	code.source_code = FileAccess.get_file_as_string(str(plugin["dir"]).path_join(plugin["script"]))
+	var service: Variant = code.new() if code.reload() == OK and code.can_instantiate() else null
+	if not (service is Node and service.has_signal("done") and service.has_method("start") and service.has_method("cancel")):
+		if service is Node:
+			service.free()
+		_warn("The plugin's code could not be used")
+		return
+	add_child(service)
+	var source := current
+	var at := Vector2i.ZERO
+	var input: Image
+	var page := _page_i()
+	var soft := PackedByteArray()  # with a selection: how much of the result each pixel of `input` keeps
+	if action["input"] == "selection":
+		if not selection.has():
+			_set_tool(Tool.MARQUEE)
+			_warn("Select the part to improve first",
+					"The Selection tool is on: go round what should be improved with the lasso or paint it with the selection pen, then choose %s again." % action["name"])
+			service.queue_free()
+			return
+		var pad := maxi(96, maxi(selection.rect.size.x, selection.rect.size.y) / 2)  # what is round it, for the model to see what it is
+		var box := selection.rect.grow(pad).intersection(Rect2i(Vector2i.ZERO, page))
+		input = (await _render_page(true, view.paper_shown)).get_region(box)
+		input.convert(Image.FORMAT_RGBA8)
+		at = box.position
+		soft = _feathered(selection.mask, box, page.x)
+	elif action["input"] == "page":
+		input = await _render_page(true, view.paper_shown)
+		input.convert(Image.FORMAT_RGBA8)
+	else:
+		var drawn := source.area().intersection(Rect2i(Vector2i.ZERO, source.page_px()))
+		if source.kind in ["adjust", "folder", "frames", "pose"] or not drawn.has_area():
+			_warn("Pick a layer with a picture on it")
+			service.queue_free()
+			return
+		input = _layer_image(source).get_region(drawn)
+		at = drawn.position
+	var size := input.get_size()
+	var asked_in := doc_path
+	var stop := func() -> void:
+		_plugin_job = {}
+		_free_canvas()
+		if is_instance_valid(_plugin_cancel):
+			_plugin_cancel.queue_free()
+		_plugin_cancel = null
+		service.queue_free()
+	service.done.connect(func(result: Image, error: String) -> void:
+		stop.call()
+		if result == null:
+			_warn("%s failed" % action["name"], error)
+			return
+		result.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
+		if params.get("as_lines", false):  # black lines on white back as lines on nothing, like Brightness to opacity
+			result.convert(Image.FORMAT_RGBA8)
+			result = Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, Ops.brightness_to_opacity(result.get_data(), Color.BLACK))
+		if doc_path != asked_in:
+			_hint("The drawing it was for is no longer open: the picture was dropped")
+		elif action["input"] == "selection":
+			if not layers.has(source) or _page_i() != page:
+				_hint("The drawing it was for has changed: the picture was dropped")
+				return
+			var kept := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8,
+					Masks.masked(result.get_data(), Rect2i(Vector2i.ZERO, size), soft, size.x, false))
+			_lay_redrawn(kept, Rect2i(at, size), PackedByteArray(), source, str(action["name"]), "Improved")
+		elif action["input"] == "page":
+			_lay_cloud_page(result)
+		else:
+			_lay_plugin_layer(result, source, at, str(action["name"]), " (AI)"))
+	_plugin_job = {"cloud": true}
+	var cancel := func() -> void:
+		service.cancel()
+		stop.call()
+	_plugin_cancel = _cancel_button("Cancel " + str(action["name"]).to_lower(), cancel)
+	_plugin_cancel.position = Vector2((get_viewport_rect().size.x - _plugin_cancel.get_combined_minimum_size().x) * 0.5, top_panel.get_global_rect().end.y + 8 * ui_scale)
+	_busy_canvas("%s: working..." % action["name"], _plugin_cancel, cancel)
+	print("PENPLUGIN script %s size=%dx%d" % [action["id"], size.x, size.y])
+	service.start(input, params, str(plugin["dir"]))
+
+
+## The page-wide `mask` cut to `box`, its edge softened a few pixels so a result kept by it
+## shows no seam.
+func _feathered(mask: PackedByteArray, box: Rect2i, page_w: int) -> PackedByteArray:
+	var cut := PackedByteArray()
+	for y in range(box.position.y, box.end.y):
+		cut.append_array(mask.slice(y * page_w + box.position.x, y * page_w + box.end.x))
+	var img := Image.create_from_data(box.size.x, box.size.y, false, Image.FORMAT_L8, cut)
+	var k := clampi(mini(box.size.x, box.size.y) / 60, 2, 8)
+	img.resize(maxi(1, box.size.x / k), maxi(1, box.size.y / k), Image.INTERPOLATE_BILINEAR)
+	img.resize(box.size.x, box.size.y, Image.INTERPOLATE_BILINEAR)
+	return img.get_data()
 
 
 ## Only the selected pixels, on a layer above the one that was current.

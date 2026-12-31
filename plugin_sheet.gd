@@ -147,6 +147,7 @@ func _facts(box: VBoxContainer, e: Dictionary, size_text: String) -> void:
 			else "In its own brush tab" if engine == "brush_pack" else "In the Plugins menu and the toolbar" \
 			if slots is Array and "toolbar" in slots else "In the Plugins menu"
 	var offline := "Sends the picture to the service you choose" if engine == "cloud_image" \
+			else "Runs its own code" if engine == "script" \
 			else "Runs on this device" if engine in ["tiled_image", "matte", "line_art", "local_ai"] else "Works offline"
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", roundi(6 * _ui))

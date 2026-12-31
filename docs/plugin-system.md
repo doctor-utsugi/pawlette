@@ -92,6 +92,16 @@ in the app, so a plugin cannot send a key elsewhere.
 needs `model.file`, an ONNX network taking `1x4x512x512` (`known - 0.5`, then RGB in -1..1
 zeroed where unknown) and returning `1x3x512x512` in -1..1.
 
+## Repositories the user adds
+
+`plugin_sources.gd` keeps them in `user://plugin_sources.cfg` (address and token). Their plugins
+are not signed. Files are always read from the repository itself, never from an address the
+manifest gives, so the token goes to that server only, and redirects are refused with one.
+
+`script` plugins run a GDScript of their own (`_run_script` in `main.gd`). The app's catalog
+cannot carry them and the `play` build has neither them nor the repositories. The code runs only
+while its SHA-256 is the one agreed to, in `user://plugins/trusted.json`.
+
 ## The palette engine
 
 `palette` works out colours on the device from the colour in use, with no model and no files.
