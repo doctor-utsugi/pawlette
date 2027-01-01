@@ -10,7 +10,7 @@ const FILE := "user://plugin_sources.cfg"
 ## [{"url", "token"}], in the order they were added.
 static func all() -> Array:
 	var cfg := ConfigFile.new()
-	if not Plugins.scripts_allowed() or cfg.load(FILE) != OK:
+	if cfg.load(FILE) != OK:
 		return []
 	var out := []
 	for section in cfg.get_sections():

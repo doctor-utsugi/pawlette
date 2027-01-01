@@ -227,7 +227,7 @@ func _signed(data: PackedByteArray, signature: PackedByteArray) -> bool:
 
 ## A catalog entry whose engine this app has and whose files are named safely.
 func _usable(e: Variant) -> bool:
-	if not (e is Dictionary and Plugins.safe_id(str(e.get("id", ""))) and e.get("engine") in Plugins.ENGINES and e["engine"] != "script" and e.get("files") is Array):
+	if not (e is Dictionary and Plugins.safe_id(str(e.get("id", ""))) and e.get("engine") in Plugins.ENGINES and e.get("files") is Array):
 		return false
 	return e["files"].all(func(f: Variant) -> bool:
 		return f is Dictionary and Plugins.safe_file(str(f.get("name", ""))) and str(f.get("url", "")).begins_with("https://") \
@@ -282,7 +282,7 @@ func install(entry: Dictionary) -> void:
 			return  # cancelled while it was checked
 		_got += int(f["size"])
 	var m := Plugins.read(tmp)
-	if m.is_empty() or m["id"] != id or (m["engine"] == "script" and not entry.has("source")):
+	if m.is_empty() or m["id"] != id or m["engine"] != entry["engine"]:
 		_end(id, tmp, "The plugin is not one this app can use")
 		return
 	var to := Plugins.INSTALLED.path_join(id)
@@ -291,7 +291,7 @@ func install(entry: Dictionary) -> void:
 		_end(id, tmp, "It could not be put in place")
 		return
 	Plugins.restore(id)
-	if m["engine"] == "script":  # agreed to when its repository was added
+	if m["engine"] == "script":  # signed by the app's catalog, or agreed to when its repository was added
 		Plugins.trust(Plugins.read(to))
 	print("PENPLUGIN installed %s" % id)
 	_end(id, "", "")

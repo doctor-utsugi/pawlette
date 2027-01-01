@@ -1,7 +1,7 @@
 # The plugin system
 
-A plugin is data: a manifest (`plugin.json`) and its files. The app has the engines that use
-them, so no downloaded code runs and one package works on every platform. How to write a
+A plugin is a manifest (`plugin.json`) and its files. The app has the engines that use them, so
+one package works on every platform. Only the `script` engine runs code from the plugin. How to write a
 plugin is in the plugin repository, `docs/writing-plugins.md`.
 
 ## Parts
@@ -82,9 +82,7 @@ removes its tab.
 `flats` fills every area closed by the lines with its own colour, on a layer under them;
 `params.gap` is how much of a break in a line is closed. `matte` runs a segmentation model
 (`model`: `file`, `tile` for its square side, `mean`, `std`) and clears what it calls
-background. `cloud_image` sends the picture and `params.prompt` to an image service with the
-user's own key; `providers.<id>.model` suggests a model. The services' addresses are fixed
-in the app, so a plugin cannot send a key elsewhere.
+background.
 
 `local_ai` works on the selection; every action has `"input": "selection"` and a `kind`.
 
@@ -98,9 +96,14 @@ zeroed where unknown) and returning `1x3x512x512` in -1..1.
 are not signed. Files are always read from the repository itself, never from an address the
 manifest gives, so the token goes to that server only, and redirects are refused with one.
 
-`script` plugins run a GDScript of their own (`_run_script` in `main.gd`). The app's catalog
-cannot carry them and the `play` build has neither them nor the repositories. The code runs only
-while its SHA-256 is the one agreed to, in `user://plugins/trusted.json`.
+`script` plugins run a GDScript of their own (`_run_script` in `main.gd`). The code runs only
+while its SHA-256 is the one agreed to, in `user://plugins/trusted.json`: those of the app's
+signed catalog are trusted as they are installed, the rest when the user agrees.
+
+With `"settings": true` the Plugins window shows a Settings button, and `setup(manifest, ui_scale)`
+of the plugin's code returns the panel (signals `saved` and `closed`). `ready_to_run()` false
+opens it before the first run. `"online": true` marks a plugin that sends the picture away.
+Improve with AI is one of these (`ai-improve` in the plugin repository), none of it in the app.
 
 ## The palette engine
 

@@ -179,7 +179,10 @@ func open(version: String, art: String, ui_scale: float) -> void:
 	var links := HBoxContainer.new()
 	links.add_theme_constant_override("separation", roundi(10 * _unit))
 	box.add_child(links)
-	for link: Array in [["Donate on Ko-fi", "About_donate", "donate", "heart"], ["Visit pawlette.art", "About_site", "site", "globe"]]:
+	var ways := [["Visit pawlette.art", "About_site", "site", "globe"]]
+	if not OS.has_feature("play"):  # Google Play takes no links to other ways of paying
+		ways.push_front(["Donate on Ko-fi", "About_donate", "donate", "heart"])
+	for link: Array in ways:
 		var b := _button(link[0], link[1], link[2], UiTheme.BUTTON, UiTheme.TEXT, links)
 		b.icon = UiTheme.icon(link[3])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -12565,7 +12565,7 @@ func _open_plugins() -> void:
 	add_child(panel)
 	panel.closed.connect(_on_modal_closed)
 	panel.changed.connect(_reload_plugins)
-	panel.set_up.connect(func(m: Dictionary) -> void: _setup_cloud(m, panel))
+	panel.set_up.connect(func(m: Dictionary) -> void: _setup_script(m, panel))
 	panel.open(ui_scale, desktop)
 	_report_buttons.call_deferred()
 
@@ -12588,9 +12588,6 @@ func _run_plugin(key: String) -> void:
 			body.show_colors(colors, action["id"])
 		if bodies.is_empty() and not colors.is_empty():
 			_pick_color(colors[0])
-		return
-	if plugin["engine"] == "cloud_image":
-		_ask_layer_or_page(action, func(chosen: Dictionary) -> void: _ask_cloud(plugin, chosen))
 		return
 	if plugin["engine"] == "local_ai":
 		_erase_selected(plugin, action)
@@ -12676,20 +12673,19 @@ func _start_engine(plugin: Dictionary, action: Dictionary, input: Image, out: in
 	return on_tract.call()
 
 
-## A cloud action runs at once once its plugin is set up; until then, its setup first.
-func _ask_cloud(plugin: Dictionary, action: Dictionary) -> void:
-	if not AiPanel.ready_to_send():
-		_setup_cloud(plugin, self, func() -> void: _ask_cloud(plugin, action))
+## A "script" plugin's own settings, over `into`: the Control its code's setup() gives, with the
+## signals saved and closed. `then` runs once saved.
+func _setup_script(plugin: Dictionary, into: Control, then := Callable()) -> void:
+	var code := Plugins.code_of(plugin)
+	var service: Variant = code.new() if code else null
+	var panel: Variant = service.setup(plugin, ui_scale) if service is Node and service.has_method("setup") else null
+	if service is Node:
+		service.free()
+	if not (panel is Control and panel.has_signal("saved") and panel.has_signal("closed")):
+		if panel is Node:
+			panel.free()
+		_warn("The plugin's settings could not be opened")
 		return
-	var provider := AiImage.kept("provider", "gemini")
-	var prompt := AiImage.kept("prompt:" + str(action["name"]), str(action.get("params", {}).get("prompt", "")))
-	_send_cloud(provider, AiImage.kept("model:" + provider, ""), AiImage.kept("key:" + provider, ""), prompt, action)
-
-
-## The service, model, key and prompts of a cloud plugin, over `into`. `then` runs once saved.
-func _setup_cloud(plugin: Dictionary, into: Control, then := Callable()) -> void:
-	var panel := AiPanel.new()
-	into.add_child(panel)
 	if into == self:
 		if modal:
 			modal.close()
@@ -12697,63 +12693,8 @@ func _setup_cloud(plugin: Dictionary, into: Control, then := Callable()) -> void
 		panel.closed.connect(_on_modal_closed)
 	if then.is_valid():
 		panel.saved.connect(then, CONNECT_DEFERRED)
-	panel.open(str(plugin["name"]), plugin.get("providers", {}), plugin.get("actions", []), ui_scale)
+	into.add_child(panel)
 	_report_buttons.call_deferred()
-
-
-func _send_cloud(provider: String, model: String, key: String, prompt: String, action: Dictionary) -> void:
-	var source := current
-	var at := Vector2i.ZERO
-	var input: Image
-	if action["input"] == "page":
-		input = await _render_page(true, view.paper_shown)
-		input.convert(Image.FORMAT_RGBA8)
-	else:
-		var drawn := source.area().intersection(Rect2i(Vector2i.ZERO, source.page_px()))
-		if source.kind in ["adjust", "folder", "frames", "pose"] or not drawn.has_area():
-			_warn("Pick a layer with a picture on it")
-			return
-		input = _layer_image(source).get_region(drawn)
-		at = drawn.position
-	var service := AiImage.new()
-	add_child(service)
-	var size := input.get_size()
-	var asked_in := doc_path
-	service.done.connect(func(result: Image, error: String) -> void:
-		_plugin_job = {}
-		_free_canvas()
-		if is_instance_valid(_plugin_cancel):
-			_plugin_cancel.queue_free()
-		_plugin_cancel = null
-		service.queue_free()
-		if result == null:
-			_warn("The picture did not come back", error)
-			return
-		result.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
-		if doc_path != asked_in:
-			_hint("The drawing it was for is no longer open: the picture was dropped")
-		elif action["input"] == "page":
-			_lay_cloud_page(result)
-		else:
-			_lay_plugin_layer(result, source, at, str(action["name"]), " (AI)"))
-	var error: String = await service.send(provider, model, key, prompt, input)  # (encoded on a worker)
-	if error != "":
-		service.queue_free()
-		_warn("It could not be sent", error)
-		return
-	_plugin_job = {"cloud": true}
-	var stop := func() -> void:
-		service.cancel()
-		service.queue_free()
-		_plugin_job = {}
-		_free_canvas()
-		if is_instance_valid(_plugin_cancel):
-			_plugin_cancel.queue_free()
-		_plugin_cancel = null
-	_plugin_cancel = _cancel_button("Cancel " + str(action["name"]).to_lower(), stop)
-	_plugin_cancel.position = Vector2((get_viewport_rect().size.x - _plugin_cancel.get_combined_minimum_size().x) * 0.5, top_panel.get_global_rect().end.y + 8 * ui_scale)
-	_busy_canvas("%s: waiting for %s..." % [action["name"], AiImage.COMPANY[provider]], _plugin_cancel, stop)
-	print("PENPLUGIN cloud %s size=%dx%d" % [provider, size.x, size.y])
 
 
 ## Erase an object: its own panel, where what to remove is painted over on the page (the
@@ -12894,7 +12835,7 @@ func _keep_erase() -> void:
 		modal.close()
 
 
-## An AI action on a picture: on the layer in use or on every layer as they show, as asked
+## A plugin's action on a picture: on the layer in use or on every layer as they show, as asked
 ## here, whatever the plugin's own default; `then` takes the action with that input.
 func _ask_layer_or_page(action: Dictionary, then: Callable) -> void:
 	if modal:
@@ -12921,15 +12862,19 @@ func _ask_layer_or_page(action: Dictionary, then: Callable) -> void:
 
 ## A "script" plugin's own code on the current layer, the page or the selection, the canvas blocked
 ## while it works. The code is a Node: start(picture, params, folder), cancel() and done(image, error).
+## One with ready_to_run() saying no has its settings opened first.
 func _run_script(plugin: Dictionary, action: Dictionary) -> void:
 	var params: Dictionary = action.get("params", {})
-	var code := GDScript.new()
-	code.source_code = FileAccess.get_file_as_string(str(plugin["dir"]).path_join(plugin["script"]))
-	var service: Variant = code.new() if code.reload() == OK and code.can_instantiate() else null
+	var code := Plugins.code_of(plugin)
+	var service: Variant = code.new() if code else null
 	if not (service is Node and service.has_signal("done") and service.has_method("start") and service.has_method("cancel")):
 		if service is Node:
 			service.free()
 		_warn("The plugin's code could not be used")
+		return
+	if service.has_method("ready_to_run") and not service.ready_to_run():
+		service.free()
+		_setup_script(plugin, self, func() -> void: _run_script(plugin, action))
 		return
 	add_child(service)
 	var source := current
@@ -12940,8 +12885,8 @@ func _run_script(plugin: Dictionary, action: Dictionary) -> void:
 	if action["input"] == "selection":
 		if not selection.has():
 			_set_tool(Tool.MARQUEE)
-			_warn("Select the part to improve first",
-					"The Selection tool is on: go round what should be improved with the lasso or paint it with the selection pen, then choose %s again." % action["name"])
+			_warn("Select a part first",
+					"The Selection tool is on: go round what it should work on with the lasso or paint it with the selection pen, then choose %s again." % action["name"])
 			service.queue_free()
 			return
 		var pad := maxi(96, maxi(selection.rect.size.x, selection.rect.size.y) / 2)  # what is round it, for the model to see what it is
@@ -12987,12 +12932,12 @@ func _run_script(plugin: Dictionary, action: Dictionary) -> void:
 				return
 			var kept := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8,
 					Masks.masked(result.get_data(), Rect2i(Vector2i.ZERO, size), soft, size.x, false))
-			_lay_redrawn(kept, Rect2i(at, size), PackedByteArray(), source, str(action["name"]), "Improved")
+			_lay_redrawn(kept, Rect2i(at, size), PackedByteArray(), source, str(action["name"]), str(action["name"]))
 		elif action["input"] == "page":
-			_lay_cloud_page(result)
+			_lay_page_result(result, str(action["name"]))
 		else:
-			_lay_plugin_layer(result, source, at, str(action["name"]), " (AI)"))
-	_plugin_job = {"cloud": true}
+			_lay_plugin_layer(result, source, at, str(action["name"]), " (%s)" % action["name"]))
+	_plugin_job = {"script": true}
 	var cancel := func() -> void:
 		service.cancel()
 		stop.call()
@@ -13045,12 +12990,12 @@ func _cancel_button(text: String, act: Callable) -> Button:
 
 
 ## The whole drawing redone: a layer of its own on top, nothing hidden.
-func _lay_cloud_page(result: Image) -> void:
+func _lay_page_result(result: Image, title: String) -> void:
 	_checkpoint()
 	var page := current.page_px()
 	var whole := Image.create(page.x, page.y, false, Image.FORMAT_RGBA8)
 	whole.blit_rect(result, Rect2i(Vector2i.ZERO, result.get_size()), Vector2i.ZERO)
-	var layer := _make_layer("AI picture", "raster")
+	var layer := _make_layer(title, "raster")
 	_insert_layer(layer, layers.size())
 	_fill_layer(layer, whole)
 	_restack()
@@ -13060,7 +13005,7 @@ func _lay_cloud_page(result: Image) -> void:
 
 
 func _poll_plugin() -> void:
-	if _plugin_job.is_empty() or _plugin_job.has("cloud"):
+	if _plugin_job.is_empty() or _plugin_job.has("script"):
 		return
 	var id: int = _plugin_job["id"]
 	var part: float = Upscale.progress(id)
@@ -19107,6 +19052,7 @@ func _open_gallery() -> void:
 		panel.close()
 		_open_new_page.call_deferred())
 	panel.rename_requested.connect(func(path: String) -> void: _rename_document(path, panel))
+	panel.copies_requested.connect(_save_copies)
 	panel.move_requested.connect(func(paths: Array, dir: String) -> void: _move_documents(paths, dir, panel))
 	panel.move_folder_requested.connect(func(from: String, to: String) -> void: _move_folder(from, to, panel))
 	panel.open_file_requested.connect(_open_file)
@@ -19135,7 +19081,7 @@ const OPENABLE := OpenWith.KINDS
 ## Any file Pawlette reads, picked: a drawing opens as itself, the rest as a new drawing.
 func _open_file() -> void:
 	var patterns := ", ".join(PackedStringArray(OPENABLE.map(func(e: String) -> String: return "*." + e)))
-	_pick_file("Open file", PackedStringArray([patterns + " ; Drawings and pictures"]), _open_file_path)
+	_pick_file("Open file", PackedStringArray([patterns + ", *.zip ; Drawings and pictures"]), _open_file_path)
 
 
 ## Told apart by the first bytes: a picked file on Android has no extension.
@@ -19160,6 +19106,8 @@ func _open_file_path(path: String) -> void:
 		_load_ora(path)
 	elif head.size() > 3 and (head[0] == 0x89 and head[1] == 0x50 or head[0] == 0xFF and head[1] == 0xD8) or text.begins_with("RIFF"):
 		_open_picture(path)
+	elif text.begins_with("PK") and not Document.looks_like(path) and _take_copies(path):
+		pass
 	elif not Document.looks_like(path):  # the header only: _open_document reads it whole once
 		_toast("Pawlette cannot open that kind of file", "triangle-alert")
 	elif path.begins_with("content://"):  # Android's picked file cannot be saved back to: a copy
@@ -19310,6 +19258,104 @@ func _save_in(dir: String, title: String) -> void:
 	await _save_thumbnail(true)  # first: a .can carries it inside (not awaited, it was the old one)
 	if _save_file():
 		_toast("Saved in %s" % ("the gallery" if dir == DRAWINGS else dir.get_file()), "check")
+
+
+## Copies of drawings taken out of the gallery through the system's file picker: one as it is,
+## several in a zip that Open file... brings back. Changes not saved yet go in them.
+func _save_copies(paths: Array) -> void:
+	if paths.is_empty():
+		return
+	var one: bool = paths.size() == 1
+	var name: String = paths[0].get_file() if one else "Pawlette drawings %s.zip" % Time.get_date_string_from_system()
+	DisplayServer.file_dialog_show("Save a copy", "", name, false, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE,
+			PackedStringArray(["*." + name.get_extension()]), func(ok: bool, to: PackedStringArray, _f: int) -> void:
+				if not ok or to.is_empty():
+					return
+				var from: String = Drafts.of(paths[0]) if Drafts.has(paths[0]) else paths[0]
+				if not one:
+					from = "user://copies.zip"
+					if not _zip_drawings(paths, from):
+						DirAccess.remove_absolute(from)
+						_warn("The copies could not be made", "There may not be enough room on this device.")
+						return
+				var done := _pour(from, to[0])
+				if not one:
+					DirAccess.remove_absolute(from)
+				if done:
+					_toast("Copy saved" if one else "%d drawings copied" % paths.size(), "check")
+				else:
+					_warn("The copy could not be saved"))
+
+
+func _zip_drawings(paths: Array, to: String) -> bool:
+	var zip := ZIPPacker.new()
+	if zip.open(to) != OK:
+		return false
+	var used := {}
+	var good := true
+	for path: String in paths:
+		var name := path.get_file()
+		var k := 2
+		while used.has(name):  # two folders may hold the same name
+			name = "%s (%d).%s" % [path.get_file().get_basename(), k, path.get_extension()]
+			k += 1
+		used[name] = true
+		var data := FileAccess.get_file_as_bytes(Drafts.of(path) if Drafts.has(path) else path)
+		good = good and not data.is_empty() and zip.start_file(name) == OK and zip.write_file(data) == OK and zip.close_file() == OK
+	return zip.close() == OK and good
+
+
+## A file's bytes into another, a piece at a time: one end may be a picker's content:// address.
+func _pour(from: String, to: String) -> bool:
+	var a := FileAccess.open(from, FileAccess.READ)
+	var b := FileAccess.open(to, FileAccess.WRITE)
+	if a == null or b == null:
+		return false
+	while true:
+		var chunk := a.get_buffer(1 << 22)
+		if chunk.is_empty():
+			break
+		if not b.store_buffer(chunk):
+			return false
+	b.close()
+	return true
+
+
+## The drawings of a zip made by Save a copy, into the gallery under free names; false if it is not one.
+func _take_copies(path: String) -> bool:
+	var kept := "user://copies.zip"  # ZIPReader opens a real file, and a picked content:// one is not
+	if not _pour(path, kept):
+		return false
+	var zip := ZIPReader.new()
+	if zip.open(kept) != OK:
+		DirAccess.remove_absolute(kept)
+		return false
+	var names := Array(zip.get_files()).filter(func(n: String) -> bool: return not n.contains("/") and not n.contains("\\") and Document.is_drawing(n))
+	var taken := 0
+	for n: String in names:
+		var to := DRAWINGS.path_join(n)
+		var k := 2
+		while FileAccess.file_exists(to) or Drafts.has(to):
+			to = DRAWINGS.path_join("%s (%d).%s" % [n.get_basename(), k, n.get_extension()])
+			k += 1
+		var f := FileAccess.open(to, FileAccess.WRITE)
+		if f and f.store_buffer(zip.read_file(n)):
+			f.close()
+			if Document.looks_like(to):
+				taken += 1
+			else:
+				DirAccess.remove_absolute(to)
+	zip.close()
+	DirAccess.remove_absolute(kept)
+	if names.is_empty():
+		return false
+	print("PENCOPIES taken=%d of %d" % [taken, names.size()])
+	if taken < names.size():
+		_warn("Some drawings could not be brought back", "%d of %d are in the gallery now." % [taken, names.size()])
+	else:
+		_toast("%d drawing%s brought into the gallery" % [taken, "" if taken == 1 else "s"], "check")
+	_open_gallery.call_deferred()
+	return true
 
 
 ## Renames a drawing (and its thumbnail); the open one keeps its place.
@@ -19524,13 +19570,16 @@ func _export_as(format: String, opts := {}) -> void:
 	if suffix == "" and format in ["png", "jpg", "webp"]:
 		suffix = "-export"  # never the drawing's own thumbnail name (Drawing.png beside Drawing.paw)
 	var name := stem + suffix + "." + format
-	if OS.get_name() == "Android" or not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+	if (OS.get_name() == "Android" and not OS.has_feature("play")) or not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
 		_ask_export_place(stem + suffix, data, format, settings.get_value("files", "export_dir"))
 		return
 	DisplayServer.file_dialog_show("Export " + format.to_upper(), "", name, false, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE,
 			PackedStringArray(["*." + format]), func(ok: bool, paths: PackedStringArray, _filter: int) -> void:
 				if ok and not paths.is_empty():
-					_write_file(paths[0], data, format))
+					if _write_file(paths[0], data, format):
+						_toast("Exported", "check")
+					else:
+						_warn("The export could not be saved"))
 
 
 ## What an export writes, made before asking where to put it (see _export_as).

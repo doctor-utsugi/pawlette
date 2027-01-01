@@ -6,7 +6,7 @@ extends Control
 
 signal closed
 signal changed  # a plugin installed or deleted
-signal set_up(plugin: Dictionary)  # a cloud plugin's service, key and prompts asked for
+signal set_up(plugin: Dictionary)  # a plugin's own settings asked for
 
 const WINDOW := Vector2(1000, 740)  # dp, the desktop window at most
 const NARROW := 640.0  # dp, below it the tabs go across the top
@@ -100,10 +100,7 @@ func _frame(view: Vector2) -> void:
 	tabs.add_theme_constant_override("separation", roundi(6 * ui_scale))
 	column.add_child(tabs)
 	var group := ButtonGroup.new()
-	var kinds := [["Browse", "import"], ["Installed", "check"]]
-	if Plugins.scripts_allowed():
-		kinds.append(["Repositories", "folder"])
-	for tab: Array in kinds:
+	for tab: Array in [["Browse", "import"], ["Installed", "check"], ["Repositories", "folder"]]:
 		var b := _side_button(tab[0], "Plugins_" + tab[0], tab[1], tabs)
 		b.toggle_mode = true
 		b.button_group = group
@@ -371,7 +368,7 @@ func _caption(text: String, box: Control) -> void:
 
 ## A card: the plugin's icon, its name and what it is, and room for a button on the right.
 ## Returns [the card's column, the head row, the words].
-func _card(icon_name: String, title_text: String, detail: String, own: Texture2D = null, engine := "") -> Array:
+func _card(icon_name: String, title_text: String, detail: String, own: Texture2D = null, plugin := {}) -> Array:
 	var card := PanelContainer.new()
 	var skin := _flat(UiTheme.DOCK.lightened(0.07 if UiTheme.dark else 0.7), 14, 16)
 	skin.border_color = Color(UiTheme.EDGE, 0.8)
@@ -404,7 +401,7 @@ func _card(icon_name: String, title_text: String, detail: String, own: Texture2D
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", roundi(8 * ui_scale))
 	words.add_child(title_row)
-	var badge := Plugins.ai_badge(engine)
+	var badge := Plugins.ai_badge(plugin)
 	if badge != "":  # people should know before they install it that a model does the work
 		var tag := Label.new()
 		tag.text = badge
@@ -415,7 +412,7 @@ func _card(icon_name: String, title_text: String, detail: String, own: Texture2D
 		pill.content_margin_left = 8 * ui_scale
 		pill.content_margin_right = 8 * ui_scale
 		tag.add_theme_stylebox_override("normal", pill)
-		tag.tooltip_text = "Runs on an online AI service you choose" if engine == "cloud_image" else "Uses an AI model"
+		tag.tooltip_text = "Runs on an online AI service you choose" if Plugins.online(plugin) else "Uses an AI model"
 		tag.mouse_filter = Control.MOUSE_FILTER_PASS
 		title_row.add_child(tag)
 	var title := Label.new()
@@ -457,7 +454,7 @@ func _installed_card(m: Dictionary) -> void:
 	var icon_name := str(actions[0].get("icon", "sparkles")) if not actions.is_empty() else "box"
 	var on: bool = not m["id"] in Plugins.disabled_ids() and Plugins.may_run(m)
 	var parts := _card(icon_name if UiTheme.icon(icon_name) else "sparkles", m["name"],
-			"Version %d · %s%s%s" % [int(m.get("version", 1)), size_text, " · came with the app" if m["bundled"] else "", "" if on else " · off"], _own_icon(m), m["engine"])
+			"Version %d · %s%s%s" % [int(m.get("version", 1)), size_text, " · came with the app" if m["bundled"] else "", "" if on else " · off"], _own_icon(m), m)
 	if not on:
 		parts[2].modulate.a = 0.55
 	var toggle := SwitchButton.of(on, (Vector2(42, 24) if _desktop else Vector2(54, 32)) * ui_scale)
@@ -472,7 +469,7 @@ func _installed_card(m: Dictionary) -> void:
 			return
 		_switch(m, now))
 	parts[1].add_child(toggle)
-	if m["engine"] == "cloud_image":
+	if m["engine"] == "script" and m.get("settings") == true and on:
 		var setup := _button("Settings", "Plugin_setup_" + m["id"], parts[1])
 		setup.pressed.connect(func() -> void: set_up.emit(m))
 	var delete := _button("Delete", "Plugin_delete_" + m["id"], parts[1])
@@ -500,7 +497,7 @@ func _switch(m: Dictionary, on: bool) -> void:
 
 
 func _bundled_card(m: Dictionary) -> void:
-	var parts := _card("sparkles", m["name"], str(m.get("summary", "")), _own_icon(m), m["engine"])
+	var parts := _card("sparkles", m["name"], str(m.get("summary", "")), _own_icon(m), m)
 	_chips(parts[2], [Plugins.readable_size(Plugins.size_of(m)), "came with the app"])
 	var back := _button("Get", "Plugin_get_" + m["id"], parts[1])
 	back.theme_type_variation = "PrimaryButton"
@@ -514,7 +511,7 @@ func _offer_card(e: Dictionary, have: int) -> void:
 	var id: String = e["id"]
 	var bytes := PluginStore.size_of(e)
 	var size_text := Plugins.readable_size(bytes) if bytes > 0 else ""
-	var parts := _card("box" if e["engine"] == "model_pack" else "brush" if e["engine"] == "brush_pack" else "scaling" if id.contains("upscale") else "sparkles", str(e.get("name", id)), str(e.get("summary", "")), _store.icon_of(id), str(e.get("engine", "")))
+	var parts := _card("box" if e["engine"] == "model_pack" else "brush" if e["engine"] == "brush_pack" else "scaling" if id.contains("upscale") else "sparkles", str(e.get("name", id)), str(e.get("summary", "")), _store.icon_of(id), e)
 	if _store.downloading == id:
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", roundi(10 * ui_scale))

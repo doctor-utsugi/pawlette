@@ -12,6 +12,7 @@ signal open_path_requested(path: String)  # not a drawing: opened as a new one
 signal new_requested
 signal open_file_requested
 signal rename_requested(path: String)
+signal copies_requested(paths: Array)  # copies of drawings saved outside the gallery
 signal add_place_requested
 signal closed
 signal deleted(path: String)
@@ -326,6 +327,8 @@ func _fill_places() -> void:
 		more.theme_type_variation = "DialogButton"
 		more.custom_minimum_size.y = 56 * ui_scale
 		more.pressed.connect(_place_menu.bind(p))
+	if not places_on():
+		return
 	var add := _button("Add folder...", "Gallery_add_place", _places_box)
 	add.icon = UiTheme.icon("folder-plus")
 	add.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -666,9 +669,9 @@ func _unreadable() -> void:
 		c.queue_free()
 	var says := Label.new()
 	says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	says.text = "Pawlette cannot read this folder." + (" It needs access to all files." if OS.get_name() == "Android" else " It may have been moved or deleted.")
+	says.text = "Pawlette cannot read this folder." + (" It needs access to all files." if OS.get_name() == "Android" and places_on() else " It may have been moved or deleted.")
 	_note.add_child(says)
-	if OS.get_name() == "Android":
+	if OS.get_name() == "Android" and places_on():
 		var allow := _button("Allow access", "Gallery_allow", _note)
 		allow.theme_type_variation = "PrimaryButton"
 		allow.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -1126,6 +1129,8 @@ func _more(path: String) -> void:
 		choices.append("Back to the last save...")
 	if mine:
 		choices.append_array(["Move to...", "Select"])
+	if _copies_on() and Document.is_drawing(path.get_file()):
+		choices.append("Save a copy...")
 	if path != current:  # the drawing open is not deleted from under itself
 		choices.append("Delete...")
 	PickPanel.ask(self, path.get_file().get_basename(), choices, -1, func(k: int) -> void:
@@ -1146,6 +1151,8 @@ func _more(path: String) -> void:
 			revert_requested.emit.call_deferred(path)
 		elif choices[k] == "Move to...":
 			_move_one.call_deferred(path)
+		elif choices[k] == "Save a copy...":
+			copies_requested.emit([path])
 		elif choices[k] == "Select":
 			_choose(path)
 		else:
@@ -1408,10 +1415,13 @@ func _selection_bar() -> PanelContainer:
 	_sel_count.add_theme_color_override("font_color", Color.WHITE)
 	_sel_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_sel_count)
-	for t in [["Select all", "square-check", "Gallery_choose_all", _choose_all],
+	var does := [["Select all", "square-check", "Gallery_choose_all", _choose_all],
 			["Move to...", "folder-input", "Gallery_choose_move", _move_chosen],
 			["Archive", "folder-archive", "Gallery_choose_archive", _archive_chosen],
-			["Delete...", "trash-2", "Gallery_choose_delete", _delete_chosen]]:
+			["Delete...", "trash-2", "Gallery_choose_delete", _delete_chosen]]
+	if _copies_on():
+		does.insert(3, ["Save a copy...", "share", "Gallery_choose_copy", _copy_chosen])
+	for t: Array in does:
 		var b := _button(t[0], t[2], row)
 		b.icon = UiTheme.icon(t[1])
 		b.theme_type_variation = "DialogButton"
@@ -1508,6 +1518,15 @@ func _move_chosen() -> void:
 	_ask_folder("Move %d drawing%s to" % [n, "" if n == 1 else "s"], func(dir: String) -> void:
 		move_requested.emit(_chosen(), dir)
 		_leave_choosing())
+
+
+static func _copies_on() -> bool:
+	return DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)
+
+
+func _copy_chosen() -> void:
+	copies_requested.emit(_chosen())
+	_leave_choosing()
 
 
 func _archive_chosen() -> void:

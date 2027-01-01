@@ -17,6 +17,12 @@ Import pictures, Photoshop files (.psd), Clip Studio drawings (.clip), SVG files
 
 **OpenRaster (.ora)** is the layered format shared by Krita, GIMP, and MyPaint. **Open file** reads .ora files, and Export saves them, preserving layers, folders, opacity, and most blend modes.
 
+## Save a copy {#save-copy}
+
+To keep drawings somewhere safe or move them to another device, open the gallery, press the three dots of a drawing and choose **Save a copy...**. For several, choose **Select**, mark them and press **Save a copy...**: they go together in one zip file.
+
+To bring them back, use **Open file...** in the gallery. A zip puts all its drawings in the gallery. Drawings with a name already taken get a number after it, so nothing is written over.
+
 ## Export {#export}
 
 Choose **Export...** and then a format.

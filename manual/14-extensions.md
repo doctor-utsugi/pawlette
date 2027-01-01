@@ -15,7 +15,7 @@ A brush pack adds its own tab to the brush list. Switching it off or deleting it
 
 ## Other repositories {#plugin-repositories}
 
-**Repositories**, in the Plugins window, adds places to get plugins from besides Pawlette's own list. The Google Play version does not have it.
+**Repositories**, in the Plugins window, adds places to get plugins from besides Pawlette's own list.
 
 1. Write the address of a GitHub, Gitea or Forgejo repository, such as `https://github.com/name/repository`.
 2. For a private repository, add an access token that can read it. It is kept on this device and sent only to that repository's server.
@@ -35,6 +35,16 @@ Removes what is inside the selection and fills the gap from what surrounds it. I
 2. Choose **Local AI tools: Erase selected object**.
 
 It does best with small objects over a plain or textured background. The filled part is worked out at 512 pixels, so a large area comes out soft.
+
+## Improve with AI {#ai-improve}
+
+**Improve with AI** is a plugin you can download from **Browse**; it does not come with Pawlette. It sends your picture to Google Gemini or OpenAI, with your own account, and puts what comes back on a new layer.
+
+1. Install it, then press **Settings** next to it in **Installed**.
+2. Choose the service and paste your API key. You can change the words sent for each action there too.
+3. In the Plugins menu, choose **Improve with AI** or **Colour with AI**, and say whether it works on this layer or on the whole picture.
+
+The service may charge your account. The key is kept on your device and goes only to the service you chose.
 
 ## Writing a plugin {#write-plugin}
 
@@ -75,7 +85,7 @@ my-plugin/
 | version | A whole number. Raise it to offer an update |
 | files | Every file of the plugin, by plain name, no subfolders |
 | icon | Optional: a square PNG from your files, 256 px a side |
-| actions, input | "layer": the current layer, the result goes on a new layer. "page": the whole picture, saved as a PNG. "selection": the selected part (local_ai and script only) |
+| actions, input | "layer": the current layer, the result goes on a new layer. "page": the whole picture. "selection": the selected part (local_ai and script only) |
 | actions, icon | The name of an icon in the app. Unknown names show a sparkle |
 | actions, slots | "menu" (the Plugins menu), "toolbar" (offered when you edit bars and quick access) |
 | how | Optional: two to four short steps, shown under "How to use it" before someone downloads the plugin |
@@ -88,11 +98,10 @@ my-plugin/
 | tiled_image | Runs a model that takes a picture and gives a picture, in tiles |
 | matte | Runs a model that finds the subject, and clears the background |
 | flats | Fills each area of the line art with its own colour. No model |
-| cloud_image | Sends the picture and a prompt to an image service with the user's own key. No model |
 | model_pack | Adds figures, hairstyles or objects to 3D. No actions |
 | brush_pack | Adds brushes under their own tab. No actions |
 | local_ai | Erases the selected part and fills it from what surrounds it, with a model that runs on the device |
-| script | Runs the plugin's own code on a layer, the page or the selection. Not accepted in Pawlette's own list |
+| script | Runs the plugin's own code on a layer, the page or the selection |
 | line_art | Reads the lines for Extract line art, in place of the app's own reading. No actions |
 
 **tiled_image** needs `model.file` (ONNX, input 1x3xTxT floats from 0 to 1, output enlarged by `scale`), `model.tile` (T, from 32 to 1024), `model.overlap` (pixels of context on each side that are thrown away) and `model.scale`. `params.out_scale` is how much the result is enlarged, and has to divide `scale`. Transparency does not go through the model. An action may carry its own `model` with the same four keys, for a gentler or slower version of the same tool; its file must be listed in `files` too.
@@ -100,8 +109,6 @@ my-plugin/
 **matte** needs `model.file`, `model.tile` (the side of the square the model takes) and `model.mean` and `model.std`, three numbers each, to normalise the picture. The first output is read as the mask.
 
 **flats** takes `params.gap`: how wide a break in a line is still closed, in pixels.
-
-**cloud_image** takes `params.prompt`, and `providers.gemini.model` or `providers.openai.model` to suggest a model. The services' addresses are fixed in the app, so a plugin cannot send a key anywhere else.
 
 **model_pack** carries `models.json` with a .glb and a .png per figure, `hair.json` with a .bin, a .jpg and a .png per hairstyle, or `props.json` with `props.bin` and `props_thumbs.bin`.
 
@@ -112,6 +119,8 @@ my-plugin/
 **local_ai** needs `model.file` (ONNX, input 1x4x512x512, output 1x3x512x512), and its actions take `"input": "selection"` and `"kind": "erase"`.
 
 **script** needs `script`, the name of a GDScript file listed in `files`. It is a Node with `signal done(image: Image, error: String)`, `start(picture: Image, params: Dictionary, folder: String)` and `cancel()`. Pawlette calls `start` with the picture, the action's `params` and the plugin's folder, and puts the image that comes in `done` on a new layer. The `input` of an action can be "layer", "page" or "selection".
+
+A script plugin can have its own settings. Put `"settings": true` in the manifest and give the code `setup(manifest: Dictionary, ui_scale: float) -> Control`, which returns a panel with the signals `saved` and `closed`. With `ready_to_run() -> bool` too, Pawlette opens those settings when an action is chosen before they are filled in. Put `"online": true` if the plugin sends the picture to an online service: it is then marked "Online AI" before anyone downloads it.
 
 To publish your own, put `plugin.json` at the root of a repository. For several plugins, use `catalog.json` as `{"plugins": [...]}` with each manifest in it, and their files in `plugins/<id>/`.
 

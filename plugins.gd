@@ -9,7 +9,7 @@ const INSTALLED := "user://plugins"
 const REMOVED := "user://plugins/removed.json"  # bundled ones deleted here
 const DISABLED := "user://plugins/disabled.json"  # installed but switched off
 const TRUSTED := "user://plugins/trusted.json"  # "script" plugins allowed to run: id -> their code's SHA-256
-const ENGINES := ["tiled_image", "flats", "matte", "cloud_image", "pose_library", "model_pack", "brush_pack", "local_ai", "line_art", "palette", "script"]
+const ENGINES := ["tiled_image", "flats", "matte", "pose_library", "model_pack", "brush_pack", "local_ai", "line_art", "palette", "script"]
 
 
 ## The manifest in `dir`, with its "dir" and "bundled"; {} if it is not a plugin this app
@@ -57,9 +57,9 @@ static func _engine_ok(m: Dictionary) -> bool:
 		return weights is Dictionary and weights.get("file") in m["files"] and not m["actions"].is_empty() \
 				and m["actions"].all(func(x: Dictionary) -> bool:
 					return safe_id(str(x.get("id", ""))) and x.get("name") is String and x.get("input") == "selection")
-	if m["engine"] == "script":  # brings its own code: never from the app's catalog, nor in the Play build
+	if m["engine"] == "script":  # brings its own code
 		var code: Variant = m.get("script")
-		return scripts_allowed() and code is String and code.ends_with(".gd") and code in m["files"] and not m["actions"].is_empty() \
+		return code is String and code.ends_with(".gd") and code in m["files"] and not m["actions"].is_empty() \
 				and m["actions"].all(func(x: Variant) -> bool:
 					return x is Dictionary and safe_id(str(x.get("id", ""))) and x.get("name") is String \
 							and x.get("input") in ["layer", "page", "selection"] and x.get("params", {}) is Dictionary)
@@ -71,7 +71,7 @@ static func _engine_ok(m: Dictionary) -> bool:
 		return not m["actions"].is_empty() and m["actions"].all(func(x: Variant) -> bool:
 				return x is Dictionary and safe_id(str(x.get("id", ""))) and x.get("name") is String \
 						and x.get("input", "none") == "none" and _palette_params_ok(x.get("params", {})))
-	if m["engine"] in ["flats", "cloud_image"]:  # no model file: the app's filling, or a service's
+	if m["engine"] == "flats":  # no model file: the app's own filling
 		return m["actions"].all(_action_ok.bind(1))
 	var model: Variant = m.get("model")
 	if not (model is Dictionary and model.get("file") in m["files"]):
@@ -310,12 +310,17 @@ static func icon_at(path: String) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
+## Whether a plugin says it sends the picture to an online service.
+static func online(m: Dictionary) -> bool:
+	return m.get("online") is bool and m["online"]
+
+
 ## The badge shown before a plugin's name when an AI model does its work: "AI" on the device,
 ## "Online AI" for a service the picture is sent to; "" for the rest.
-static func ai_badge(engine: String) -> String:
-	if engine == "cloud_image":
+static func ai_badge(m: Dictionary) -> String:
+	if online(m):
 		return "Online AI"
-	return "AI" if engine in ["tiled_image", "matte", "line_art", "local_ai"] else ""
+	return "AI" if m.get("engine") in ["tiled_image", "matte", "line_art", "local_ai"] else ""
 
 
 static func safe_id(id: String) -> bool:
@@ -363,11 +368,6 @@ static func enabled() -> Array:
 	return installed().filter(func(m: Dictionary) -> bool: return not m["id"] in off and may_run(m))
 
 
-## Google Play takes no code downloaded from elsewhere.
-static func scripts_allowed() -> bool:
-	return not OS.has_feature("play")
-
-
 static func _trusted() -> Dictionary:
 	var v: Variant = JSON.parse_string(FileAccess.get_file_as_string(TRUSTED)) if FileAccess.file_exists(TRUSTED) else null
 	return v if v is Dictionary else {}
@@ -376,6 +376,13 @@ static func _trusted() -> Dictionary:
 ## A "script" plugin runs only the code the user agreed to: changed code asks again.
 static func may_run(m: Dictionary) -> bool:
 	return m["engine"] != "script" or _trusted().get(m["id"], "") == FileAccess.get_sha256(str(m["dir"]).path_join(m["script"]))
+
+
+## A "script" plugin's class, null if its code does not compile.
+static func code_of(m: Dictionary) -> GDScript:
+	var code := GDScript.new()
+	code.source_code = FileAccess.get_file_as_string(str(m["dir"]).path_join(m["script"]))
+	return code if code.reload() == OK and code.can_instantiate() else null
 
 
 static func trust(m: Dictionary) -> void:

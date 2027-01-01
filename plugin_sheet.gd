@@ -79,7 +79,7 @@ func _head(box: VBoxContainer, e: Dictionary, icon: Texture2D) -> void:
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", roundi(8 * _ui))
 	words.add_child(title_row)
-	var badge := Plugins.ai_badge(str(e.get("engine", "")))
+	var badge := Plugins.ai_badge(e)
 	if badge != "":
 		title_row.add_child(_pill(badge, UiTheme.ACCENT, Color.WHITE))
 	var title := Label.new()
@@ -135,7 +135,7 @@ func _adds(box: VBoxContainer, actions: Array) -> void:
 		action_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(action_name)
 		var does := Label.new()
-		does.text = {"layer": "Current layer, result on a new layer", "selection": "Selection, result on a new layer"}.get(a.get("input"), "Whole page, saved as a picture")
+		does.text = {"layer": "Current layer, result on a new layer", "selection": "Selection, result on a new layer"}.get(a.get("input"), "Whole page")
 		does.add_theme_color_override("font_color", UiTheme.DIM)
 		grid.add_child(does)
 
@@ -146,7 +146,7 @@ func _facts(box: VBoxContainer, e: Dictionary, size_text: String) -> void:
 	var where := "Inside Extract line art" if engine == "line_art" else "In 3D pose" if engine == "model_pack" \
 			else "In its own brush tab" if engine == "brush_pack" else "In the Plugins menu and the toolbar" \
 			if slots is Array and "toolbar" in slots else "In the Plugins menu"
-	var offline := "Sends the picture to the service you choose" if engine == "cloud_image" \
+	var offline := "Sends the picture to the service you choose" if Plugins.online(e) \
 			else "Runs its own code" if engine == "script" \
 			else "Runs on this device" if engine in ["tiled_image", "matte", "line_art", "local_ai"] else "Works offline"
 	var row := HFlowContainer.new()
