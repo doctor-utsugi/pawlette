@@ -29646,6 +29646,7 @@ func _prewarm_brush_lists() -> void:
 			list.visible = false
 		if is_instance_valid(list):
 			list.modulate.a = 1.0
+	_scroll_to_brush()  # the lists shown above it had pushed it out of view
 
 
 ## The tab's list shown, the others put away, nothing rebuilt.

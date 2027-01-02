@@ -50,7 +50,4 @@ listing text, graphics and screenshots kept outside this repository.
 Pending:
 
 - The app is not published (the listing address answers 404).
-- The AAB and screenshots are from October and out of date.
-- One price in the listing notes still says the old figure.
-- The closed test with 12 testers for 14 days.
-- The Data safety form, which must declare what Send feedback sends.
+- The Data safety form, which must declare what Send feedback sends. The answers are written and not yet saved in the console.
