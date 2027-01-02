@@ -1887,6 +1887,8 @@ func _notification(what: int) -> void:
 			PickPanel.close_all(get_tree())
 		elif size_palette:
 			size_palette.dismiss()
+		elif get_tree().has_group("name_question"):  # over whatever asked for the name
+			get_tree().get_first_node_in_group("name_question").close()
 		elif radial:
 			radial.close()
 		elif palette:

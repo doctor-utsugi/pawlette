@@ -13,6 +13,10 @@ var clear_of := Vector2(-1, -1)  # a point its buttons keep away from (UiTheme.k
 var _ok_button: Button
 
 
+func _ready() -> void:
+	add_to_group("name_question")
+
+
 func open(title: String, ui_scale: float, heading := "", placeholder := "", note := "") -> void:
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
