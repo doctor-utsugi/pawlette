@@ -210,8 +210,12 @@ func _draw_solid(c: CanvasItem, s: Stroke, tint: Color) -> void:
 		var r := maxf(s.radius(i), 0.35)
 		left.append(s.points[i] + normal * r)
 		right.append(s.points[i] - normal * r)
+	# Quads as primitives: where a wide stroke bends they cross, which a polygon cannot be filled from.
+	var inks := PackedColorArray([tint, tint, tint, tint])
 	for i in n - 1:
-		c.draw_colored_polygon(PackedVector2Array([left[i], left[i + 1], right[i + 1], right[i]]), tint)
+		c.draw_primitive(PackedVector2Array([left[i], left[i + 1], right[i + 1], right[i]]), inks, PackedVector2Array())
+		if tint.a >= 1.0:  # the bend's gaps (see-through ink would show each circle)
+			c.draw_circle(s.points[i], maxf(s.radius(i), 0.35), tint, true, -1.0, true)
 	c.draw_polyline(left, tint, 1.0, true)
 	c.draw_polyline(right, tint, 1.0, true)
 	for i in [0, n - 1]:

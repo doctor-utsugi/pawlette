@@ -86,7 +86,7 @@ static func scan_hand(image: Image) -> Dictionary:
 			img.get_data(), img.get_width(), img.get_height())
 	if got.has("world"):
 		got["world"] = to_scene(got["world"])
-		got["side"] = "l" if float(got["right"]) > 0.5 else "r"  # MediaPipe names the hand as if mirrored
+		got["side"] = "r" if float(got["right"]) > 0.5 else "l"
 	return got
 
 

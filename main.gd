@@ -79,6 +79,7 @@ var _desk_down: PenSample  # a desktop press, held until its first move tells it
 var _desk_last_pressure := 0.0  # the stroke's last pressure from the pen, 0 while none came (a mouse)
 var _desk_tablet := false  # a pen has sent real pressure or tilt since launch
 var _desk_last_tilt := Vector2.ZERO
+var _desk_last_eraser := false
 var _desk_held := 0  # full-pressure, no-tilt moves dropped while a press waits for the pen's first one
 var split_handle: Control  # between the tool panel and the colours: dragged to share the height
 var tools_edge: Control  # the tools side's inner edge, dragged to make it wider or narrower
@@ -4622,6 +4623,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			_desk_last_pressure = 0.0
 			_desk_held = 0
 			_desk_last_tilt = Vector2.ZERO
+			_desk_last_eraser = false
 			_desk_down = s  # a button event carries no pressure: a full one here left a blob on a pen's line
 			return
 		if _desk_down:  # a tap: no move came to tell the pressure
@@ -4650,11 +4652,13 @@ func _unhandled_input(e: InputEvent) -> void:
 			_desk_last_pressure = pressure
 		if not bare:
 			_desk_last_tilt = e.tilt
+			# Without a tablet X11 leaves pen_inverted unset, so a plain mouse could erase.
+			_desk_last_eraser = e.pen_inverted and _desk_tablet
 		# A pen's move at no pressure (some drivers send one as the tip lifts) keeps the last one.
 		s.pressure = _desk_last_pressure if _desk_last_pressure > 0.0 else 1.0
 		s.tilt = _desk_last_tilt
-		s.eraser = e.pen_inverted
-		_desk_pen = Vector4(minf(_desk_pen.x, pressure), maxf(_desk_pen.y, pressure), maxf(_desk_pen.z, s.tilt.length()), maxf(_desk_pen.w, 1.0 if e.pen_inverted else 0.0))
+		s.eraser = _desk_last_eraser
+		_desk_pen = Vector4(minf(_desk_pen.x, pressure), maxf(_desk_pen.y, pressure), maxf(_desk_pen.z, s.tilt.length()), maxf(_desk_pen.w, 1.0 if s.eraser else 0.0))
 		if _desk_down:
 			_desk_down.pressure = s.pressure
 			_desk_down.tilt = s.tilt
@@ -4964,7 +4968,8 @@ func _on_pen_down(s: PenSample) -> void:
 		eyedropping = true
 		print("PENEYEDROPPER button %s" % pen_color.to_html(false))
 		return
-	if held_does == "eyedropper" and tool != Tool.SHAPE:  # in the Shape tool Alt draws from the middle, as CSP's
+	# In the Shape tool Alt draws from the middle, as CSP's; in the copy stamp it sets the source.
+	if held_does == "eyedropper" and tool != Tool.SHAPE and not (tool == Tool.CLONE and Input.is_key_pressed(KEY_ALT)):
 		_pick_color_live(_color_on_screen(s.position))
 		eyedropping = true  # a drag goes on picking, the loupe following; the lift keeps the colour
 		print("PENEYEDROPPER alt %s" % pen_color.to_html(false))

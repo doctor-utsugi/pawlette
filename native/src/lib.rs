@@ -3644,8 +3644,8 @@ impl Formats {
         out
     }
 
-    /// A hand in an RGB photo (pose_scan.rs): {"score", "right" (as MediaPipe sees a mirrored
-    /// picture), "image", "world": 21 points each}, {} for no hand, or {"error"}.
+    /// A hand in an RGB photo (pose_scan.rs): {"score", "right" (over 0.5: a right hand),
+    /// "image", "world": 21 points each}, {} for no hand, or {"error"}.
     /// A soft proof through an ICC printer profile (CMYK, RGB or grey): a `size`³ table of
     /// what each sRGB colour looks like printed, RGB8 in `size` blue slices side by side
     /// (x = red + blue × size, y = green). `intent` 0 perceptual, 1 relative colorimetric.

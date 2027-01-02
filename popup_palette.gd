@@ -223,4 +223,4 @@ func _draw() -> void:
 	for k in recent.size():
 		var a0 := -PI / 2.0 + TAU * k / recent.size()
 		var a1 := -PI / 2.0 + TAU * (k + 1) / recent.size()
-		draw_arc(center, (_recent_inner() + _recent_outer()) * 0.5, a0, a1, 16, recent[k], _recent_outer() - _recent_inner(), true)
+		draw_arc(center, (_recent_inner() + _recent_outer()) * 0.5, a0, a1, maxi(8, 97 / recent.size()), recent[k], _recent_outer() - _recent_inner(), true)

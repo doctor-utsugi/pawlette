@@ -20,6 +20,8 @@ pub struct Pose {
 
 const DET: usize = 224;
 const LM: usize = 256;
+const FRAMINGS: [f32; 5] = [1.0, 1.5, 1.25, 0.85, 0.7]; // of the photo's longest side
+const SURE: f32 = 0.95;
 
 fn plan(bytes: &[u8], side: usize) -> TractResult<Plan> {
     tract_onnx::onnx()
@@ -90,6 +92,13 @@ fn square(hips: [f32; 2], crown: [f32; 2]) -> (f32, f32, f32, f32) {
     (hips[0], hips[1], size, rot)
 }
 
+/// Two sure poses with the head and both hips in the same places, within a fifth of the trunk.
+fn agree(a: &Pose, b: &Pose) -> bool {
+    let apart = |p: &[f32; 3], q: &[f32; 3]| (p[0] - q[0]).hypot(p[1] - q[1]);
+    let near = 0.2 * apart(&a.image[0], &a.image[23]).min(apart(&b.image[0], &b.image[23]));
+    a.score > SURE && b.score > SURE && [0, 23, 24].iter().all(|&k| apart(&a.image[k], &b.image[k]) < near)
+}
+
 fn sigmoid(v: f32) -> f32 {
     1.0 / (1.0 + (-v.clamp(-80.0, 80.0)).exp())
 }
@@ -99,9 +108,8 @@ impl Scanner {
         Ok(Scanner { det: plan(det, DET)?, lm: plan(lm, LM)?, anchors: anchors() })
     }
 
-    /// The most certain person's hips and crown in the photo, if any.
-    fn detect(&self, rgb: &[u8], w: usize, h: usize) -> TractResult<Option<([f32; 2], [f32; 2])>> {
-        let side = w.max(h) as f32;
+    /// The most certain person's hips and crown in a square of `side` px round the photo's middle, if any.
+    fn detect(&self, rgb: &[u8], w: usize, h: usize, side: f32) -> TractResult<Option<([f32; 2], [f32; 2])>> {
         let input = sample(rgb, w, h, w as f32 / 2.0, h as f32 / 2.0, side, 0.0, DET, 1.0 / 127.5, -1.0);
         let out = self.det.run(tvec!(input.into()))?;
         let (boxes, scores) = if out[0].shape()[2] == 12 { (&out[0], &out[1]) } else { (&out[1], &out[0]) };
@@ -137,14 +145,29 @@ impl Scanner {
         Ok(pose)
     }
 
-    /// The clearest person's pose in an RGB photo; the whole photo searched when the detector
-    /// finds no one (a figure too small for it, or cut off).
+    /// The clearest person's pose in an RGB photo. Who fills the photo, or hides their face, is often
+    /// missed in one framing and plain in the next; things take a sure score too, but elsewhere in
+    /// each framing. So two that agree are a person, and with none the plain framing's answer stands.
     pub fn scan(&self, rgb: &[u8], w: usize, h: usize) -> TractResult<Pose> {
-        if let Some((hips, crown)) = self.detect(rgb, w, h)? {
+        let mut seen: Vec<Pose> = Vec::new();
+        for k in FRAMINGS {
+            let pose = self.scan_framed(rgb, w, h, k)?;
+            if let Some(i) = seen.iter().position(|o| agree(o, &pose)) {
+                return Ok(if seen[i].score > pose.score { seen.swap_remove(i) } else { pose });
+            }
+            seen.push(pose);
+        }
+        Ok(seen.swap_remove(0))
+    }
+
+    /// The pose seen in a square `k` times the photo's longest side; the whole square searched when
+    /// the detector finds no one (a figure too small for it, or cut off).
+    fn scan_framed(&self, rgb: &[u8], w: usize, h: usize, k: f32) -> TractResult<Pose> {
+        let side = w.max(h) as f32 * k;
+        if let Some((hips, crown)) = self.detect(rgb, w, h, side)? {
             return self.landmarks(rgb, w, h, square(hips, crown));
         }
-        let whole = (w as f32 / 2.0, h as f32 / 2.0, w.max(h) as f32, 0.0);
-        let first = self.landmarks(rgb, w, h, whole)?;
+        let first = self.landmarks(rgb, w, h, (w as f32 / 2.0, h as f32 / 2.0, side, 0.0))?;
         let at = |k: usize| [first.image[k][0], first.image[k][1]];
         self.landmarks(rgb, w, h, square(at(33), at(34)))
     }
@@ -161,7 +184,7 @@ pub struct HandScanner {
 
 pub struct Hand {
     pub score: f32,
-    pub right: f32, // as MediaPipe sees it, for a mirrored picture: a photo's own hand is the other one
+    pub right: f32, // over 0.5: a right hand, in a photo that is not mirrored
     pub image: Vec<[f32; 3]>,
     pub world: Vec<[f32; 3]>,
 }

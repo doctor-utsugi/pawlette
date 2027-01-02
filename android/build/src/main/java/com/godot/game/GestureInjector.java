@@ -38,6 +38,10 @@ final class GestureInjector extends BroadcastReceiver {
 			pressPenButton(intent.getStringExtra("pen_button"));
 			return;
 		}
+		if (intent.hasExtra("pen")) {
+			playPen(intent.getStringExtra("pen"));
+			return;
+		}
 		String[] specs = intent.getStringExtra("paths").split(";");
 		int steps = intent.getIntExtra("steps", 12);
 		int stepMs = intent.getIntExtra("step_ms", 16);
@@ -84,6 +88,42 @@ final class GestureInjector extends BroadcastReceiver {
 			target.dispatchGenericMotionEvent(e);
 			e.recycle();
 		});
+	}
+
+	/**
+	 * A pen's own events in order, hover, buttons and eraser end included:
+	 *   --es pen "wait_ms action buttons tool x y pressure;..."  (MotionEvent's own values)
+	 */
+	private void playPen(String script) {
+		long at = SystemClock.uptimeMillis();
+		long down = at;
+		for (String step : script.split(";")) {
+			String[] v = step.trim().split(" ");
+			at += Long.parseLong(v[0]);
+			int action = Integer.parseInt(v[1]);
+			if (action == MotionEvent.ACTION_DOWN) {
+				down = at;
+			}
+			long started = down;
+			long now = at;
+			handler.postAtTime(() -> {
+				MotionEvent.PointerProperties[] props = { new MotionEvent.PointerProperties() };
+				props[0].id = 0;
+				props[0].toolType = Integer.parseInt(v[3]);
+				MotionEvent.PointerCoords[] coords = { new MotionEvent.PointerCoords() };
+				coords[0].x = Float.parseFloat(v[4]);
+				coords[0].y = Float.parseFloat(v[5]);
+				coords[0].pressure = Float.parseFloat(v[6]);
+				MotionEvent e = MotionEvent.obtain(started, now, action, 1, props, coords, 0, Integer.parseInt(v[2]), 1f, 1f,
+						0, 0, InputDevice.SOURCE_STYLUS | InputDevice.SOURCE_TOUCHSCREEN, 0);
+				if (action <= MotionEvent.ACTION_CANCEL) {
+					target.dispatchTouchEvent(e);
+				} else {
+					target.dispatchGenericMotionEvent(e);
+				}
+				e.recycle();
+			}, at);
+		}
 	}
 
 	private void post(long down, long at, int action, float[][] paths, int count, float f) {
