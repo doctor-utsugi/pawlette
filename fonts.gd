@@ -151,7 +151,7 @@ static func import_font(path: String) -> String:
 	if bytes.size() < 12:
 		return ""
 	var ext := "otf" if bytes[0] == 0x4F and bytes[1] == 0x54 else "ttf"  # "OTTO" opens a CFF face
-	var name := path.uri_decode().get_file().get_basename()  # a picked content:// path comes percent-encoded
+	var name := PickedFile.name_of(path).get_basename()
 	if name == "" or name.is_valid_int():
 		name = "font_%d" % Time.get_unix_time_from_system()  # a picked content:// file has no name to go by
 	DirAccess.make_dir_recursive_absolute(DIR)

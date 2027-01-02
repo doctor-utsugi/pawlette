@@ -17442,6 +17442,8 @@ func _save_my_pose(gallery: PoseGallery, whole := false) -> void:
 			gallery.refresh()
 		_toast("Pose kept: " + name, "bookmark-plus")
 		print("PENPOSE mine=%s whole=%s" % [name.replace(" ", "_"), whole]))
+	if gallery is Node:
+		gallery.tree_exiting.connect(ask.queue_free)  # left without a name: the question goes too
 	ask.open(("My scene %d" if whole else "My pose %d") % (mine.size() + 1), ui_scale)
 
 
@@ -20442,7 +20444,7 @@ func _movie_sound(path: String) -> void:
 		return
 	var bytes := f_in.get_buffer(f_in.get_length())
 	f_in.close()
-	var got := _decode_sound("movie." + path.get_extension().to_lower(), bytes)
+	var got := _decode_sound("movie." + PickedFile.ext_of(path), bytes)
 	if got.is_empty():
 		return  # a silent movie, or a sound this device cannot read
 	if _add_sound(_picked_name(path, "Movie") + " sound.wav", _wav_bytes(got[0], got[1], got[2]), 0):  # its frames start at the first frame too
@@ -20487,7 +20489,7 @@ func _video_frames(path: String, side_override := 0) -> PackedStringArray:
 	var out := PackedStringArray()
 	if OS.get_name() == "Android":
 		# The picker hands a content:// address the decoder cannot open: a copy of our own it can.
-		var local := ProjectSettings.globalize_path("user://video_import." + path.get_extension().to_lower())
+		var local := ProjectSettings.globalize_path("user://video_import." + PickedFile.ext_of(path))
 		var f_in := FileAccess.open(path, FileAccess.READ)
 		if f_in == null:
 			return out
@@ -20734,7 +20736,7 @@ func _open_item_bank() -> void:
 	for layer in layers:
 		if layer.linked != "":
 			var state := "missing" if not FileAccess.file_exists(layer.linked) else "changed" if FileAccess.get_modified_time(layer.linked) != layer.linked_time else "ok"
-			items.append({"title": layer.title, "detail": "File object: %s (%s)" % [layer.linked.uri_decode().get_file(), {"ok": "as read", "changed": "changed since read", "missing": "file not found"}[state]], "state": state, "layer": layer})
+			items.append({"title": layer.title, "detail": "File object: %s (%s)" % [PickedFile.name_of(layer.linked), {"ok": "as read", "changed": "changed since read", "missing": "file not found"}[state]], "state": state, "layer": layer})
 		if layer.kind == "pose" and layer.pose():
 			var p: Dictionary = layer.pose()
 			for o: Dictionary in p.get("props", []):
@@ -23510,7 +23512,7 @@ func _frame_at_time(t: float) -> int:
 ## itself: it is decoded again when the drawing opens).
 func _load_audio(path: String) -> void:
 	var bytes := FileAccess.get_file_as_bytes(path)
-	if not _add_sound(_picked_name(path, "Sound") + "." + path.get_extension().to_lower(), bytes, anim_frame if not _sound_tracks().is_empty() else 0):
+	if not _add_sound(_picked_name(path, "Sound") + "." + PickedFile.ext_of(path), bytes, anim_frame if not _sound_tracks().is_empty() else 0):
 		_warn("Could not read that sound")
 		return
 	_log_op("audio")
@@ -25368,7 +25370,7 @@ func _pose_import_model() -> void:
 		return
 	_pick_file("3D model", PackedStringArray(["*.glb, *.gltf, *.vrm, *.obj, *.stl"]), func(path: String) -> void:
 		var bytes := FileAccess.get_file_as_bytes(path)
-		match path.get_extension().to_lower():  # kept as a .glb, as every model is
+		match PickedFile.ext_of(path):  # kept as a .glb, as every model is
 			"obj":
 				bytes = PoseView.obj_to_glb(bytes.get_string_from_utf8())
 			"stl":
@@ -26981,6 +26983,8 @@ func _offer_recovery() -> void:
 		modal = null
 		if recover:
 			_recover_from(copy)
+		else:
+			DirAccess.rename_absolute(copy, copy + ".declined")  # still there, not offered again
 		print("PENRECOVER recovered=%s" % recover))
 	panel.open(doc_path.get_file().get_basename(), "%02d:%02d" % [t["hour"], t["minute"]], ui_scale)
 	_report_buttons.call_deferred()
@@ -30849,11 +30853,9 @@ func _pick_file(title: String, filters: PackedStringArray, then: Callable) -> vo
 					then.call(paths[0]))
 
 
-## A picked file's name without its extension. Android hands over a
-## content:// URI, its path percent-encoded ("raw%3A%2Fstorage%2F...") or
-## only a number; `fallback` when nothing readable is left.
+## A picked file's name without its extension, or `fallback` when nothing readable is left.
 static func _picked_name(path: String, fallback: String) -> String:
-	var name := path.uri_decode().get_file().get_basename()
+	var name := PickedFile.name_of(path).get_basename()
 	return fallback if name == "" or name.is_valid_int() else name
 
 
@@ -30867,11 +30869,11 @@ func _import_abr() -> void:
 func _load_brush_file(path: String) -> void:
 	if await _busy_first("Reading the brushes...", _load_brush_file.bind(path)):
 		return
-	match path.get_extension().to_lower():
+	match PickedFile.ext_of(path):
 		"kpp":
 			_add_krita_brushes([[_picked_name(path, "Krita brush"), FileAccess.get_file_as_bytes(path)]], {})
 		"bundle":
-			var got := BrushFormats.bundle(path)
+			var got := BrushFormats.bundle(PickedFile.local(path))
 			_add_krita_brushes(got["presets"], got["tips"])
 		"gbr":
 			var mask := BrushFormats.gbr(FileAccess.get_file_as_bytes(path))
@@ -30959,7 +30961,7 @@ func _add_tip_brushes(tips: Array, tag: String) -> void:
 ## a paper texture with a round brush on it; otherwise (elemap, blotmap) a
 ## brush shape.
 func _load_sai(path: String) -> void:
-	var img := Image.load_from_file(path)
+	var img := Image.load_from_file(PickedFile.local(path))
 	if img == null or img.is_empty():
 		_toast("That picture could not be read")
 		return

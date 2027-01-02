@@ -895,6 +895,7 @@ func apply(pose: Variant) -> void:
 func _render() -> void:
 	var vp := get_viewport() as SubViewport
 	if vp:
+		vp.transparent_bg = _env.background_mode != Environment.BG_SKY  # a transparent viewport draws no sky
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 

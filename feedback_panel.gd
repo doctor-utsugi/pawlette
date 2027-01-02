@@ -382,19 +382,9 @@ func _add_file() -> void:
 					if not bytes.is_empty() else "%s could not be read" % path.get_file()
 			return
 		_file = bytes
-		_file_name = _shown_name(path)
+		_file_name = PickedFile.name_of(path)
 		_file_line.text = "%s, %s" % [_file_name, Plugins.readable_size(bytes.size())]
 		_file_clear.visible = true)
-
-
-## A picked file's own name: Android hands over a content:// URI that only numbers it.
-func _shown_name(path: String) -> String:
-	if OS.get_name() == "Android" and path.begins_with("content://"):
-		var tool: JavaClass = JavaClassWrapper.wrap("com.godot.game.FileTool")
-		var told: String = tool.displayName(path) if tool else ""
-		if told != "":
-			return told
-	return path.uri_decode().get_file()
 
 
 func _clear_file() -> void:

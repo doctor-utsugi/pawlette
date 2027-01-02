@@ -8,7 +8,7 @@ extends RefCounted
 
 static func read(path: String) -> Array[Color]:
 	var bytes := FileAccess.get_file_as_bytes(path)
-	return parse(bytes, path.get_extension().to_lower())
+	return parse(bytes, PickedFile.ext_of(path))
 
 
 ## By the file's own signature first (a picked content:// file may have no
