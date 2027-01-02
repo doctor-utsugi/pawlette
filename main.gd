@@ -2234,7 +2234,9 @@ func _log_op(op: String) -> void:
 	if op not in ["select", "load", "pick", "frame", "lasso"]:
 		_mark_unsaved()
 	if op not in ["select", "pick", "frame", "lasso", "load"]:
-		play_frames.clear()
+		if op != "fps":  # the speed can change while it plays
+			_stop_play()
+			play_frames.clear()
 		if anim_frame < frame_thumbs.size() and op not in ["hold", "fps"]:
 			frame_thumbs[anim_frame] = null  # this frame changed; the others stand
 		changed_since_backup = true
@@ -5799,11 +5801,11 @@ func _on_pen_up(s: PenSample) -> void:
 			var inside := tail_of.boxes().any(func(r: Rect2) -> bool: return r.has_point(s.position))
 			if tail_index < 0:
 				if not inside:
-					_swap_item(tail_of, tail_of.with_new_tail(s.position), "balloon_tail_add")
+					_swap_item(tail_of, _bent(tail_of.with_new_tail(s.position)), "balloon_tail_add")
 			elif tail_index > 2 and inside:  # a tail put back inside is taken away (the first stays)
 				_swap_item(tail_of, tail_of.without_tail(tail_index), "balloon_tail_remove")
 			else:
-				_swap_item(tail_of, tail_of.with_tail(s.position, tail_index), "balloon_tail")
+				_swap_item(tail_of, _bent(tail_of.with_tail(s.position, tail_index)), "balloon_tail")
 		ballooning = false
 		tail_of = null
 	elif not fill_lasso.is_empty():
@@ -6110,7 +6112,7 @@ func _smart_shape() -> void:
 	active.taper_out = 0.0
 	smart_shaped = true
 	laid_to = fig.size() - 1
-	current.mark_dirty_rect(was.grow(active.width + 4.0))
+	current.mark_dirty_rect(was.merge(active.bounds).grow(active.width + 4.0))  # mark_dirty alone paints only a live stroke's end
 	current.mark_dirty(active)
 	print("PENSMARTSHAPE points=%d" % fig.size())
 
@@ -8840,7 +8842,6 @@ func _open_stab_slider() -> void:
 			stabilizer.strength = v
 			_update_predict_button())
 		var box := VBoxContainer.new()
-		stab_popup.remove_child(s)
 		box.add_child(s)
 		# How it steadies: the mean of the last samples, or a string pulling the ink.
 		var modes := HBoxContainer.new()
@@ -17594,7 +17595,7 @@ func _enter_pose_mode() -> void:
 	body_box.visible = true
 	_show_body()
 	posing = true
-	_layout()
+	_layout_refitted()
 	_refresh_layers.call_deferred()  # the row's 3D button reads pressed
 	_report_buttons.call_deferred()
 	print("PENPOSEMODE on layer=%s" % current.title.replace(" ", "_"))
@@ -17617,10 +17618,18 @@ func _exit_pose_mode() -> void:
 	pose_shell = null
 	paint_3d = false
 	pose_tool = "pose"
-	_layout()
+	_layout_refitted()
 	_refresh_layers()
 	_report_buttons.call_deferred()
 	print("PENPOSEMODE off")
+
+
+## The 3D panel takes a side of the work area: a fitted page stays whole beside it.
+func _layout_refitted() -> void:
+	var was_fitted: bool = view.fitted
+	_layout()
+	if was_fitted:
+		_fit()
 
 
 var _pose_fingers := {}  # finger -> where it is, while fingers move the 3D mode's camera
@@ -17775,6 +17784,13 @@ func _apply_balloon_look(bl: Balloon) -> void:
 	bl.tail_round = balloon_look["tail_round"]
 	bl.fill.a = balloon_look["fill_alpha"]
 	bl.tone = balloon_look["tone"]
+	bl.bend = balloon_bend
+
+
+## A balloon whose tail was just pulled, straight or curved as the tool says.
+func _bent(bl: Balloon) -> Balloon:
+	bl.bend = balloon_bend
+	return bl
 
 
 ## The balloon settings changed: the picked balloons take them too.
@@ -17839,6 +17855,7 @@ func _toggle_balloon_bend() -> void:
 	for b in balloon_box.find_children("*", "Button", true, false):
 		if b.get_meta("ui_name", "") == "Balloon_bend":
 			b.set_pressed_no_signal(balloon_bend != 0.0)
+	_balloon_look_to_selected()
 	print("PENBALLOON shape=%s bend=%.2f" % [balloon_shape, balloon_bend])
 
 
@@ -24297,7 +24314,6 @@ func _pick_hold() -> void:
 func _set_hold(frames: int) -> void:
 	_checkpoint()
 	anim_holds[anim_frame] = frames
-	play_frames.clear()  # timing only; but the preview is rebuilt with the rest
 	_refresh_timeline()
 	print("PENANIM hold=%d frame=%d" % [anim_holds[anim_frame], anim_frame + 1])
 	_log_op("hold")
@@ -29898,23 +29914,30 @@ var _subtool_menu_at := Vector2.ZERO  # where that menu opened: the sub tool fli
 
 ## A sub tool on the compact tool bar ("sub:" and its title), picked: a brush with the pen,
 ## or an eraser.
-func _use_subtool(title: String) -> void:
-	for e: Brush in erasers:
-		if e.title == title:
-			_set_tool(Tool.ERASER)
-			_pick_eraser(e)
-			return
-	for b: Brush in brushes:
-		if b.title == title:
-			_set_tool(Tool.PEN)
-			_show_brush_tab(_tab_of(b))
-			_pick_brush(b)
-			return
-	_hint("%s is no longer among the brushes" % title)
+func _use_subtool(key: String) -> void:
+	var b := _find_subtool(key)
+	if b == null:
+		_hint("%s is no longer among the brushes" % key)
+	elif b in erasers:
+		_set_tool(Tool.ERASER)
+		_pick_eraser(b)
+	else:
+		_set_tool(Tool.PEN)
+		_show_brush_tab(_tab_of(b))
+		_pick_brush(b)
 
 
-func _find_subtool(title: String) -> Brush:
-	for b: Brush in erasers + brushes:
+const ERASER_KEY := "eraser/"
+
+## How a bar names a sub tool: its title, an eraser's marked when a brush has the same one (Soft).
+func _subtool_key(b: Brush) -> String:
+	var twin := b in erasers and brushes.any(func(o: Brush) -> bool: return o.title == b.title)
+	return (ERASER_KEY if twin else "") + b.title
+
+
+func _find_subtool(key: String) -> Brush:
+	var title := key.trim_prefix(ERASER_KEY)
+	for b: Brush in erasers if key != title else brushes + erasers:
 		if b.title == title:
 			return b
 	return null

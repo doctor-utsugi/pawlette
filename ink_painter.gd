@@ -61,10 +61,15 @@ func _ready() -> void:
 	_dab = dab_texture()
 	_bakes = BakeDrawer.new()
 	add_child(_bakes)
-	_aliased = Node2D.new()  # anti-aliasing "none": its dabs sampled pixel by pixel, never blended
-	_aliased.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_aliased.use_parent_material = true
-	add_child(_aliased)
+	_aliased = RenderingServer.canvas_item_create()
+	RenderingServer.canvas_item_set_parent(_aliased, get_canvas_item())
+	RenderingServer.canvas_item_set_default_texture_filter(_aliased, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
+	RenderingServer.canvas_item_set_use_parent_material(_aliased, true)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _aliased.is_valid():
+		RenderingServer.free_rid(_aliased)
 
 
 static var _shared_dabs := {}
@@ -154,7 +159,9 @@ static func _edge_profile(r: float, band: float, spacing: float) -> Array:
 			var f := fix[mini(floori((d - h0) / (reach - h0) * 15.0), 15)]
 			table[k] = 1.0 - exp(log(clampf(1.0 - table[k], 0.0001, 1.0)) * f)
 	return [table, reach]
-var _aliased: Node2D
+## Anti-aliasing "none": its dabs sampled pixel by pixel, never blended. A bare canvas item: as a
+## node the engine redrew it when the layer grew, and the dabs laid in that frame were lost.
+var _aliased: RID
 var _frame_aliased := -1  # what this frame has drawn: -1 nothing yet, 0 blended dabs, 1 aliased ones
 
 
@@ -229,7 +236,7 @@ func _draw() -> void:
 		return
 	_in_frame = false
 	if _pending.is_empty():
-		RenderingServer.canvas_item_clear(_aliased.get_canvas_item())
+		RenderingServer.canvas_item_clear(_aliased)
 		_has_commands = false
 		_left_over = false
 		return
@@ -244,7 +251,7 @@ func _draw() -> void:
 
 
 func _draw_queue() -> void:
-	RenderingServer.canvas_item_clear(_aliased.get_canvas_item())
+	RenderingServer.canvas_item_clear(_aliased)
 	_frame_aliased = -1
 	var left := budget
 	var until := 0
@@ -451,7 +458,7 @@ func _dab_at(tip: Texture2D, p: Vector2, r: float, color: Color) -> void:
 		r *= fit[1]
 		tip = fit[0]
 	if _frame_aliased == 1:
-		RenderingServer.canvas_item_add_texture_rect(_aliased.get_canvas_item(), Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), tip.get_rid(), false, color)
+		RenderingServer.canvas_item_add_texture_rect(_aliased, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), tip.get_rid(), false, color)
 		return
 	draw_texture_rect(tip, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, color)
 

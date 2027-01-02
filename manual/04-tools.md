@@ -173,7 +173,7 @@ To change a text later, pick it with the Object tool.
 - **Size**, **Font** and **Latin font**: the Latin font covers Latin letters inside Japanese text. **Import font...** adds your own.
 - **Align**, **lines** top, middle or bottom, and **Wrap** (none, 8, 12, 16 or 24 characters): fit dialogue to a balloon.
 - **Bold, Italic, Underline, Strikethrough, colour, Bigger, Smaller, closer, apart, Plain**: change just the selected words, to stress a shout.
-- **Set picked texts in this look**: gives all dialogue the same style.
+- **Set picked texts in this look**: gives all dialogue the same font and style. Each text keeps its own size.
 - **Outline and spacing...**: line and letter spacing, a white or black outline so text reads over art, letter width, a white or black background, short numbers set across in vertical text and text bent on an arc.
 - **Special characters**: types marks your keyboard lacks.
 

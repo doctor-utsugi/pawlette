@@ -474,6 +474,7 @@ func _take_samples(pts: PackedVector2Array, prs: PackedFloat32Array) -> void:
 		if i > 0:
 			step = maxf(step, points[i].distance_to(points[i - 1]))
 	bounds = Rect2(lo, hi - lo).grow(step * 0.25 if _bows() else 0.0)
+	_phase.clear()
 	_lengths.clear()
 	_chunks.clear()
 	_radii.clear()

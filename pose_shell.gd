@@ -227,8 +227,9 @@ func build(canvas: Node, scale: float, row_height: float) -> Dictionary:
 	bar.theme_type_variation = "Dock"
 	bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(bar)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", roundi(4 * scale))
+	var row := HFlowContainer.new()  # in two lines where the page is narrow
+	row.add_theme_constant_override("h_separation", roundi(4 * scale))
+	row.add_theme_constant_override("v_separation", roundi(4 * scale))
 	bar.add_child(row)
 	for t: Array in [["Pose", "person-standing", "pose"], ["Move", "move", "move"], ["Turn", "rotate-3d", "turn"], ["Light", "sun", "light"],
 			["Paint", "brush", "paint"], ["Camera", "camera", "camera"]]:
@@ -661,6 +662,11 @@ func layout(room: Rect2) -> Rect2:
 	aux.position = Vector2(room.position.x if mirrored else room.end.x - aw, room.position.y)
 	aux.size = Vector2(aw, room.size.y)
 	var rest := Rect2(room.position.x + (aw if mirrored else 0.0), room.position.y, room.size.x - aw, room.size.y)
+	var row: HFlowContainer = bar.get_child(0)
+	var line := float(row.get_theme_constant("h_separation")) * (row.get_child_count() - 1)
+	for b: Control in row.get_children():
+		line += ceilf(b.get_combined_minimum_size().x)
+	row.custom_minimum_size.x = minf(line, rest.size.x - bar.get_theme_stylebox("panel").get_minimum_size().x)
 	bar.reset_size()
 	bar.position = Vector2(rest.position.x + maxf(0.0, (rest.size.x - bar.size.x) * 0.5), rest.position.y + 8.0 * ui_scale)
 	return rest

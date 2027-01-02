@@ -30,7 +30,7 @@ static func recognize(pts: PackedVector2Array, tol: float, square := false) -> P
 				b = a + Vector2.from_angle(snappedf((b - a).angle(), deg_to_rad(15.0))) * chord
 			return _line(a, b)
 		return PackedVector2Array()
-	var ring := pts.duplicate()
+	var ring := _evenly(pts, maxf(length / 200.0, 0.5))
 	ring[-1] = ring[0]
 	var corners := _corners(ring, maxf(tol * 1.5, length * 0.045))
 	if corners.size() == 3 or corners.size() == 4:
@@ -49,6 +49,24 @@ static func recognize(pts: PackedVector2Array, tol: float, square := false) -> P
 			poly.append(corners[0])
 			return poly
 	return _ellipse(ring)
+
+
+## Points `gap` apart along the stroke: the pen held still at its end leaves hundreds on one
+## spot, which pulled the ellipse's middle towards it.
+static func _evenly(pts: PackedVector2Array, gap: float) -> PackedVector2Array:
+	var out := PackedVector2Array([pts[0]])
+	var left := gap
+	for i in range(1, pts.size()):
+		var at := pts[i - 1]
+		var d := at.distance_to(pts[i])
+		while d >= left:
+			at = at.move_toward(pts[i], left)
+			out.append(at)
+			d -= left
+			left = gap
+		left -= d
+	out.append(pts[-1])
+	return out
 
 
 ## Corners nearly regular made so: an equilateral triangle, a rectangle squared to its own axes

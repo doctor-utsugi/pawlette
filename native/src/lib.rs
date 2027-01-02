@@ -3866,6 +3866,44 @@ fn psd_tagged(out: &mut Vec<u8>, key: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&d);
 }
 
+/// One row as PackBits, what PSD calls RLE: runs of 3 or more as a pair, the rest copied.
+fn pack_bits(row: &[u8], out: &mut Vec<u8>) {
+    let mut i = 0;
+    while i < row.len() {
+        let mut run = 1;
+        while run < 128 && i + run < row.len() && row[i + run] == row[i] {
+            run += 1;
+        }
+        if run >= 3 {
+            out.push((257 - run) as u8);
+            out.push(row[i]);
+            i += run;
+            continue;
+        }
+        let from = i;
+        while i < row.len() && i - from < 128 && !(i + 2 < row.len() && row[i] == row[i + 1] && row[i] == row[i + 2]) {
+            i += 1;
+        }
+        out.push((i - from - 1) as u8);
+        out.extend_from_slice(&row[from..i]);
+    }
+}
+
+/// Channel `c` of an RGBA picture, RLE: each row's packed length, then the rows.
+fn psd_rle_plane(rgba: &[u8], w: usize, c: usize) -> (Vec<u8>, Vec<u8>) {
+    let (mut counts, mut rows) = (Vec::new(), Vec::new());
+    let mut line = vec![0u8; w];
+    for row in rgba.chunks_exact(w * 4) {
+        for (x, px) in row.chunks_exact(4).enumerate() {
+            line[x] = px[c];
+        }
+        let before = rows.len();
+        pack_bits(&line, &mut rows);
+        be16(&mut counts, (rows.len() - before) as u16);
+    }
+    (counts, rows)
+}
+
 /// See Formats::psd.
 fn psd_bytes(w: u32, h: u32, layers: &[PsdLayer], composite: &[u8]) -> Vec<u8> {
     let plane = (w * h) as usize;
@@ -3894,9 +3932,16 @@ fn psd_bytes(w: u32, h: u32, layers: &[PsdLayer], composite: &[u8]) -> Vec<u8> {
         be32(&mut records, bh); // bottom
         be32(&mut records, bw); // right
         be16(&mut records, 4);
-        for id in [-1i16, 0, 1, 2] {
+        for (id, c) in [(-1i16, 3usize), (0, 0), (1, 1), (2, 2)] {
+            let start = channel_data.len();
+            be16(&mut channel_data, if pixels { 1 } else { 0 }); // RLE, or raw and empty
+            if pixels {
+                let (counts, rows) = psd_rle_plane(&l.rgba, w as usize, c);
+                channel_data.extend_from_slice(&counts);
+                channel_data.extend_from_slice(&rows);
+            }
             be16(&mut records, id as u16);
-            be32(&mut records, if pixels { plane as u32 + 2 } else { 2 }); // compression flag (+ raw plane)
+            be32(&mut records, (channel_data.len() - start) as u32);
         }
         records.extend_from_slice(b"8BIM");
         records.extend_from_slice(psd_blend_key(&l.blend, l.divider));
@@ -3931,12 +3976,6 @@ fn psd_bytes(w: u32, h: u32, layers: &[PsdLayer], composite: &[u8]) -> Vec<u8> {
         be32(&mut records, 0); // no blending ranges
         records.extend_from_slice(&pascal);
         records.extend_from_slice(&tagged);
-        for c in [3usize, 0, 1, 2] {
-            be16(&mut channel_data, 0); // raw
-            if pixels {
-                channel_data.extend(l.rgba.chunks_exact(4).map(|p| p[c]));
-            }
-        }
     }
     let mut layer_info: Vec<u8> = Vec::new();
     be16(&mut layer_info, (-(layers.len() as i16)) as u16); // negative: first alpha channel is merged transparency
@@ -3951,10 +3990,14 @@ fn psd_bytes(w: u32, h: u32, layers: &[PsdLayer], composite: &[u8]) -> Vec<u8> {
     be32(&mut out, info.len() as u32);
     out.extend_from_slice(&info);
 
-    // The merged image, planar: R, G, B, A.
-    be16(&mut out, 0);
-    for c in 0..4 {
-        out.extend(composite.chunks_exact(4).map(|p| p[c]));
+    // The merged image, planar: every channel's row lengths first, then the rows.
+    be16(&mut out, 1);
+    let planes: Vec<_> = (0..4).map(|c| psd_rle_plane(composite, w as usize, c)).collect();
+    for (counts, _) in &planes {
+        out.extend_from_slice(counts);
+    }
+    for (_, rows) in &planes {
+        out.extend_from_slice(rows);
     }
     out
 }

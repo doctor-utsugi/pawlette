@@ -1993,6 +1993,7 @@ func _drop_rest() -> void:
 	if _rest:
 		_rest.queue_free()
 		_rest = null
+	_snap_for = null  # a stroke over several layers drops it half way
 	_rest_stale = true
 	_rest_ready_at = -1
 

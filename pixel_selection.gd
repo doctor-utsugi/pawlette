@@ -5,9 +5,9 @@ extends Node2D
 ## what is selected (a mask, one byte a pixel, page-sized), the shape being
 ## dragged out with the marquee, and, while pixels are being transformed,
 ## the floating pixels on their quadrilateral with a handle at each corner
-## and one above to turn them.
+## and one above to turn them. A soft edge has its ants where it is half selected.
 
-const ANTS_SHADER := "shader_type canvas_item;\nuniform vec2 edge = vec2(0.001);\nuniform vec4 inside = vec4(0.24, 0.42, 0.94, 0.07);\nvoid fragment() {\n\tfloat m = texture(TEXTURE, UV).r;\n\tfloat e = max(max(abs(m - texture(TEXTURE, UV + vec2(edge.x, 0.0)).r), abs(m - texture(TEXTURE, UV - vec2(edge.x, 0.0)).r)),\n\t\tmax(abs(m - texture(TEXTURE, UV + vec2(0.0, edge.y)).r), abs(m - texture(TEXTURE, UV - vec2(0.0, edge.y)).r)));\n\tfloat ants = step(0.5, fract((FRAGCOORD.x + FRAGCOORD.y) / 14.0 + TIME * 0.6));\n\tvec4 line = mix(vec4(1.0), vec4(0.1, 0.11, 0.2, 1.0), ants);\n\tCOLOR = e > 0.3 ? line : vec4(inside.rgb, inside.a * m);\n}\n"
+const ANTS_SHADER := "shader_type canvas_item;\nuniform vec2 edge = vec2(0.001);\nuniform vec4 inside = vec4(0.24, 0.42, 0.94, 0.07);\nvoid fragment() {\n\tfloat m = texture(TEXTURE, UV).r;\n\tfloat side = step(0.5, m);\n\tvec4 near = step(0.5, vec4(texture(TEXTURE, UV + vec2(edge.x, 0.0)).r, texture(TEXTURE, UV - vec2(edge.x, 0.0)).r,\n\t\ttexture(TEXTURE, UV + vec2(0.0, edge.y)).r, texture(TEXTURE, UV - vec2(0.0, edge.y)).r));\n\tbool rim = near != vec4(side);\n\tfloat ants = step(0.5, fract((FRAGCOORD.x + FRAGCOORD.y) / 14.0 + TIME * 0.6));\n\tvec4 line = mix(vec4(1.0), vec4(0.1, 0.11, 0.2, 1.0), ants);\n\tCOLOR = rim ? line : vec4(inside.rgb, inside.a * m);\n}\n"
 
 var mask := PackedByteArray()  # empty: nothing selected
 var rect := Rect2i()  # what the mask covers

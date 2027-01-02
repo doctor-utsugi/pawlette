@@ -310,7 +310,7 @@ func _sub_icon(b: Brush) -> String:
 
 ## Whether a sub tool is the tool bar's already.
 func on_bar(b: Brush) -> bool:
-	return main.settings.get_value("interface", "compact_tools").has("sub:" + b.title)
+	return main.settings.get_value("interface", "compact_tools").has("sub:" + main._subtool_key(b))
 
 
 func _light_tools() -> void:
@@ -324,8 +324,8 @@ func _light_tools() -> void:
 func _lit_entry() -> String:
 	var t: int = main.tool
 	var sub: Brush = main.current_brush if t == main.Tool.PEN else main.current_eraser if t == main.Tool.ERASER else null
-	if sub and _tool_buttons.has("sub:" + sub.title):
-		return "sub:" + sub.title
+	if sub and _tool_buttons.has("sub:" + main._subtool_key(sub)):
+		return "sub:" + main._subtool_key(sub)
 	for action: String in _tool_buttons:
 		if main.action_lit(action):
 			return action
@@ -340,7 +340,7 @@ func assign_to_bar(sub: Brush, from: Vector2) -> void:
 	if slot == "" or not list.has(slot):
 		slot = _last_tool_slot if list.has(_last_tool_slot) else ""
 	var at := list.find(slot) if slot != "" else list.size()
-	var entry := "sub:" + sub.title
+	var entry: String = "sub:" + main._subtool_key(sub)
 	var old: Button = _tool_buttons.get(slot)
 	var ghost := TextureRect.new()
 	ghost.texture = UiTheme.icon(_sub_icon(sub))
@@ -1262,7 +1262,8 @@ func _layer_more() -> void:
 func _on_tool(action: String) -> void:
 	_last_tool_slot = action
 	if action.begins_with("sub:"):
-		main._hint(action.trim_prefix("sub:"))
+		var sub: Brush = main._find_subtool(action.trim_prefix("sub:"))
+		main._hint(sub.title if sub else action.trim_prefix("sub:"))
 		if action == _lit_entry():
 			main._toggle_tool_drawer()
 		else:

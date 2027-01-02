@@ -125,10 +125,16 @@ func _do(c: PackedStringArray) -> void:
 		"get":
 			var at := _owner_of(c[2])
 			_say("get %s %s=%s" % [id, c[2], var_to_str(at[0].get(at[1]))])
-		"callv":  # a method of main with arguments, a JSON array
-			var back: Variant = main.callv(c[2], JSON.parse_string(c[3]) if c.size() > 3 else [])
+		"callv":  # a method by its path from main with arguments, a JSON array
+			var on := _owner_of(c[2])
+			var back: Variant = on[0].callv(on[1], JSON.parse_string(c[3]) if c.size() > 3 else [])
 			await _wait(45)
 			_say("called %s %s -> %s" % [id, c[2], var_to_str(back) if not back is Object else str(back)])
+		"calld":  # the same for a method that awaits: started, its end not waited for
+			var on := _owner_of(c[2])
+			Callable(on[0], on[1]).bindv(JSON.parse_string(c[3]) if c.size() > 3 else []).call_deferred()
+			await _wait(10)
+			_say("started %s %s" % [id, c[2]])
 		"ls":  # ls|id|filter: the buttons, fields and named controls on screen, their width and where to tap them, in screen px
 			_say("ls %s\n%s" % [id, "\n".join(_on_screen(c[2] if c.size() > 2 else ""))])
 		"has":  # is this button on screen now?
